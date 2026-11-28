@@ -10,6 +10,7 @@ import type { Overview } from '../src/types.js';
 import type { Database } from './database.js';
 import { startupCompanies, startupJobs, startupOverview } from './startups/collect.js';
 import { semanticFeed, wantsSemantic, type QueryEmbedder } from './semantic-feed.js';
+import { roleVectorPack } from './role-vectors.js';
 
 // The site and the MCP endpoint are served from a read-only snapshot. Collection
 // runs in GitHub Actions, so this app exposes no write routes.
@@ -54,6 +55,9 @@ app.use('/api/startups/*',compress());
 app.get('/api/startups/overview',async c=>c.json(await startupOverview(c.env.DB)));
 app.get('/api/startups/companies',async c=>c.json(await startupCompanies(c.env.DB)));
 app.get('/api/startups/jobs',async c=>c.json(await startupJobs(c.env.DB)));
+// Role vectors for the in-browser resume match, a few hundred kilobytes before compression.
+app.use('/api/role-vectors',compress());
+app.get('/api/role-vectors',async c=>c.json(await roleVectorPack(c.env.DB)));
 app.get('/api/runs',async c=> {const rows=await c.env.DB.prepare('SELECT * FROM runs ORDER BY started_at DESC LIMIT 20').all<any>();return c.json(rows.results.map(formatRun));});
 app.all('/api/*',c=>c.json({error:'API endpoint not found.'},404));
 app.all('*',c=>c.json({error:'Not found.'},404));

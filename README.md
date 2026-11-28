@@ -13,6 +13,7 @@ You can browse the live feed at **https://contract-atlas-amber.vercel.app**.
 - Reports the health of every source, including whether its last collection was complete or only partial.
 - Has a separate StartupAtlas tab that lists every open role, including full-time work, at 122 fast-growing startups without mixing them into the contract feed.
 - Has a "Describe the role" search mode where a visitor writes the work they want in plain words and roles are ordered by how close their meaning is, using small local embeddings with no API key.
+- Has a Match my resume page where a visitor drops a PDF or text resume and every current role is ranked by how closely it matches. The model runs in the browser, so the resume never leaves the device.
 - Adds skills, seniority, a plain job title and the work mode to each role with a free LLM tier during the refresh, so the site itself never calls a model.
 - Marks sources that were read successfully but have no open roles right now with a "No open roles" badge. They are counted on their own rather than as loaded feeds, and the source directory has a button that hides or shows them. Every source is shown by default, and the choice resets when the page reloads.
 
@@ -71,6 +72,7 @@ npm run verify:free
 | `GET /api/jobs/:id` | Full details and the original application link |
 | `GET /api/overview` | Feed counts, source health and the latest run |
 | `GET /api/sources` | Status and collection times for every source |
+| `GET /api/role-vectors` | The stored vector of every feed role, packed as signed bytes for the in-browser resume match |
 | `GET /api/runs` | The twenty most recent collection runs |
 | `GET /api/access` | Public API permissions |
 | `POST /api/mcp` | MCP server for AI assistants (see below) |
@@ -196,6 +198,14 @@ On the site, the switch above the search box chooses between Keywords and Descri
 `npm run verify:free` checks every stored vector before a snapshot is published. It stops the deploy when a vector belongs to a role that is gone, comes from another model, has a size other than 384 values, holds a value that is not finite or is not at unit length, or when its hash or timestamp is malformed. A snapshot without the table passes, since search then falls back to keywords.
 
 A semantic request never fails because of the model. When the model is not bundled or cannot load, when no role has a vector yet, or when the description is empty, the request returns the ordinary keyword feed with a `fallback` reason, and a model that failed to load is not retried for ten minutes. Descriptions are cut at 300 characters, which stays far below the 512 tokens the model reads. With under a thousand roles in the feed the ranking is a plain scan in JavaScript, and sqlite-vec can take over later because the vectors are already stored in the format it reads.
+
+## Resume match
+
+The Match my resume page ranks every current role against a resume without sending the resume anywhere. A visitor drops a PDF, a .txt or a .md file, or pastes the text, and pdf.js reads a PDF on the device. The page then downloads `/api/role-vectors`, which holds the stored bge-small vector of every feed role scaled to signed bytes (about 400 KB of JSON for 717 roles, and cosine scores move by less than 0.001 against the stored floats). It loads ONNX Runtime Web and the same quantized `bge-small-en-v1.5` model that embedded the roles, which the build copies from `data/model` into `/models/bge-small-en-v1.5/` on the site. The browser downloads about 33 MB of model and a 15 MB runtime (4 MB compressed) once and caches both after the first visit.
+
+The resume is cut at 9,600 characters and split into chunks of about 1,200 characters, since the model reads at most 512 tokens. Each chunk is embedded with the [CLS] pooling that fastembed uses, the chunk vectors are averaged into one unit vector, and the 18 closest roles are shown with their Close, Good or Loose match tag. Under each card the page lists which of the role's skills the resume mentions and which it does not, and a short list above the results shows the skills that several of the top roles ask for and the resume never names. Word files are not read yet, so the page asks for a PDF or pasted text instead.
+
+Nothing about the resume is stored or sent. The only requests are the public vector pack, the model files and the regular jobs API for the ids of the top matches. After each refresh the workflow runs `scripts/check-resume-model.ts`, which embeds a few roles through the same ONNX Runtime Web code in Node and compares them with the vectors fastembed stored. It also compares the packed vectors with the stored floats, and it warns in the run summary when either agreement falls below 0.98. A build without the bundled model still deploys, and the page then explains that the match model is not available on that deploy.
 
 ## StartupAtlas
 
