@@ -2,8 +2,9 @@ import { descriptionBlocks } from './description';
 import { plainTitle, seniorityLabel } from './roleLabels';
 import { DESCRIBE_MAX_CHARS, SEARCH_PLACEHOLDER, applySearch, matchLabel, searchStatus, type SearchMode } from './searchMode';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
+import ResumeMatch from './ResumeMatch';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { ArrowDown, ArrowLeft, ArrowRight, ArrowUpRight, Bookmark, Check, ChevronDown, ChevronLeft, ChevronRight, CircleHelp, Clock3, Compass, ExternalLink, Globe2, LayoutGrid, List, MapPin, Menu, Radio, RefreshCw, Search, SlidersHorizontal, Sparkles, SquareArrowOutUpRight, Timer, TrendingUp, Wifi, X, Zap, BriefcaseBusiness, Activity, Rocket } from 'lucide-react';
+import { ArrowDown, ArrowLeft, ArrowRight, ArrowUpRight, Bookmark, Check, ChevronDown, ChevronLeft, ChevronRight, CircleHelp, Clock3, Compass, ExternalLink, Globe2, LayoutGrid, List, MapPin, Menu, Radio, RefreshCw, Search, SlidersHorizontal, Sparkles, SquareArrowOutUpRight, Timer, TrendingUp, Wifi, X, Zap, FileText, BriefcaseBusiness, Activity, Rocket } from 'lucide-react';
 import type { Feed, Job, Overview, Source, Run } from './types';
 import { ALL_PROVIDERS, coverageNotice, directorySummary, filterSources, readableSourcesNote, sourceBadge } from './sourceLabels';
 
@@ -33,7 +34,7 @@ function useStoredIds(){const [ids,setIds]=useState<string[]>(()=>{try {const v=
 export default function App(){
   const qc=useQueryClient();
   const searchRef=useRef<HTMLInputElement>(null);
-  const [pageView,setPageView]=useState<'explore'|'saved'|'sources'|'activity'>('explore');
+  const [pageView,setPageView]=useState<'explore'|'saved'|'resume'|'sources'|'activity'>('explore');
   const [saved,toggleSaved]=useStoredIds();
   const [q,setQ]=useState(''),[location,setLocation]=useState(''),[search,setSearch]=useState(''),[searchLocation,setSearchLocation]=useState('');
   const [mode,setMode]=useState<SearchMode>('keyword'),[searchMode,setSearchMode]=useState<SearchMode>('keyword');
@@ -86,6 +87,7 @@ export default function App(){
       <nav aria-label="Main navigation">
         <button className={pageView==='explore'?'nav-item active':'nav-item'} onClick={()=>changeView('explore')}><Compass size={19}/><span>Explore roles</span><span className="nav-pip"/></button>
         <button className={pageView==='saved'?'nav-item active':'nav-item'} onClick={()=>changeView('saved')}><Bookmark size={18}/><span>Saved roles</span>{saved.length>0&&<span className="nav-count">{saved.length}</span>}</button>
+        <button className={pageView==='resume'?'nav-item active':'nav-item'} onClick={()=>changeView('resume')}><FileText size={18}/><span>Match my resume</span></button>
         <div className="nav-divider"/>
         <button className={pageView==='sources'?'nav-item active':'nav-item'} onClick={()=>changeView('sources')}><Globe2 size={18}/><span>Source directory</span><ArrowUpRight size={14}/></button>
         <button className={pageView==='activity'?'nav-item active':'nav-item'} onClick={()=>changeView('activity')}><Activity size={18}/><span>Refresh activity</span></button>
@@ -99,7 +101,7 @@ export default function App(){
       </div>
     </aside>
     <main>
-      <header className="topbar"><div className="breadcrumb"><button className="mobile-menu icon-button" aria-label="Open navigation" onClick={()=>setMenu(!menu)}><Menu size={21}/></button><span>Workspace</span><ChevronRight size={13}/><strong>{pageView==='explore'?'Explore roles':pageView==='saved'?'Saved roles':pageView==='sources'?'Source directory':'Refresh activity'}</strong></div><div className="topbar-actions"><span className="freshness-indicator"><span className={stats?.scheduleEnabled?'live-dot':'neutral-dot'}/>{stats?.scheduleEnabled?'Two-hour checks scheduled':'Verified source data'}</span><button className="refresh-button" disabled={refreshing} onClick={refreshRoles}><RefreshCw size={15} className={refreshing?'spin':''}/>{refreshing?'Loading feed…':'Reload feed'}</button></div></header>
+      <header className="topbar"><div className="breadcrumb"><button className="mobile-menu icon-button" aria-label="Open navigation" onClick={()=>setMenu(!menu)}><Menu size={21}/></button><span>Workspace</span><ChevronRight size={13}/><strong>{pageView==='explore'?'Explore roles':pageView==='saved'?'Saved roles':pageView==='resume'?'Match my resume':pageView==='sources'?'Source directory':'Refresh activity'}</strong></div><div className="topbar-actions"><span className="freshness-indicator"><span className={stats?.scheduleEnabled?'live-dot':'neutral-dot'}/>{stats?.scheduleEnabled?'Two-hour checks scheduled':'Verified source data'}</span><button className="refresh-button" disabled={refreshing} onClick={refreshRoles}><RefreshCw size={15} className={refreshing?'spin':''}/>{refreshing?'Loading feed…':'Reload feed'}</button></div></header>
       <div className="main-content">
         {(pageView==='explore'||pageView==='saved')&&<>
           <section className="hero">
@@ -120,6 +122,10 @@ export default function App(){
             {feed.data&&feed.data.pages>1&&<div className="pagination"><span>Page {feed.data.page} of {feed.data.pages} · {feed.data.total} opportunities</span><div><button disabled={page<=1} onClick={()=>setPage(p=>p-1)} aria-label="Previous page"><ChevronLeft size={16}/></button>{Array.from({length:Math.min(5,feed.data.pages)},(_,i)=>i+1).map(p=><button key={p} className={page===p?'current':''} onClick={()=>setPage(p)}>{p}</button>)}<button disabled={page>=feed.data.pages} onClick={()=>setPage(p=>p+1)} aria-label="Next page"><ChevronRight size={16}/></button></div></div>}
             <div className="feed-footnote"><span className="live-dot"/>Public listings. Original sources. Coverage varies.<span>Built for possibility.</span></div></section>
           </div>
+        </>}
+        {pageView==='resume'&&<>
+          <PageHeading eyebrow="PRIVATE BY DESIGN" title="See where your resume fits." text="Drop your resume and every current role is ranked by how closely it matches, right here in your browser."/>
+          <ResumeMatch renderJob={job=><JobCard job={job} saved={saved.includes(job.id)} onSave={()=>save(job)} onOpen={()=>openJob(job)}/>}/>
         </>}
         {pageView==='sources'&&<>
           <PageHeading eyebrow="A WORLD OF OPPORTUNITY" title="Good work starts at the source." text="Company talent communities, together at last. See what’s connected and jump straight to any original portal."/>

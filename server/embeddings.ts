@@ -102,7 +102,7 @@ export async function saveEmbedding(db: Database, jobId: string, hash: string, m
 }
 
 // Feed roles in scope, optionally with the stored vector for one model.
-async function feedRows(db: Database, now: Date, vectors?: { model: string }): Promise<any[]> {
+export async function feedRows(db: Database, now: Date, vectors?: { model: string }): Promise<any[]> {
   const ids = SOURCES.map(s => s.id);
   const join = vectors ? 'LEFT JOIN job_embeddings e ON e.job_id=j.id AND e.model=?' : '';
   const rows = await db.prepare(`SELECT j.*${vectors ? ',e.vector AS embedding,e.dimensions AS embedding_dimensions' : ''} FROM jobs j ${join}

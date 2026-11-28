@@ -91,6 +91,11 @@ jobs:
         env:
           FASTEMBED_CACHE: .cache/fastembed
         run: node --import tsx scripts/bundle-model.ts
+      # The resume match runs this model in the visitor's browser. This
+      # embeds a few roles through the same ONNX Runtime Web code and warns
+      # when the result drifts from the stored vectors.
+      - name: Check the in-browser resume model
+        run: node --import tsx scripts/check-resume-model.ts
       - name: Publish to Vercel Hobby
         env:
           VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
