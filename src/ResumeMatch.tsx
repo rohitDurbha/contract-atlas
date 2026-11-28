@@ -9,7 +9,7 @@ type Phase = 'idle' | 'reading' | LoadStage | 'ranking' | 'done' | 'error';
 const PHASE_TEXT: Partial<Record<Phase, string>> = {
   reading: 'Reading your resume on this device…',
   runtime: 'Starting the matching engine…',
-  model: 'Loading the matching model (about 33 MB, cached after the first visit)…',
+  model: 'Loading the matching model (about 66 MB, cached after the first visit)…',
   ready: 'Reading your resume with the model…',
   ranking: 'Ranking current roles…',
 };
