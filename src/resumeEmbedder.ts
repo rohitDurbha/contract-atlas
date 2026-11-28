@@ -61,7 +61,7 @@ export type LoadStage = 'runtime' | 'model' | 'ready';
 let loading: Promise<ResumeEmbedder> | null = null;
 
 // Loads the runtime, tokenizer and model once per page. The model is about
-// 33 MB and the browser caches it after the first visit.
+// 66 MB and the browser caches it after the first visit.
 export function loadBrowserEmbedder(onStage?: (stage: LoadStage) => void): Promise<ResumeEmbedder> {
   loading ??= (async () => {
     onStage?.('runtime');
