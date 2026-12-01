@@ -5,7 +5,8 @@ import { useQuery } from '@tanstack/react-query';
 import { Bar, BarChart, CartesianGrid, Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis, Scatter, ComposedChart } from 'recharts';
 import { ArrowDownRight, ArrowUpRight, Minus, Sparkles } from 'lucide-react';
 import type { MarketTrends } from '../server/trends';
-import { DEFAULT_TREND_WEEKS, MOMENTUM_MIN_WEEKS, TREND_WEEK_OPTIONS, mainPay, money, payByCategory, skillSeries, trendsQuery, volumeSeries, type Momentum } from './trendsView';
+import type { StoredSummary } from '../server/market-summary';
+import { DEFAULT_TREND_WEEKS, MOMENTUM_MIN_WEEKS, TREND_WEEK_OPTIONS, mainPay, money, payByCategory, skillSeries, trendsQuery, volumeSeries, weekLabel, type Momentum } from './trendsView';
 
 const INK = '#234e3e', SOFT = '#9fbf86', GRID = '#e8ece2', AXIS = { fontSize: 10, fill: '#7d8a70' };
 const tooltipStyle = { fontSize: 11, borderRadius: 6, border: '1px solid #dfe6d4' };
@@ -14,6 +15,26 @@ async function fetchTrends(query: string): Promise<MarketTrends> {
   const response = await fetch(`/api/trends?${query}`);
   if (!response.ok) throw new Error(`Trends answered HTTP ${response.status}.`);
   return response.json() as Promise<MarketTrends>;
+}
+
+async function fetchSummary(): Promise<StoredSummary | null> {
+  const response = await fetch('/api/market-summary');
+  if (!response.ok) return null;
+  return response.json() as Promise<StoredSummary | null>;
+}
+
+// The weekly note is written from the full eight week figures during the
+// refresh, so it is shown above the filters and does not change with them.
+function WeeklyNote() {
+  const note = useQuery({ queryKey: ['market-summary'], queryFn: fetchSummary, staleTime: 10 * 60_000 });
+  if (!note.data) return null;
+  const n = note.data;
+  return <section className="weekly-note" aria-labelledby="weekly-note-title">
+    <div className="weekly-note-label"><Sparkles size={13} />Weekly market note · week of {weekLabel(n.weekStart)}</div>
+    <h2 id="weekly-note-title">{n.headline}</h2>
+    {n.paragraphs.map((p, i) => <p key={i}>{p}</p>)}
+    <small>Written by {n.model} from the last eight weeks of figures on this page. Every number in it is checked against those figures before it is published.</small>
+  </section>;
 }
 
 const MOMENTUM: Record<Momentum, { text: string; icon: typeof Minus }> = {
@@ -35,6 +56,7 @@ export default function Trends() {
   const t = trends.data, volume = volumeSeries(t), skills = skillSeries(t), pay = payByCategory(t), overall = mainPay(t);
 
   return <div className={trends.isFetching ? 'trends updating' : 'trends'}>
+    <WeeklyNote />
     <div className="trends-toolbar">
       <div className="search-mode" role="group" aria-label="Time window">{TREND_WEEK_OPTIONS.map(w => <button key={w} className={weeks === w ? 'active' : ''} aria-pressed={weeks === w} onClick={() => setWeeks(w)}>{w === 13 ? 'Last 90 days' : `Last ${w} weeks`}</button>)}</div>
       <select className="filter-select trends-category" value={category} onChange={e => setCategory(e.target.value)} aria-label="Filter trends by category">

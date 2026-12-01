@@ -6,6 +6,7 @@ import { readFile } from 'node:fs/promises';
 import { isPayModel } from '../server/pay-model';
 import { duplicateFlagDrift } from '../server/db';
 import { enrichmentProblems } from '../server/enrichment';
+import { latestSummary, summaryProblems } from '../server/market-summary';
 import { EMBEDDING_MODEL, embeddingProblems } from '../server/embeddings';
 import { hasStartupTables, STARTUP_COMPANIES } from '../server/startups/collect';
 const {db,close}=openSQLite(resolve('data/atlas.sqlite'),true);
@@ -28,6 +29,12 @@ try {
   if(enrichment.length)throw new Error(`Stored enrichment is malformed (${enrichment.length} problems, for example ${enrichment.slice(0,3).map(p=>`${p.jobId} ${p.problem}`).join('; ')}); publishing stopped.`);
   const enriched=await db.prepare("SELECT count(*) n FROM sqlite_master WHERE type='table' AND name='job_enrichment'").first<any>();
   console.log(JSON.stringify({enrichment:enriched.n?'valid':'absent',rows:enriched.n?(await db.prepare('SELECT count(*) n FROM job_enrichment').first<any>()).n:0}));
+  // The weekly market summary is shown at the top of the trends page, so a
+  // malformed note or one with numbers its figures do not hold stops the publish.
+  const summaryIssues=await summaryProblems(db);
+  if(summaryIssues.length)throw new Error(`Stored market summary is malformed (${summaryIssues.length} problems, for example ${summaryIssues.slice(0,3).map(p=>`${p.weekStart} ${p.problem}`).join('; ')}); publishing stopped.`);
+  const summary=await latestSummary(db);
+  console.log(JSON.stringify({marketSummary:summary?{weekStart:summary.weekStart,provider:summary.provider,model:summary.model}:'absent'}));
   // Semantic search compares a query from the bundled model with every
   // stored vector, so a vector from another model or of another size would
   // rank roles wrongly or make the search fall back for every visitor.
@@ -36,12 +43,12 @@ try {
   const embedded=await db.prepare("SELECT count(*) n FROM sqlite_master WHERE type='table' AND name='job_embeddings'").first<any>();
   console.log(JSON.stringify({embeddings:embedded.n?'valid':'absent',model:EMBEDDING_MODEL.name,dimensions:EMBEDDING_MODEL.dimensions,rows:embedded.n?(await db.prepare('SELECT count(*) n FROM job_embeddings').first<any>()).n:0}));
   const fetcher=freeFetch(db);
-  for(const path of ['/api/overview','/api/sources','/api/jobs?q=Data%20Labeling%20Analyst','/api/jobs?page=2','/api/jobs?sort=pay']) {
+  for(const path of ['/api/market-summary','/api/trends','/api/overview','/api/sources','/api/jobs?q=Data%20Labeling%20Analyst','/api/jobs?page=2','/api/jobs?sort=pay']) {
     const response=await fetcher(new Request('https://atlas.test'+path));if(response.status!==200)throw new Error(`Snapshot verification failed: ${path}`);
     const data=await response.json() as any;
     if(path==='/api/sources'&&data.length!==SOURCES.length)throw new Error('Source registry incomplete.');
     if(path==='/api/overview' && (!data.totalJobs || !data.lastRun || data.lastRun.status==='running' || data.lastRun.status==='failed'))throw new Error('Snapshot has no active roles or no finished usable refresh.');
-    console.log(JSON.stringify({path,total:data.totalJobs??data.total??data.length}));
+    console.log(JSON.stringify({path,total:data?.totalJobs??data?.totals?.roles??data?.total??data?.length??null}));
   }
   // StartupAtlas lives in its own tables. Its routes must answer, and every
   // stored role must link to an https posting at a listed company.

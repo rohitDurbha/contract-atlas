@@ -1,6 +1,9 @@
 // Shapes the /api/trends answer for the charts on the trends page. Kept free
 // of React and Recharts so the rules can be tested on their own.
 import type { MarketTrends, PayRange } from '../server/trends';
+import { skillMomentum, type Momentum } from '../server/momentum';
+
+export { skillMomentum, type Momentum };
 
 export const TREND_WEEK_OPTIONS = [4, 8, 13] as const;
 export const DEFAULT_TREND_WEEKS = 13;
@@ -25,19 +28,7 @@ export function volumeSeries(trends: MarketTrends): VolumePoint[] {
   return trends.volume.map(v => ({ week: v.weekStart, label: weekLabel(v.weekStart), roles: v.roles, withHourlyPay: v.withHourlyPay, avgHourlyUsd: v.avgHourlyUsd }));
 }
 
-export type Momentum = 'rising' | 'falling' | 'steady' | 'new';
 export interface SkillPoint { name: string; roles: number; sharePct: number; barPct: number; recent: number; prior: number; momentum: Momentum | null }
-// Compares the share of roles that mention a skill in the last four weeks
-// with its share in the four before, so a busy month does not make every
-// skill look like it is rising. A skill is only called rising or cooling when
-// it appears in at least four roles across both windows and its share moved
-// by a quarter or more.
-export function skillMomentum(recent: number, prior: number, recentTotal: number, priorTotal: number): Momentum {
-  if (!recentTotal || !priorTotal || recent + prior < 4) return 'steady';
-  if (prior === 0) return 'new';
-  const ratio = (recent / recentTotal) / (prior / priorTotal);
-  return ratio >= 1.25 ? 'rising' : ratio <= 0.8 ? 'falling' : 'steady';
-}
 // Shorter windows do not reach back over both comparison windows, so they
 // carry no momentum label. Bars are scaled to the most requested skill.
 export const MOMENTUM_MIN_WEEKS = 8;

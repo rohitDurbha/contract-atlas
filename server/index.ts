@@ -12,6 +12,7 @@ import { startupCompanies, startupJobs, startupOverview } from './startups/colle
 import { semanticFeed, wantsSemantic, type QueryEmbedder } from './semantic-feed.js';
 import { roleVectorPack } from './role-vectors.js';
 import { marketTrends } from './trends.js';
+import { latestSummary } from './market-summary.js';
 
 // The site and the MCP endpoint are served from a read-only snapshot. Collection
 // runs in GitHub Actions, so this app exposes no write routes.
@@ -64,6 +65,8 @@ app.get('/api/trends',async c=> {
   const q=c.req.query(),num=(v?:string)=>v===undefined||v===''?undefined:Number(v);
   return c.json(await marketTrends(c.env.DB,{weeks:num(q.weeks),skillLimit:num(q.skills),category:q.category,company:q.company}));
 });
+// The newest weekly market summary written during the refresh, or null.
+app.get('/api/market-summary',async c=>c.json(await latestSummary(c.env.DB)));
 app.get('/api/runs',async c=> {const rows=await c.env.DB.prepare('SELECT * FROM runs ORDER BY started_at DESC LIMIT 20').all<any>();return c.json(rows.results.map(formatRun));});
 app.all('/api/*',c=>c.json({error:'API endpoint not found.'},404));
 app.all('*',c=>c.json({error:'Not found.'},404));

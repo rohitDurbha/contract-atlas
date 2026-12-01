@@ -74,6 +74,7 @@ npm run verify:free
 | `GET /api/overview` | Feed counts, source health and the latest run |
 | `GET /api/sources` | Status and collection times for every source |
 | `GET /api/trends` | Weekly posting volume, category mix, top skills and hourly pay quartiles for the trends page. Accepts `weeks` (up to 13), `category`, `company` and `skills` |
+| `GET /api/market-summary` | The newest weekly market note, or `null` |
 | `GET /api/role-vectors` | The stored vector of every feed role, packed as signed bytes for the in-browser resume match |
 | `GET /api/runs` | The twenty most recent collection runs |
 | `GET /api/access` | Public API permissions |
@@ -212,6 +213,8 @@ Nothing about the resume is stored or sent. The only requests are the public vec
 ## Market trends
 
 The Market trends page at `/trends` reads `GET /api/trends`, which runs the same SQL as the `market_trends` MCP tool over the roles the site lists, so every count matches the feed. A visitor can look at the last 4 weeks, 8 weeks or 90 days and narrow the page to one category. The page shows four charts. Weekly posting volume is grouped by the Monday that starts each week, with the roles that list an hourly rate next to it. The most requested skills are shown as a share of roles, and for windows of eight weeks or more each skill is labelled rising, cooling, steady or new by comparing its share of roles in the last four weeks with its share in the four weeks before, so a busy month does not make every skill look like it is rising. The average listed hourly rate in US dollars is charted week by week, and hourly pay by category is drawn as the middle half of listed rates with a dot for the median, leaving out categories with fewer than three rates. The charts use Recharts, which loads only when the page opens, so the main feed stays the same size.
+
+A weekly market note sits at the top of the page. The first refresh after Monday 00:00 UTC turns the last eight weeks of `market_trends` figures into a few labelled lines, with shares and medians already worked out, and asks the same free provider as enrichment (Groq `openai/gpt-oss-20b` first, then Gemini `gemini-3.1-flash-lite`) for a short headline and two or three paragraphs. Every number in the answer must already appear in those figures, so a note that invents a count or a rate is thrown away and the other provider is tried. The note is stored in a `market_summaries` table with the figures it was written from, the provider, the model and the tokens it used, and `GET /api/market-summary` returns the newest one (or `null` before the first week). The call costs at most about 1,500 tokens once a week, which is under 1% of Groq's free allowance of 200,000 tokens a day and 8,000 a minute for that model, and it draws on the same per minute and per run token budget as enrichment, so the two never stack past the limits. The refresh log reports the summary's status, provider and tokens next to the enrichment counts. A missing key or a failing provider leaves the previous note in place and never fails the refresh. `npm run verify:free` checks every stored note for a Monday week, a short headline, one to four paragraphs, a known provider and numbers that all appear in its figures, and it stops the publish on any problem. Notes older than twelve weeks are dropped.
 
 ## StartupAtlas
 

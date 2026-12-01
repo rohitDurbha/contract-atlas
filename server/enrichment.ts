@@ -259,7 +259,12 @@ function failureReason(provider: EnrichmentProvider, error: unknown): string {
 
 interface CallResult { text: string; tokens: number | null }
 
-async function callGroq(provider: EnrichmentProvider, input: string, fetchImpl: Fetch, signal: AbortSignal): Promise<CallResult> {
+// One structured call. Enrichment and the weekly market summary share the
+// same providers, pacing and retry rules and differ only in this.
+export interface JsonTask { system: string; input: string; schemaName: string; schema: object; maxTokens: number }
+const enrichmentTask = (input: string): JsonTask => ({ system: SYSTEM_PROMPT, input, schemaName: 'job_enrichment', schema: RESPONSE_SCHEMA, maxTokens: MAX_COMPLETION_TOKENS });
+
+async function callGroq(provider: EnrichmentProvider, task: JsonTask, fetchImpl: Fetch, signal: AbortSignal): Promise<CallResult> {
   const response = await fetchImpl('https://api.groq.com/openai/v1/chat/completions', {
     method: 'POST',
     signal,
@@ -267,12 +272,12 @@ async function callGroq(provider: EnrichmentProvider, input: string, fetchImpl: 
     body: JSON.stringify({
       model: provider.model,
       temperature: 0,
-      max_completion_tokens: MAX_COMPLETION_TOKENS,
+      max_completion_tokens: task.maxTokens,
       // gpt-oss thinks before answering and those tokens count against the
       // free tier, so a simple extraction asks for as little as possible.
       ...(/gpt-oss/.test(provider.model) ? { reasoning_effort: 'low' } : {}),
-      messages: [{ role: 'system', content: SYSTEM_PROMPT }, { role: 'user', content: input }],
-      response_format: { type: 'json_schema', json_schema: { name: 'job_enrichment', schema: RESPONSE_SCHEMA } },
+      messages: [{ role: 'system', content: task.system }, { role: 'user', content: task.input }],
+      response_format: { type: 'json_schema', json_schema: { name: task.schemaName, schema: task.schema } },
     }),
   });
   if (!response.ok) throw await failed(response);
@@ -284,16 +289,16 @@ function tokenCount(value: unknown): number | null {
   return typeof value === 'number' && Number.isFinite(value) && value >= 0 ? value : null;
 }
 
-async function callGemini(provider: EnrichmentProvider, input: string, fetchImpl: Fetch, signal: AbortSignal): Promise<CallResult> {
+async function callGemini(provider: EnrichmentProvider, task: JsonTask, fetchImpl: Fetch, signal: AbortSignal): Promise<CallResult> {
   const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(provider.model)}:generateContent`;
   const response = await fetchImpl(url, {
     method: 'POST',
     signal,
     headers: { 'content-type': 'application/json', 'x-goog-api-key': provider.apiKey },
     body: JSON.stringify({
-      systemInstruction: { parts: [{ text: SYSTEM_PROMPT }] },
-      contents: [{ role: 'user', parts: [{ text: input }] }],
-      generationConfig: { temperature: 0, maxOutputTokens: MAX_COMPLETION_TOKENS, responseMimeType: 'application/json', responseJsonSchema: RESPONSE_SCHEMA },
+      systemInstruction: { parts: [{ text: task.system }] },
+      contents: [{ role: 'user', parts: [{ text: task.input }] }],
+      generationConfig: { temperature: 0, maxOutputTokens: task.maxTokens, responseMimeType: 'application/json', responseJsonSchema: task.schema },
     }),
   });
   if (!response.ok) throw await failed(response);
@@ -304,8 +309,8 @@ async function callGemini(provider: EnrichmentProvider, input: string, fetchImpl
 // A rough count before the call, about four characters a token, plus the
 // most the answer can use. Used for pacing until the provider reports the
 // real figure.
-export function estimateTokens(input: string): number {
-  return Math.ceil((SYSTEM_PROMPT.length + input.length) / 4) + MAX_COMPLETION_TOKENS;
+export function estimateTokens(input: string, task: Pick<JsonTask, 'system' | 'maxTokens'> = { system: SYSTEM_PROMPT, maxTokens: MAX_COMPLETION_TOKENS }): number {
+  return Math.ceil((task.system.length + input.length) / 4) + task.maxTokens;
 }
 
 // Keeps each provider inside its tokens per minute and its share of the daily
@@ -352,10 +357,19 @@ export interface EnrichResult { enrichment: Enrichment; provider: EnrichmentProv
 // so a refresh can say why calls failed.
 // A rate limited (429) or busy (503) provider is tried once more after the
 // wait it asks for, up to MAX_RETRY_WAIT_MS, before moving to the next one.
-export async function requestEnrichment(providers: EnrichmentProvider[], input: string, options: { fetch?: Fetch; timeoutMs?: number; onFailure?: (reason: string) => void; sleep?: (ms: number) => Promise<void>; budget?: TokenBudget } = {}): Promise<EnrichResult | null> {
+export interface RequestOptions { fetch?: Fetch; timeoutMs?: number; onFailure?: (reason: string) => void; sleep?: (ms: number) => Promise<void>; budget?: TokenBudget }
+
+export async function requestEnrichment(providers: EnrichmentProvider[], input: string, options: RequestOptions = {}): Promise<EnrichResult | null> {
+  const answer = await requestJson(providers, enrichmentTask(input), parseEnrichment, options);
+  return answer && { enrichment: answer.value, provider: answer.provider };
+}
+
+// Sends one task to each provider in turn and returns the first answer that
+// parse accepts, with the provider and the tokens it reported.
+export async function requestJson<T>(providers: EnrichmentProvider[], task: JsonTask, parse: (text: string) => T | null, options: RequestOptions = {}): Promise<{ value: T; provider: EnrichmentProvider; tokens: number } | null> {
   const fetchImpl = options.fetch ?? fetch;
   const sleep = options.sleep ?? ((ms: number) => new Promise<void>(resolve => setTimeout(resolve, ms)));
-  const estimate = estimateTokens(input);
+  const estimate = estimateTokens(task.input, task);
   for (const provider of providers) {
     for (let attempt = 0; attempt < 2; attempt++) {
       if (options.budget && !(await options.budget.reserve(provider.name, estimate))) {
@@ -366,7 +380,7 @@ export async function requestEnrichment(providers: EnrichmentProvider[], input: 
         const signal = AbortSignal.timeout(options.timeoutMs ?? 30_000);
         let call: CallResult;
         try {
-          call = provider.name === 'groq' ? await callGroq(provider, input, fetchImpl, signal) : await callGemini(provider, input, fetchImpl, signal);
+          call = provider.name === 'groq' ? await callGroq(provider, task, fetchImpl, signal) : await callGemini(provider, task, fetchImpl, signal);
         } catch (error) {
           // A refused call still counts toward the minute, since providers
           // count the request. It is recorded at the estimate.
@@ -375,8 +389,8 @@ export async function requestEnrichment(providers: EnrichmentProvider[], input: 
         }
         options.budget?.record(provider.name, call.tokens ?? estimate);
         const text = call.text;
-        const enrichment = parseEnrichment(text);
-        if (enrichment) return { enrichment, provider };
+        const value = parse(text);
+        if (value) return { value, provider, tokens: call.tokens ?? estimate };
         options.onFailure?.(`${provider.name}: ${text.trim() ? 'answer did not match the schema' : 'empty answer'}`);
         break;
       } catch (error) {
