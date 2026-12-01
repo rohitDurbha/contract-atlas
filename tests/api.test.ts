@@ -129,4 +129,15 @@ describe('database-backed API',()=> {
     const meta=(await (await request(db,'/api/sources')).json() as any[]).find(s=>s.id==='meta');
     expect(meta).toMatchObject({empty:true,jobCount:0});
   });
+  it('serves market trends for the trends page with the same feed policy',async()=>{
+    const db=memoryDb();await ensureDB(db);await db.prepare('DELETE FROM jobs').run();
+    await addRole(db,'meta');await addRole(db,'pinterest',new Date(Date.now()-120*86400000).toISOString());
+    const trends=await (await request(db,'/api/trends?weeks=4&skills=5')).json() as any;
+    expect(trends.window).toMatchObject({weeks:4,category:null,company:null});
+    expect(trends.totals.roles).toBe(1);
+    expect(trends.volume.reduce((n:number,v:any)=>n+v.roles,0)).toBe(1);
+    const clamped=await (await request(db,'/api/trends?weeks=abc&category=Nothing')).json() as any;
+    expect(clamped.window).toMatchObject({weeks:12,category:'Nothing'});
+    expect(clamped.totals.roles).toBe(0);
+  });
 });

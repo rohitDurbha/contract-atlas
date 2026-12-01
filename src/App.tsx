@@ -1,8 +1,10 @@
 import { descriptionBlocks } from './description';
 import { plainTitle, seniorityLabel } from './roleLabels';
 import { DESCRIBE_MAX_CHARS, SEARCH_PLACEHOLDER, applySearch, matchLabel, searchStatus, type SearchMode } from './searchMode';
-import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { Suspense, lazy, useEffect, useRef, useState, type ReactNode } from 'react';
 import ResumeMatch from './ResumeMatch';
+// The trends page carries the chart library, so it loads only when opened.
+const Trends=lazy(()=>import('./Trends'));
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { ArrowDown, ArrowLeft, ArrowRight, ArrowUpRight, Bookmark, Check, ChevronDown, ChevronLeft, ChevronRight, CircleHelp, Clock3, Compass, ExternalLink, Globe2, LayoutGrid, List, MapPin, Menu, Radio, RefreshCw, Search, SlidersHorizontal, Sparkles, SquareArrowOutUpRight, Timer, TrendingUp, Wifi, X, Zap, FileText, BriefcaseBusiness, Activity, Rocket } from 'lucide-react';
 import type { Feed, Job, Overview, Source, Run } from './types';
@@ -34,7 +36,7 @@ function useStoredIds(){const [ids,setIds]=useState<string[]>(()=>{try {const v=
 export default function App(){
   const qc=useQueryClient();
   const searchRef=useRef<HTMLInputElement>(null);
-  const [pageView,setPageView]=useState<'explore'|'saved'|'resume'|'sources'|'activity'>('explore');
+  const [pageView,setPageView]=useState<'explore'|'saved'|'resume'|'trends'|'sources'|'activity'>(initialView());
   const [saved,toggleSaved]=useStoredIds();
   const [q,setQ]=useState(''),[location,setLocation]=useState(''),[search,setSearch]=useState(''),[searchLocation,setSearchLocation]=useState('');
   const [mode,setMode]=useState<SearchMode>('keyword'),[searchMode,setSearchMode]=useState<SearchMode>('keyword');
@@ -63,7 +65,7 @@ export default function App(){
   const lastChecked=allSources.map(s=>s.lastCheckedAt).filter((x):x is string=>!!x).sort().at(-1)||null;
   const activeFilters=companies.length+modes.length+Number(!!category)+Number(!!country)+Number(!!freshness)+Number(onlyPay)+Number(!!search)+Number(!!searchLocation);
   const clear=()=>{setCompanies([]);setModes([]);setCategory('');setCountry('');setFreshness('');setOnlyPay(false);setSearch('');setQ('');setSearchLocation('');setLocation('');};
-  const changeView=(view:typeof pageView)=>{setPageView(view);setMenu(false);clear();};
+  const changeView=(view:typeof pageView)=>{setPageView(view);setMenu(false);clear();const u=new URL(window.location.href);u.pathname=view==='trends'?'/trends':'/';history.replaceState(null,'',u);};
   async function refreshRoles(){
     if(refreshing)return;
     setRefreshing(true);
@@ -88,6 +90,7 @@ export default function App(){
         <button className={pageView==='explore'?'nav-item active':'nav-item'} onClick={()=>changeView('explore')}><Compass size={19}/><span>Explore roles</span><span className="nav-pip"/></button>
         <button className={pageView==='saved'?'nav-item active':'nav-item'} onClick={()=>changeView('saved')}><Bookmark size={18}/><span>Saved roles</span>{saved.length>0&&<span className="nav-count">{saved.length}</span>}</button>
         <button className={pageView==='resume'?'nav-item active':'nav-item'} onClick={()=>changeView('resume')}><FileText size={18}/><span>Match my resume</span></button>
+        <button className={pageView==='trends'?'nav-item active':'nav-item'} onClick={()=>changeView('trends')}><TrendingUp size={18}/><span>Market trends</span></button>
         <div className="nav-divider"/>
         <button className={pageView==='sources'?'nav-item active':'nav-item'} onClick={()=>changeView('sources')}><Globe2 size={18}/><span>Source directory</span><ArrowUpRight size={14}/></button>
         <button className={pageView==='activity'?'nav-item active':'nav-item'} onClick={()=>changeView('activity')}><Activity size={18}/><span>Refresh activity</span></button>
@@ -101,7 +104,7 @@ export default function App(){
       </div>
     </aside>
     <main>
-      <header className="topbar"><div className="breadcrumb"><button className="mobile-menu icon-button" aria-label="Open navigation" onClick={()=>setMenu(!menu)}><Menu size={21}/></button><span>Workspace</span><ChevronRight size={13}/><strong>{pageView==='explore'?'Explore roles':pageView==='saved'?'Saved roles':pageView==='resume'?'Match my resume':pageView==='sources'?'Source directory':'Refresh activity'}</strong></div><div className="topbar-actions"><span className="freshness-indicator"><span className={stats?.scheduleEnabled?'live-dot':'neutral-dot'}/>{stats?.scheduleEnabled?'Two-hour checks scheduled':'Verified source data'}</span><button className="refresh-button" disabled={refreshing} onClick={refreshRoles}><RefreshCw size={15} className={refreshing?'spin':''}/>{refreshing?'Loading feed…':'Reload feed'}</button></div></header>
+      <header className="topbar"><div className="breadcrumb"><button className="mobile-menu icon-button" aria-label="Open navigation" onClick={()=>setMenu(!menu)}><Menu size={21}/></button><span>Workspace</span><ChevronRight size={13}/><strong>{pageView==='explore'?'Explore roles':pageView==='saved'?'Saved roles':pageView==='resume'?'Match my resume':pageView==='trends'?'Market trends':pageView==='sources'?'Source directory':'Refresh activity'}</strong></div><div className="topbar-actions"><span className="freshness-indicator"><span className={stats?.scheduleEnabled?'live-dot':'neutral-dot'}/>{stats?.scheduleEnabled?'Two-hour checks scheduled':'Verified source data'}</span><button className="refresh-button" disabled={refreshing} onClick={refreshRoles}><RefreshCw size={15} className={refreshing?'spin':''}/>{refreshing?'Loading feed…':'Reload feed'}</button></div></header>
       <div className="main-content">
         {(pageView==='explore'||pageView==='saved')&&<>
           <section className="hero">
@@ -127,6 +130,10 @@ export default function App(){
           <PageHeading eyebrow="PRIVATE BY DESIGN" title="See where your resume fits." text="Drop your resume and every current role is ranked by how closely it matches, right here in your browser."/>
           <ResumeMatch renderJob={job=><JobCard job={job} saved={saved.includes(job.id)} onSave={()=>save(job)} onOpen={()=>openJob(job)}/>}/>
         </>}
+        {pageView==='trends'&&<>
+          <PageHeading eyebrow="READ THE MARKET" title="Where contract demand is heading." text="Posting volume, the skills employers ask for and the hourly rates they list, drawn from the same roles you can browse."/>
+          <Suspense fallback={<p className="trends-message" role="status">Loading market trends…</p>}><Trends/></Suspense>
+        </>}
         {pageView==='sources'&&<>
           <PageHeading eyebrow="A WORLD OF OPPORTUNITY" title="Good work starts at the source." text="Company talent communities, together at last. See what’s connected and jump straight to any original portal."/>
           <div className="source-summary"><div><strong>{summary.total}</strong><span>Company communities</span></div><div><strong>{summary.complete}</strong><span>Complete feeds</span></div><div><strong>{summary.empty}</strong><span>No open roles</span></div><div><strong>{summary.providers}</strong><span>Provider families</span></div><div><strong>{summary.restricted}</strong><span>Access restricted</span></div></div>
@@ -151,6 +158,8 @@ function Metric({icon,value,label,sub}:{icon:ReactNode;value:number|undefined;la
 function FilterSection({title,children}:{title:string;children:ReactNode}){return <div className="filter-section"><h3>{title}<ChevronDown size={13}/></h3>{children}</div>;}
 function CheckFilter({label,checked,onChange,count}:{label:string;checked:boolean;onChange:()=>void;count?:number}){return <label className="check-filter"><input type="checkbox" checked={checked} onChange={onChange}/><span>{label}</span>{count!==undefined&&<small>{count}</small>}</label>;}
 function Empty({icon,title,text,action,onAction}:{icon:ReactNode;title:string;text:string;action?:string;onAction?:()=>void}){return <div className="empty"><span>{icon}</span><h3>{title}</h3><p>{text}</p>{action&&<button onClick={onAction}>{action}<ArrowRight size={15}/></button>}</div>;}
+// /trends opens the trends page directly, so the page can be linked.
+function initialView(){return typeof window!=='undefined'&&/^\/trends\/?$/.test(window.location.pathname)?'trends' as const:'explore' as const;}
 function PageHeading({eyebrow,title,text}:{eyebrow:string;title:string;text:string}){return <section className="page-heading"><div className="eyebrow"><span className="eyebrow-line"/>{eyebrow}</div><h1>{title}</h1><p>{text}</p></section>;}
 function JobCard({job,saved,onSave,onOpen}:{job:Job;saved:boolean;onSave:()=>void;onOpen:()=>void}){
   const isNew=job.postedAt&&Date.now()-Date.parse(job.postedAt)<24*3_600_000;

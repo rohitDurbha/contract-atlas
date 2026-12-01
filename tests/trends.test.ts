@@ -57,6 +57,7 @@ describe('market trends', () => {
   it('ranks skills and compares the last four weeks with the four before', async () => {
     const { topSkills } = await marketTrends(sqlite.db, { weeks: 8, now });
     expect(topSkills[0]).toEqual({ name: 'SQL', roles: 3, share: 0.5, recent: 2, prior: 1 });
+    expect((await marketTrends(sqlite.db, { weeks: 8, now })).skillWindows).toEqual({ recent: 4, prior: 2 });
     expect(topSkills.find(s => s.name === 'Python')).toMatchObject({ roles: 2, recent: 2, prior: 0 });
     expect(topSkills.map(s => s.name)).not.toContain('R');
     expect((await marketTrends(sqlite.db, { weeks: 8, skillLimit: 1, now })).topSkills).toHaveLength(1);

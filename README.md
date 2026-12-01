@@ -14,6 +14,7 @@ You can browse the live feed at **https://contract-atlas-amber.vercel.app**.
 - Has a separate StartupAtlas tab that lists every open role, including full-time work, at 122 fast-growing startups without mixing them into the contract feed.
 - Has a "Describe the role" search mode where a visitor writes the work they want in plain words and roles are ordered by how close their meaning is, using small local embeddings with no API key.
 - Has a Match my resume page where a visitor drops a PDF or text resume and every current role is ranked by how closely it matches. The model runs in the browser, so the resume never leaves the device.
+- Has a Market trends page at `/trends` with charts of weekly posting volume, the most requested skills and whether each is rising or cooling, the average listed hourly rate by week, and hourly pay ranges by category.
 - Adds skills, seniority, a plain job title and the work mode to each role with a free LLM tier during the refresh, so the site itself never calls a model.
 - Marks sources that were read successfully but have no open roles right now with a "No open roles" badge. They are counted on their own rather than as loaded feeds, and the source directory has a button that hides or shows them. Every source is shown by default, and the choice resets when the page reloads.
 
@@ -72,6 +73,7 @@ npm run verify:free
 | `GET /api/jobs/:id` | Full details and the original application link |
 | `GET /api/overview` | Feed counts, source health and the latest run |
 | `GET /api/sources` | Status and collection times for every source |
+| `GET /api/trends` | Weekly posting volume, category mix, top skills and hourly pay quartiles for the trends page. Accepts `weeks` (up to 13), `category`, `company` and `skills` |
 | `GET /api/role-vectors` | The stored vector of every feed role, packed as signed bytes for the in-browser resume match |
 | `GET /api/runs` | The twenty most recent collection runs |
 | `GET /api/access` | Public API permissions |
@@ -206,6 +208,10 @@ The Match my resume page ranks every current role against a resume without sendi
 The resume is cut at 9,600 characters and split into chunks of about 1,200 characters, since the model reads at most 512 tokens. Each chunk is embedded with the [CLS] pooling that fastembed uses, the chunk vectors are averaged into one unit vector, and the 18 closest roles are shown with their Close, Good or Loose match tag. Under each card the page lists which of the role's skills the resume mentions and which it does not, and a short list above the results shows the skills that several of the top roles ask for and the resume never names. Word files are not read yet, so the page asks for a PDF or pasted text instead.
 
 Nothing about the resume is stored or sent. The only requests are the public vector pack, the model files and the regular jobs API for the ids of the top matches. After each refresh the workflow runs `scripts/check-resume-model.ts`, which embeds a few roles through the same ONNX Runtime Web code in Node and compares them with the vectors fastembed stored. It also compares the packed vectors with the stored floats, and it warns in the run summary when either agreement falls below 0.98. A build without the bundled model still deploys, and the page then explains that the match model is not available on that deploy.
+
+## Market trends
+
+The Market trends page at `/trends` reads `GET /api/trends`, which runs the same SQL as the `market_trends` MCP tool over the roles the site lists, so every count matches the feed. A visitor can look at the last 4 weeks, 8 weeks or 90 days and narrow the page to one category. The page shows four charts. Weekly posting volume is grouped by the Monday that starts each week, with the roles that list an hourly rate next to it. The most requested skills are shown as a share of roles, and for windows of eight weeks or more each skill is labelled rising, cooling, steady or new by comparing its share of roles in the last four weeks with its share in the four weeks before, so a busy month does not make every skill look like it is rising. The average listed hourly rate in US dollars is charted week by week, and hourly pay by category is drawn as the middle half of listed rates with a dot for the median, leaving out categories with fewer than three rates. The charts use Recharts, which loads only when the page opens, so the main feed stays the same size.
 
 ## StartupAtlas
 
