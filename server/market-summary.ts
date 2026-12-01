@@ -9,7 +9,7 @@
 // skips the week's summary and never fails the refresh.
 import { z } from 'zod';
 import { marketTrends, type MarketTrends } from './trends.js';
-import { ENRICHMENT_MODELS, PROVIDER_LIMITS, TokenBudget, requestJson, type EnrichmentProvider, type JsonTask } from './enrichment.js';
+import { AnswerRejected, ENRICHMENT_MODELS, PROVIDER_LIMITS, TokenBudget, requestJson, type EnrichmentProvider, type JsonTask } from './enrichment.js';
 import { skillMomentum } from './momentum.js';
 import type { Database } from './database.js';
 
@@ -104,6 +104,19 @@ export function parseSummary(text: string, figures: string): MarketSummary | nul
   return summaryShapeProblem(summary) || unsupportedNumbers(summary, figures).length ? null : summary;
 }
 
+// Like parseSummary, but names the reason an answer was refused, for the run log.
+function checkedSummary(text: string, figures: string): MarketSummary {
+  const summary = parseSummary(text, figures);
+  if (summary) return summary;
+  let raw: any;
+  try { raw = JSON.parse(text.trim().replace(/^```(?:json)?\s*/i, '').replace(/\s*```$/, '')); } catch { throw new AnswerRejected(text.trim() ? 'answer was not JSON' : 'empty answer'); }
+  if (!answer.safeParse(raw).success) throw new AnswerRejected('answer did not match the schema');
+  const shaped = { headline: String(raw.headline).trim(), paragraphs: (raw.paragraphs as string[]).map(p => p.trim()).filter(Boolean) };
+  const shape = summaryShapeProblem(shaped);
+  if (shape) throw new AnswerRejected(shape);
+  throw new AnswerRejected(`numbers not in the figures: ${unsupportedNumbers(shaped, figures).slice(0, 4).join(' ')}`);
+}
+
 function summaryShapeProblem(s: MarketSummary): string | null {
   if (!s.headline || s.headline.length > HEADLINE_MAX) return `headline is empty or longer than ${HEADLINE_MAX} characters`;
   if (s.paragraphs.length < 1 || s.paragraphs.length > 4) return 'needs one to four paragraphs';
@@ -151,7 +164,7 @@ export async function summarizeWeek(db: Database, providers: EnrichmentProvider[
     const task: JsonTask = { system: SUMMARY_SYSTEM_PROMPT, input: figures, schemaName: 'market_summary', schema: RESPONSE_SCHEMA, maxTokens: SUMMARY_MAX_TOKENS };
     const budget = options.budget ?? new TokenBudget(PROVIDER_LIMITS, Date.now, options.sleep);
     const onFailure = (reason: string) => { result.failures ??= {}; result.failures[reason] = (result.failures[reason] ?? 0) + 1; };
-    const got = await requestJson(providers, task, text => parseSummary(text, figures), { fetch: options.fetch, sleep: options.sleep, budget, onFailure, timeoutMs: 60_000 });
+    const got = await requestJson(providers, task, text => checkedSummary(text, figures), { fetch: options.fetch, sleep: options.sleep, budget, onFailure, timeoutMs: 60_000 });
     if (!got) { result.status = 'failed'; return result; }
     await db.prepare('INSERT INTO market_summaries(week_start,headline,paragraphs,figures,provider,model,tokens,generated_at) VALUES(?,?,?,?,?,?,?,?) ON CONFLICT(week_start) DO NOTHING')
       .bind(result.weekStart, got.value.headline, JSON.stringify(got.value.paragraphs), figures, got.provider.name, got.provider.model, got.tokens, now.toISOString()).run();
