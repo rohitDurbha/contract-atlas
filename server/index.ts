@@ -11,6 +11,7 @@ import type { Database } from './database.js';
 import { startupCompanies, startupJobs, startupOverview } from './startups/collect.js';
 import { semanticFeed, wantsSemantic, type QueryEmbedder } from './semantic-feed.js';
 import { roleVectorPack } from './role-vectors.js';
+import { marketTrends } from './trends.js';
 
 // The site and the MCP endpoint are served from a read-only snapshot. Collection
 // runs in GitHub Actions, so this app exposes no write routes.
@@ -58,6 +59,11 @@ app.get('/api/startups/jobs',async c=>c.json(await startupJobs(c.env.DB)));
 // Role vectors for the in-browser resume match, a few hundred kilobytes before compression.
 app.use('/api/role-vectors',compress());
 app.get('/api/role-vectors',async c=>c.json(await roleVectorPack(c.env.DB)));
+// Market trends for the trends page, the same figures the market_trends MCP tool returns.
+app.get('/api/trends',async c=> {
+  const q=c.req.query(),num=(v?:string)=>v===undefined||v===''?undefined:Number(v);
+  return c.json(await marketTrends(c.env.DB,{weeks:num(q.weeks),skillLimit:num(q.skills),category:q.category,company:q.company}));
+});
 app.get('/api/runs',async c=> {const rows=await c.env.DB.prepare('SELECT * FROM runs ORDER BY started_at DESC LIMIT 20').all<any>();return c.json(rows.results.map(formatRun));});
 app.all('/api/*',c=>c.json({error:'API endpoint not found.'},404));
 app.all('*',c=>c.json({error:'Not found.'},404));

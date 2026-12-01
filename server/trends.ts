@@ -29,6 +29,8 @@ export interface PayRange { currency: string; roles: number; min: number; p25: n
 export interface MarketTrends {
   window: { from: string; to: string; weeks: number; category: string | null; company: string | null };
   totals: { roles: number; companies: number; withHourlyPay: number };
+  // Roles posted in the two skill comparison windows, so skill counts can be read as shares.
+  skillWindows: { recent: number; prior: number };
   volume: { weekStart: string; roles: number; withHourlyPay: number; avgHourlyUsd: number | null }[];
   categories: { name: string; roles: number; share: number }[];
   topSkills: { name: string; roles: number; share: number; recent: number; prior: number }[];
@@ -82,7 +84,9 @@ export async function marketTrends(db: Database, options: TrendOptions = {}): Pr
   const priorFrom = new Date(now.getTime() - 2 * SKILL_WINDOW_DAYS * DAY_MS).toISOString();
 
   const [totals, volume, categories, skills, overall, byCategory] = await Promise.all([
-    all<any>(`SELECT count(*) AS roles, count(DISTINCT company) AS companies, count(hourly) AS paid FROM scope`),
+    all<any>(`SELECT count(*) AS roles, count(DISTINCT company) AS companies, count(hourly) AS paid,
+        count(CASE WHEN julianday(posted_at)>=julianday(?) THEN 1 END) AS recent,
+        count(CASE WHEN julianday(posted_at)>=julianday(?) AND julianday(posted_at)<julianday(?) THEN 1 END) AS prior FROM scope`, [recentFrom, priorFrom, recentFrom]),
     all<any>(`SELECT week, count(*) AS roles, count(hourly) AS paid, avg(CASE WHEN currency='USD' THEN hourly END) AS usd FROM scope GROUP BY week ORDER BY week`),
     all<any>(`SELECT category AS name, count(*) AS roles FROM scope GROUP BY category ORDER BY roles DESC, name`),
     all<any>(`SELECT s.value AS name, count(DISTINCT scope.id) AS roles,
@@ -101,6 +105,7 @@ export async function marketTrends(db: Database, options: TrendOptions = {}): Pr
   return {
     window: { from: from.toISOString(), to: now.toISOString(), weeks, category, company },
     totals: { roles, companies: Number(totals[0]?.companies ?? 0), withHourlyPay: Number(totals[0]?.paid ?? 0) },
+    skillWindows: { recent: Number(totals[0]?.recent ?? 0), prior: Number(totals[0]?.prior ?? 0) },
     volume: volume.map(r => ({ weekStart: r.week, roles: Number(r.roles), withHourlyPay: Number(r.paid), avgHourlyUsd: round(r.usd) })),
     categories: categories.map(r => ({ name: r.name, roles: Number(r.roles), share: share(Number(r.roles)) })),
     topSkills: skills.map(r => ({ name: r.name, roles: Number(r.roles), share: share(Number(r.roles)), recent: Number(r.recent), prior: Number(r.prior) })),
