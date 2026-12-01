@@ -357,6 +357,10 @@ export interface EnrichResult { enrichment: Enrichment; provider: EnrichmentProv
 // so a refresh can say why calls failed.
 // A rate limited (429) or busy (503) provider is tried once more after the
 // wait it asks for, up to MAX_RETRY_WAIT_MS, before moving to the next one.
+// Thrown by a parser passed to requestJson to name why an answer was refused,
+// so the refresh log says more than that it did not match.
+export class AnswerRejected extends Error {}
+
 export interface RequestOptions { fetch?: Fetch; timeoutMs?: number; onFailure?: (reason: string) => void; sleep?: (ms: number) => Promise<void>; budget?: TokenBudget }
 
 export async function requestEnrichment(providers: EnrichmentProvider[], input: string, options: RequestOptions = {}): Promise<EnrichResult | null> {
@@ -389,7 +393,14 @@ export async function requestJson<T>(providers: EnrichmentProvider[], task: Json
         }
         options.budget?.record(provider.name, call.tokens ?? estimate);
         const text = call.text;
-        const value = parse(text);
+        let value: T | null;
+        try { value = parse(text); }
+        catch (error) {
+          // A parser can throw AnswerRejected to say why it refused an answer.
+          if (!(error instanceof AnswerRejected)) throw error;
+          options.onFailure?.(`${provider.name}: ${error.message}`);
+          break;
+        }
         if (value) return { value, provider, tokens: call.tokens ?? estimate };
         options.onFailure?.(`${provider.name}: ${text.trim() ? 'answer did not match the schema' : 'empty answer'}`);
         break;

@@ -80,7 +80,7 @@ describe('weekly market summary', () => {
     const fetch = (async (url: string) => String(url).includes('groq')
       ? groqAnswer({ headline: 'Roughly 1,000 roles', paragraphs: ['Made up.'] })
       : json(200, { candidates: [{ content: { parts: [{ text: JSON.stringify({ headline: 'A steady market', paragraphs: ['30 roles at 2 companies.'] }) }] } }], usageMetadata: { totalTokenCount: 900 } })) as typeof globalThis.fetch;
-    expect(await summarizeWeek(sqlite.db, [groq, gemini], { now, fetch, sleep: noWait })).toMatchObject({ status: 'done', provider: 'gemini:gemini-3.1-flash-lite', failures: { 'groq: answer did not match the schema': 1 } });
+    expect(await summarizeWeek(sqlite.db, [groq, gemini], { now, fetch, sleep: noWait })).toMatchObject({ status: 'done', provider: 'gemini:gemini-3.1-flash-lite', failures: { 'groq: numbers not in the figures: 1000': 1 } });
 
     await sqlite.db.prepare('DELETE FROM market_summaries').run();
     const down = (async () => json(503, { error: { status: 'UNAVAILABLE' } })) as typeof globalThis.fetch;
