@@ -4,7 +4,8 @@ import { runScheduled } from '../server/ingestion';
 import { pruneSnapshot } from '../server/prune';
 import { writeFile } from 'node:fs/promises';
 import { trainPayModel } from '../server/pay-model';
-import { enrichPending, providersFromEnv, runOptionsFromEnv } from '../server/enrichment';
+import { PROVIDER_LIMITS, TokenBudget, enrichPending, providersFromEnv, runOptionsFromEnv } from '../server/enrichment';
+import { summarizeWeek } from '../server/market-summary';
 import { collectStartups } from '../server/startups/collect';
 import { embedLimitFromEnv, embedPending } from '../server/embeddings';
 import { loadFastEmbedder } from '../server/fastembed';
@@ -21,7 +22,13 @@ try {
   // Enrichment runs on the roles that ship, after pruning and flags, so no
   // calls are spent on rows that are about to be deleted or hidden. It never
   // throws, and without GROQ_API_KEY or GEMINI_API_KEY it does nothing.
-  const enrichment=await enrichPending(db,providersFromEnv(),runOptionsFromEnv());
+  // The weekly market summary and enrichment share one token budget, so
+  // together they stay inside each provider's per minute and per run limits.
+  // The summary is written once a week, on the first refresh after Monday 00:00 UTC.
+  const budget=new TokenBudget(PROVIDER_LIMITS);
+  const marketSummary=await summarizeWeek(db,providersFromEnv(),{budget});
+  if(marketSummary.status==='failed'||marketSummary.status==='error')console.warn(`Market summary ${marketSummary.status}; the refresh continues.`,marketSummary.reason??marketSummary.failures??'');
+  const enrichment=await enrichPending(db,providersFromEnv(),{...runOptionsFromEnv(),budget});
   if(enrichment.status==='error'||enrichment.status==='stopped')console.warn(`Enrichment ${enrichment.status}; the refresh continues.`,enrichment.error??'');
   // Semantic search vectors for new or edited feed roles. A model that cannot
   // download or load is reported and the refresh publishes without new vectors.
@@ -38,5 +45,5 @@ try {
   const payModel=await trainPayModel(db);
   await writeFile('data/pay-model.json',JSON.stringify(payModel)+'\n');
   const payRoles=Object.fromEntries(Object.entries(payModel.currencies).map(([currency,m])=>[currency,m.roles]));
-  console.log(JSON.stringify({...run,pruned,duplicates,payRoles,enrichment,embeddings,startups}));
+  console.log(JSON.stringify({...run,pruned,duplicates,payRoles,marketSummary,enrichment,embeddings,startups,tokens:budget.used}));
 }finally{close();}
