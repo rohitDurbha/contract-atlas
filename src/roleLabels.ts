@@ -1,4 +1,5 @@
 import type { Job } from './types';
+import { FEED_WINDOW_DAYS } from '../server/policy';
 
 const SENIORITY: Record<NonNullable<Job['seniority']>, string> = {
   intern: 'Intern', junior: 'Junior', mid: 'Mid level', senior: 'Senior', lead: 'Lead', principal: 'Principal',
@@ -17,4 +18,10 @@ export function plainTitle(job: Pick<Job, 'title' | 'normalizedTitle'>): string 
   const plain = job.normalizedTitle?.trim();
   if (!plain || simplify(plain) === simplify(job.title)) return null;
   return plain;
+}
+
+// The hero line on the feed. It reads the window from the shared feed policy,
+// so the page cannot promise a shorter or longer range than the feed holds.
+export function feedScopeText(days: number = FEED_WINDOW_DAYS): string {
+  return `Software engineering, data, AI/ML, and research contract roles posted within the past ${days} days.`;
 }

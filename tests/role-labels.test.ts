@@ -1,5 +1,6 @@
 import { describe, it, expect } from 'vitest';
-import { plainTitle, seniorityLabel } from '../src/roleLabels';
+import { feedScopeText, plainTitle, seniorityLabel } from '../src/roleLabels';
+import { FEED_WINDOW_DAYS } from '../server/policy';
 
 describe('role labels from enrichment', () => {
   it('names known seniority levels and hides unknown ones', () => {
@@ -14,5 +15,13 @@ describe('role labels from enrichment', () => {
     expect(plainTitle({ title: 'AI/ML Engineer', normalizedTitle: 'AI ML Engineer' })).toBeNull();
     expect(plainTitle({ title: 'Data Engineer', normalizedTitle: '  ' })).toBeNull();
     expect(plainTitle({ title: 'Data Engineer' })).toBeNull();
+  });
+});
+
+describe('feed scope line', () => {
+  it('states the same window the feed policy applies', () => {
+    expect(feedScopeText()).toContain(`within the past ${FEED_WINDOW_DAYS} days`);
+    expect(feedScopeText()).not.toMatch(/month/);
+    expect(feedScopeText(30)).toContain('within the past 30 days');
   });
 });
