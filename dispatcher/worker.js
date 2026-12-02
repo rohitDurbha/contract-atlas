@@ -15,7 +15,9 @@ export default {
   async fetch(request, env) {
     if (new URL(request.url).pathname !== '/status') return new Response('Not found', { status: 404 });
     const response = await github(env, `actions/workflows/${env.WORKFLOW}/runs?per_page=1`);
-    const data = await response.json();
+    const data = await response.json().catch(() => ({}));
+    // A bad or expired token must not look like a workflow that never ran.
+    if (!response.ok) return Response.json({ status: 'error', github: response.status, message: data.message ?? null }, { status: 502 });
     const run = data.workflow_runs?.[0];
     return Response.json(run ? { status: run.status, conclusion: run.conclusion, event: run.event, startedAt: run.run_started_at } : { status: 'none' });
   },
