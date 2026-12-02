@@ -20,6 +20,18 @@ You can browse the live feed at **https://contract-atlas-amber.vercel.app**.
 
 Every listing comes from a real public posting. The collector respects robots.txt, login walls and access restrictions, and it never invents or generates job data.
 
+## Screenshots
+
+These were taken from a local build of the Dec 2, 2026 snapshot.
+
+![The contract feed with its search box and source health](docs/screenshots/feed.png)
+
+![The Market trends page with the weekly market note](docs/screenshots/trends.png)
+
+![The StartupAtlas tab](docs/screenshots/startups.png)
+
+<img src="docs/screenshots/feed-phone.png" alt="The contract feed on a phone" width="320">
+
 ## How it works
 
 | Piece | What it uses |
@@ -166,7 +178,9 @@ To turn on the reliable two hour schedule, deploy the dispatcher to the Cloudfla
 1. Create a fine-grained GitHub token for this repository with read and write access to Actions.
 2. Run `npx wrangler login` and then `npx wrangler deploy --config dispatcher/wrangler.jsonc` from the repository root.
 3. Run `npx wrangler secret put GITHUB_TOKEN --config dispatcher/wrangler.jsonc` and paste the token when it asks.
-4. After the next even hour, open the worker's `/status` page to confirm that a `workflow_dispatch` run started.
+4. After the next even hour, open the worker's `/status` page to confirm that a `workflow_dispatch` run started. When GitHub refuses the token, the page answers 502 with GitHub's status and message instead of saying no run exists.
+
+The worker is covered by `tests/dispatcher.test.ts`, which checks the dispatch request, the error a refused dispatch throws, the status page and the cron settings with a mocked `fetch`.
 
 The GitHub schedule stays in place as a backup. All runs share one concurrency group, so two collections never overlap.
 

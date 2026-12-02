@@ -1,0 +1,41 @@
+name: Check pull request
+on:
+  # Pushes to main are already checked by the refresh workflow before it
+  # deploys, so this only runs on pull requests and by hand.
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: ci-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+jobs:
+  check:
+    # Standard Linux runner, no secrets. Pull requests from forks get none
+    # anyway, and nothing here deploys or calls a paid or metered API.
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version: '24'
+          package-manager-cache: false
+      - name: Install dependencies with bounded retries
+        run: |
+          for attempt in 1 2 3; do
+            npm ci && break
+            if [ "$attempt" = 3 ]; then exit 1; fi
+            sleep 5
+          done
+      - name: Typecheck
+        run: npm run typecheck
+      - name: Test
+        run: npm test
+      - name: Build
+        # Without the cached embedding model the build only turns resume
+        # match off, so a pull request build needs no download.
+        run: npm run build
+      - name: Check the committed snapshot
+        run: npm run verify:free
