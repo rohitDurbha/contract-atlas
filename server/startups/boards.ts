@@ -396,9 +396,14 @@ export function readGreenhouseHtml(html: string, board: string): { roles: Startu
 async function readGreenhousePages(board: string, get: Get, apiError: Error): Promise<BoardRead> {
   const roles: StartupRole[] = [];
   let boardName: string | null = null;
+  let pageNote = 'the hosted board listed no roles';
   for (let page = 1; page <= 5; page++) {
     let html: string;
-    try { html = await get(`https://job-boards.greenhouse.io/${enc(board)}${page > 1 ? `?page=${page}` : ''}`); } catch { break; }
+    try { html = await get(`https://job-boards.greenhouse.io/${enc(board)}${page > 1 ? `?page=${page}` : ''}`); } catch (error) {
+      if (page === 1) pageNote = `the hosted board answered ${error instanceof Error ? error.message : String(error)}`;
+      break;
+    }
+    if (page === 1) pageNote = `the hosted board page (${html.length} characters) listed no roles`;
     const read = readGreenhouseHtml(html, board);
     boardName ??= read.boardName;
     const before = roles.length;
@@ -406,7 +411,7 @@ async function readGreenhousePages(board: string, get: Get, apiError: Error): Pr
     // Stop at the last page, or when a page number past the end repeats one.
     if (roles.length === before || (!read.more && read.roles.length < 50)) break;
   }
-  if (!roles.length) throw new Error(`${apiError.message}, and the hosted board listed no roles`);
+  if (!roles.length) throw new Error(`${apiError.message}, and ${pageNote}`);
   return { roles, boardName, text: '' };
 }
 

@@ -74,7 +74,9 @@ describe('board readers', () => {
     expect(read.roles[0]).toMatchObject({ id: 'greenhouse:radiant:4653680005', title: 'Mechanical Engineer, Electrical Systems', team: 'Engineering', location: 'El Segundo, CA', remote: false, url: 'https://job-boards.greenhouse.io/radiant/jobs/4653680005' });
     expect(read.roles[1]).toMatchObject({ remote: true });
     expect(calls).not.toContain('https://job-boards.greenhouse.io/radiant?page=2');
-    await expect(readBoard({ ats: 'greenhouse', board: 'gone' }, get)).rejects.toThrow('HTTP 404, and the hosted board listed no roles');
+    await expect(readBoard({ ats: 'greenhouse', board: 'gone' }, get)).rejects.toThrow('HTTP 404, and the hosted board answered HTTP 404');
+    const empty = async (url: string) => { if (url.includes('job-boards')) return '<html><body><div id="root"></div></body></html>'; throw new Error('HTTP 404'); };
+    await expect(readBoard({ ats: 'greenhouse', board: 'shell' }, empty)).rejects.toThrow('HTTP 404, and the hosted board page (47 characters) listed no roles');
     const down = async () => { throw new Error('HTTP 500'); };
     await expect(readBoard({ ats: 'greenhouse', board: 'radiant' }, down)).rejects.toThrow('HTTP 500');
   });
@@ -143,7 +145,7 @@ describe('resolving and collecting', () => {
     const web = fakeWeb({ 'https://boards-api.greenhouse.io/v1/boards/fal/jobs?content=true': '<html>moved</html>' });
     const fal: StartupCompany = { id: 'fal', name: 'fal', focus: '', location: 'SF', ats: 'greenhouse', board: 'fal', noGuess: true };
     expect((await resolveCompany(fal, web.get)).message).toBe('No careers page or public job board is known yet. The named greenhouse board fal did not answer (Board did not answer with JSON.).');
-    expect((await resolveCompany({ ...fal, board: 'gone' }, web.get)).message).toContain('board gone did not answer (HTTP 404, and the hosted board listed no roles)');
+    expect((await resolveCompany({ ...fal, board: 'gone' }, web.get)).message).toContain('board gone did not answer (HTTP 404, and the hosted board answered HTTP 404)');
   });
 
   it('respects a careers page that robots.txt disallows', async () => {
