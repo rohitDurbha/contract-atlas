@@ -118,6 +118,13 @@ describe('resolving and collecting', () => {
     expect(web.calls).toContain('https://tekst.recruitee.com/api/offers/');
   });
 
+  it('says why a board named in the seed did not answer', async () => {
+    const web = fakeWeb({ 'https://boards-api.greenhouse.io/v1/boards/fal/jobs?content=true': '<html>moved</html>' });
+    const fal: StartupCompany = { id: 'fal', name: 'fal', focus: '', location: 'SF', ats: 'greenhouse', board: 'fal', noGuess: true };
+    expect((await resolveCompany(fal, web.get)).message).toBe('No careers page or public job board is known yet. The named greenhouse board fal did not answer (Board did not answer with JSON.).');
+    expect((await resolveCompany({ ...fal, board: 'gone' }, web.get)).message).toContain('board gone did not answer (HTTP 404)');
+  });
+
   it('respects a careers page that robots.txt disallows', async () => {
     const web = fakeWeb({ 'https://gamma.example/robots.txt': 'User-agent: *\nDisallow: /careers', 'https://gamma.example/careers': '<a href="https://jobs.lever.co/gamma">x</a>' });
     expect(await resolveCompany({ id: 'gamma', name: 'Gamma', focus: '', location: '', careersUrl: 'https://gamma.example/careers' }, web.get)).toMatchObject({ status: 'blocked' });
