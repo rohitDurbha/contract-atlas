@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { openSQLite } from '../server/sqlite';
-import { ATS_LIST, boardsInHtml, boardUrl, readAshby, readGreenhouse, readLever, readRecruitee, readRippling, readTeamtailor, readWorkable } from '../server/startups/boards';
+import { ATS_LIST, boardsInHtml, boardUrl, readBoard, readAshby, readGreenhouse, readLever, readRecruitee, readRippling, readTeamtailor, readWorkable } from '../server/startups/boards';
 import { boardMatches, collectStartups, guessSlugs, resolveCompany, startupCompanies, startupJobs, startupOverview, STARTUP_COMPANIES, type StartupCompany } from '../server/startups/collect';
 import { freeFetch } from '../server/free-runtime';
 
@@ -56,6 +56,27 @@ describe('board readers', () => {
     expect(read.roles[1]).toMatchObject({ location: 'Stockholm, Sweden', remote: true, url: 'https://careers.tekst.com/o/bdr' });
     expect(boardUrl({ ats: 'recruitee', board: 'tekst' })).toBe('https://tekst.recruitee.com/api/offers/');
     expect(boardUrl({ ats: 'recruitee', board: 'careers.tekst.com' })).toBe('https://careers.tekst.com/api/offers/');
+  });
+
+  it('reads the hosted Greenhouse page when the boards API answers 404', async () => {
+    const row = (id: number, title: string, place: string) => `<tr class="job-post"><td><a href="https://job-boards.greenhouse.io/radiant/jobs/${id}"><p class="body body--medium">${title}<span class="tag-container"><span class="tag-text">New</span></span></p><p class="body body__secondary body--metadata">${place}</p></a></td></tr>`;
+    const page = `<html><head><title>Jobs at Radiant</title></head><body><div class="job-posts--table--department"><h3 class="section-header">Engineering</h3><table>${row(4653680005, 'Mechanical Engineer, Electrical Systems', 'El Segundo, CA')}${row(4653680006, 'Reactor Physicist', 'Remote - US')}</table></div><a href="https://job-boards.greenhouse.io/other/jobs/1">x</a></body></html>`;
+    const calls: string[] = [];
+    const get = async (url: string) => {
+      calls.push(url);
+      if (url === 'https://job-boards.greenhouse.io/radiant') return page;
+      if (url === 'https://job-boards.greenhouse.io/radiant?page=2') return page;
+      throw new Error('HTTP 404');
+    };
+    const read = await readBoard({ ats: 'greenhouse', board: 'radiant' }, get);
+    expect(read.boardName).toBe('Radiant');
+    expect(read.roles).toHaveLength(2);
+    expect(read.roles[0]).toMatchObject({ id: 'greenhouse:radiant:4653680005', title: 'Mechanical Engineer, Electrical Systems', team: 'Engineering', location: 'El Segundo, CA', remote: false, url: 'https://job-boards.greenhouse.io/radiant/jobs/4653680005' });
+    expect(read.roles[1]).toMatchObject({ remote: true });
+    expect(calls).not.toContain('https://job-boards.greenhouse.io/radiant?page=2');
+    await expect(readBoard({ ats: 'greenhouse', board: 'gone' }, get)).rejects.toThrow('HTTP 404, and the hosted board listed no roles');
+    const down = async () => { throw new Error('HTTP 500'); };
+    await expect(readBoard({ ats: 'greenhouse', board: 'radiant' }, down)).rejects.toThrow('HTTP 500');
   });
 
   it('finds board links on a careers page and skips path words', () => {
@@ -122,7 +143,7 @@ describe('resolving and collecting', () => {
     const web = fakeWeb({ 'https://boards-api.greenhouse.io/v1/boards/fal/jobs?content=true': '<html>moved</html>' });
     const fal: StartupCompany = { id: 'fal', name: 'fal', focus: '', location: 'SF', ats: 'greenhouse', board: 'fal', noGuess: true };
     expect((await resolveCompany(fal, web.get)).message).toBe('No careers page or public job board is known yet. The named greenhouse board fal did not answer (Board did not answer with JSON.).');
-    expect((await resolveCompany({ ...fal, board: 'gone' }, web.get)).message).toContain('board gone did not answer (HTTP 404)');
+    expect((await resolveCompany({ ...fal, board: 'gone' }, web.get)).message).toContain('board gone did not answer (HTTP 404, and the hosted board listed no roles)');
   });
 
   it('respects a careers page that robots.txt disallows', async () => {

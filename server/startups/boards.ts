@@ -308,6 +308,16 @@ export function boardUrl({ ats, board }: Board): string {
 // Reads one board. Throws when the board does not exist or answers with
 // something that is not a job listing, which discovery treats as a miss.
 export async function readBoard(target: Board, get: Get): Promise<BoardRead> {
+  if (target.ats === 'greenhouse') {
+    let body: string;
+    try { body = await get(boardUrl(target)); } catch (error) {
+      // Some companies switch the boards API off while their hosted board
+      // stays public, so a 404 falls back to reading that page.
+      if (!/HTTP 404/.test(error instanceof Error ? error.message : '')) throw error;
+      return readGreenhousePages(target.board, get, error as Error);
+    }
+    return readGreenhouseApi(body, target, get);
+  }
   const body = await get(boardUrl(target));
   if (target.ats === 'teamtailor') {
     if (!/<rss|<channel/i.test(body)) throw new Error('Not a Teamtailor feed.');
@@ -319,12 +329,6 @@ export async function readBoard(target: Board, get: Get): Promise<BoardRead> {
     case 'ashby':
       if (!Array.isArray(data?.jobs)) throw new Error('Not an Ashby board.');
       return readAshby(data, target.board);
-    case 'greenhouse': {
-      if (!Array.isArray(data?.jobs)) throw new Error('Not a Greenhouse board.');
-      let name: string | null = null;
-      try { name = JSON.parse(await get(`https://boards-api.greenhouse.io/v1/boards/${enc(target.board)}`))?.name ?? null; } catch { /* the name only helps matching */ }
-      return readGreenhouse(data, target.board, name);
-    }
     case 'lever':
       if (!Array.isArray(data)) throw new Error('Not a Lever board.');
       return readLever(data, target.board);
@@ -341,6 +345,69 @@ export async function readBoard(target: Board, get: Get): Promise<BoardRead> {
       if (!Array.isArray(data?.offers)) throw new Error('Not a Recruitee board.');
       return readRecruitee(data, target.board);
   }
+}
+
+async function readGreenhouseApi(body: string, target: Board, get: Get): Promise<BoardRead> {
+  let data: any;
+  try { data = JSON.parse(body); } catch { throw new Error('Board did not answer with JSON.'); }
+  if (!Array.isArray(data?.jobs)) throw new Error('Not a Greenhouse board.');
+  let name: string | null = null;
+  try { name = JSON.parse(await get(`https://boards-api.greenhouse.io/v1/boards/${enc(target.board)}`))?.name ?? null; } catch { /* the name only helps matching */ }
+  return readGreenhouse(data, target.board, name);
+}
+
+// Reads the hosted Greenhouse board page, which lists each opening as a link
+// to /{board}/jobs/{id} with the title and location in the link text. Pages
+// hold up to 50 roles, so at most five are read.
+export function readGreenhouseHtml(html: string, board: string): { roles: StartupRole[]; boardName: string | null; more: boolean } {
+  const $ = load(html);
+  const roles: StartupRole[] = [];
+  const seen = new Set<string>();
+  const pattern = new RegExp(`/${board.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}/jobs/(\\d+)`, 'i');
+  $('a[href]').each((_, el) => {
+    const a = $(el);
+    const href = a.attr('href') ?? '';
+    const id = href.match(pattern)?.[1];
+    if (!id || seen.has(id)) return;
+    const parts = a.find('p, span, div').map((_, n) => $(n).clone().children().remove().end().text().replace(/\s+/g, ' ').trim()).get().filter(Boolean);
+    const title = (parts[0] ?? a.text()).replace(/\s+/g, ' ').trim();
+    if (!title) return;
+    seen.add(id);
+    const location = parts.find((p, i) => i > 0 && p !== title && !/^new$/i.test(p)) ?? '';
+    const team = a.closest('[class*="department"]').find('h3, h2').first().text().replace(/\s+/g, ' ').trim() || null;
+    roles.push({
+      id: `greenhouse:${board}:${id}`,
+      title,
+      team,
+      location: location || 'Not listed',
+      remote: REMOTE_WORDS.test(location),
+      employmentType: null,
+      postedAt: null,
+      url: `https://job-boards.greenhouse.io/${enc(board)}/jobs/${id}`,
+      payMin: null, payMax: null, currency: null, payInterval: null,
+      summary: '',
+    });
+  });
+  const boardName = $('title').first().text().replace(/^\s*(Jobs at|Current openings at)\s*/i, '').trim() || null;
+  const more = $('a[href*="page="]').filter((_, el) => /next/i.test($(el).attr('aria-label') ?? $(el).text())).length > 0;
+  return { roles, boardName, more };
+}
+
+async function readGreenhousePages(board: string, get: Get, apiError: Error): Promise<BoardRead> {
+  const roles: StartupRole[] = [];
+  let boardName: string | null = null;
+  for (let page = 1; page <= 5; page++) {
+    let html: string;
+    try { html = await get(`https://job-boards.greenhouse.io/${enc(board)}${page > 1 ? `?page=${page}` : ''}`); } catch { break; }
+    const read = readGreenhouseHtml(html, board);
+    boardName ??= read.boardName;
+    const before = roles.length;
+    for (const r of read.roles) if (!roles.some(x => x.id === r.id)) roles.push(r);
+    // Stop at the last page, or when a page number past the end repeats one.
+    if (roles.length === before || (!read.more && read.roles.length < 50)) break;
+  }
+  if (!roles.length) throw new Error(`${apiError.message}, and the hosted board listed no roles`);
+  return { roles, boardName, text: '' };
 }
 
 const SKIP_SLUGS = new Set(['api', 'embed', 'v1', 'j', 'jobs', 'job', 'careers', 'apply', 'www', 'static', 'assets', 'widget', 'job_board', 'boards', 'platform', 'cdn', 'app', 'careers-page']);
