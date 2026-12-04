@@ -101,12 +101,20 @@ export interface Resolution { board: Board | null; read: BoardRead | null; statu
 // must pass boardMatches.
 export async function resolveCompany(company: StartupCompany, get: Get, stored?: Board | null): Promise<Resolution> {
   const tried = new Set<string>();
+  const errors = new Map<string, string>();
   const attempt = async (board: Board) => {
     const key = `${board.ats}:${board.board.toLowerCase()}`;
     if (tried.has(key)) return null;
     tried.add(key);
-    try { return await readBoard(board, get); } catch { return null; }
+    try { return await readBoard(board, get); } catch (error) {
+      errors.set(key, error instanceof Error ? error.message : String(error));
+      return null;
+    }
   };
+  // When the seed names a board that fails, the message says why, so the
+  // refresh log shows a wrong slug or a board that moved.
+  const named = company.ats && company.board ? `${company.ats}:${company.board.toLowerCase()}` : null;
+  const seedNote = () => named && errors.has(named) ? ` The named ${company.ats} board ${company.board} did not answer (${errors.get(named)}).` : '';
   for (const board of [company.ats && company.board ? { ats: company.ats, board: company.board } : null, stored ?? null]) {
     if (!board) continue;
     const read = await attempt(board);
@@ -136,8 +144,8 @@ export async function resolveCompany(company: StartupCompany, get: Get, stored?:
       if (read && boardMatches(company, read)) return { board, read, status: 'ok', message: `${read.roles.length} open roles on ${ats}` };
     }
   }
-  if (blocked) return { board: null, read: null, status: 'blocked', message: 'The careers page disallows automated reading and no public board was found.' };
-  return { board: null, read: null, status: 'no-board', message: company.careersUrl ? 'No public job board was found on the careers page.' : 'No careers page or public job board is known yet.' };
+  if (blocked) return { board: null, read: null, status: 'blocked', message: 'The careers page disallows automated reading and no public board was found.' + seedNote() };
+  return { board: null, read: null, status: 'no-board', message: (company.careersUrl ? 'No public job board was found on the careers page.' : 'No careers page or public job board is known yet.') + seedNote() };
 }
 
 const DAY = 86_400_000;
