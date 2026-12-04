@@ -6,8 +6,8 @@
 // StartupRole shape. Nothing here needs a key or a login.
 import { load } from 'cheerio/slim';
 
-export type Ats = 'ashby' | 'greenhouse' | 'lever' | 'workable' | 'gem' | 'teamtailor';
-export const ATS_LIST: Ats[] = ['ashby', 'greenhouse', 'lever', 'workable', 'gem', 'teamtailor'];
+export type Ats = 'ashby' | 'greenhouse' | 'lever' | 'workable' | 'gem' | 'teamtailor' | 'rippling' | 'recruitee';
+export const ATS_LIST: Ats[] = ['ashby', 'greenhouse', 'lever', 'workable', 'gem', 'teamtailor', 'rippling', 'recruitee'];
 
 export interface StartupRole {
   id: string;
@@ -222,6 +222,74 @@ export function readTeamtailor(xml: string, board: string): BoardRead {
   return { roles: roles.filter(r => r.title), boardName: null, text: text.join('\n') };
 }
 
+// Rippling's public board API answers with a flat list of postings, and a
+// role open in several places appears once per location under one uuid, so
+// rows are merged by uuid. The list carries no description, pay or date.
+function placeName(value: unknown): string {
+  if (!value) return '';
+  if (typeof value === 'string') return value.trim();
+  const v = value as Row;
+  return String(v.label ?? v.name ?? v.displayName ?? [v.city, v.state, v.country].filter(Boolean).join(', ') ?? '').trim();
+}
+export function readRippling(data: unknown, board: string): BoardRead {
+  const rows: Row[] = Array.isArray(data) ? data : Array.isArray((data as Row)?.items) ? (data as Row).items : Array.isArray((data as Row)?.results) ? (data as Row).results : [];
+  const byId = new Map<string, { row: Row; places: string[]; remote: boolean }>();
+  for (const j of rows) {
+    const id = String(j.uuid ?? j.id ?? '');
+    if (!id) continue;
+    const places = [j.workLocation, ...(Array.isArray(j.workLocations) ? j.workLocations : []), ...(Array.isArray(j.locations) ? j.locations : [])].map(placeName).filter(Boolean);
+    const remote = /remote/i.test(String(j.workplaceType ?? j.locationType ?? '')) || REMOTE_WORDS.test(places.join(' '));
+    const seen = byId.get(id);
+    if (seen) { seen.places.push(...places); seen.remote ||= remote; } else byId.set(id, { row: j, places, remote });
+  }
+  const roles = [...byId.entries()].map(([id, { row: j, places, remote }]): StartupRole => ({
+    id: `rippling:${board}:${id}`,
+    title: String(j.name ?? j.title ?? '').trim(),
+    team: placeName(j.department) || null,
+    location: [...new Set(places)].join(' · ') || 'Not listed',
+    remote,
+    employmentType: j.employmentType ? String(placeName(j.employmentType)).replace(/_/g, ' ').toLowerCase().replace(/^./, c => c.toUpperCase()) : null,
+    postedAt: iso(j.createdOn ?? j.publishedAt ?? j.createdAt),
+    url: https(j.url) ?? `https://ats.rippling.com/${enc(board)}/jobs/${enc(id)}`,
+    payMin: null, payMax: null, currency: null, payInterval: null,
+    summary: '',
+  }));
+  return { roles: roles.filter(r => r.title), boardName: null, text: '' };
+}
+
+// Recruitee serves every published offer, with its description, at
+// /api/offers/ on the company's careers site.
+export function readRecruitee(data: Row, board: string): BoardRead {
+  const offers: Row[] = Array.isArray(data?.offers) ? data.offers : [];
+  const text: string[] = [];
+  const roles = offers.filter(o => !o.status || o.status === 'published').map((o): StartupRole => {
+    const summary = plain(o.description);
+    text.push(summary);
+    const places: string[] = Array.isArray(o.locations) && o.locations.length
+      ? o.locations.map((l: Row) => [l.city, l.country ?? l.country_code].filter(Boolean).join(', ') || placeName(l)).filter(Boolean)
+      : [o.location || [o.city, o.country ?? o.country_code].filter(Boolean).join(', ')].filter(Boolean);
+    const s = o.salary ?? {};
+    return {
+      id: `recruitee:${board}:${o.id ?? o.slug}`,
+      title: String(o.title ?? '').trim(),
+      team: o.department || null,
+      location: [...new Set(places)].join(' · ') || (o.remote ? 'Remote' : 'Not listed'),
+      remote: o.remote === true || REMOTE_WORDS.test(places.join(' ')),
+      employmentType: o.employment_type_code ? String(o.employment_type_code).replace(/_/g, ' ').replace(/^./, (c: string) => c.toUpperCase()) : null,
+      postedAt: iso(typeof o.published_at === 'string' ? o.published_at.replace(' UTC', 'Z').replace(' ', 'T') : o.published_at ?? o.created_at),
+      url: https(o.careers_url) ?? https(o.careers_apply_url) ?? `${recruiteeOrigin(board)}/o/${enc(o.slug ?? '')}`,
+      payMin: num(s.min), payMax: num(s.max), currency: s.currency ?? null, payInterval: s.period ? interval(s.period) : null,
+      summary: clip(summary),
+    };
+  });
+  return { roles: roles.filter(r => r.title), boardName: null, text: text.join('\n') };
+}
+// A Recruitee board is either a recruitee.com subdomain or the company's own
+// careers host, such as careers.example.com.
+function recruiteeOrigin(board: string): string {
+  return board.includes('.') ? `https://${board}` : `https://${enc(board)}.recruitee.com`;
+}
+
 // Where each board's public listing lives.
 export function boardUrl({ ats, board }: Board): string {
   const b = enc(board);
@@ -232,6 +300,8 @@ export function boardUrl({ ats, board }: Board): string {
     case 'workable': return `https://apply.workable.com/api/v1/widget/accounts/${b}`;
     case 'gem': return `https://api.gem.com/job_board/v0/${b}/job_posts/`;
     case 'teamtailor': return `https://${b}.teamtailor.com/jobs.rss`;
+    case 'rippling': return `https://api.rippling.com/platform/api/ats/v1/board/${b}/jobs`;
+    case 'recruitee': return `${recruiteeOrigin(board)}/api/offers/`;
   }
 }
 
@@ -264,10 +334,16 @@ export async function readBoard(target: Board, get: Get): Promise<BoardRead> {
     case 'gem':
       if (!Array.isArray(data)) throw new Error('Not a Gem board.');
       return readGem(data, target.board);
+    case 'rippling':
+      if (!Array.isArray(data) && !Array.isArray(data?.items) && !Array.isArray(data?.results)) throw new Error('Not a Rippling board.');
+      return readRippling(data, target.board);
+    case 'recruitee':
+      if (!Array.isArray(data?.offers)) throw new Error('Not a Recruitee board.');
+      return readRecruitee(data, target.board);
   }
 }
 
-const SKIP_SLUGS = new Set(['api', 'embed', 'v1', 'j', 'jobs', 'job', 'careers', 'apply', 'www', 'static', 'assets', 'widget', 'job_board', 'boards']);
+const SKIP_SLUGS = new Set(['api', 'embed', 'v1', 'j', 'jobs', 'job', 'careers', 'apply', 'www', 'static', 'assets', 'widget', 'job_board', 'boards', 'platform', 'cdn', 'app', 'careers-page']);
 
 // Finds job board links on a company's own careers page.
 export function boardsInHtml(html: string): Board[] {
@@ -288,6 +364,9 @@ export function boardsInHtml(html: string): Board[] {
     ['workable', /apply\.workable\.com\/([A-Za-z0-9_-]+)/gi],
     ['gem', /jobs\.gem\.com\/([A-Za-z0-9_-]+)/gi],
     ['teamtailor', /https?:\/\/([a-z0-9-]+)\.teamtailor\.com/gi],
+    ['rippling', /ats\.rippling\.com\/([A-Za-z0-9_-]+)/gi],
+    ['rippling', /api\.rippling\.com\/platform\/api\/ats\/v1\/board\/([A-Za-z0-9_-]+)/gi],
+    ['recruitee', /https?:\/\/([a-z0-9-]+)\.recruitee\.com/gi],
   ];
   for (const [ats, re] of patterns) for (const m of html.matchAll(re)) add(ats, m[1]);
   return found;

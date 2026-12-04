@@ -119,6 +119,9 @@ export async function resolveCompany(company: StartupCompany, get: Get, stored?:
       try {
         const html = await get(company.careersUrl);
         const links = boardsInHtml(html).sort((a, b) => ATS_LIST.indexOf(a.ats) - ATS_LIST.indexOf(b.ats));
+        // A Recruitee careers site on the company's own domain serves the
+        // same offers API from that host.
+        if (/recruiteecdn\.com|recruitee\.com/i.test(html)) links.push({ ats: 'recruitee', board: new URL(company.careersUrl).hostname });
         for (const board of links) {
           const read = await attempt(board);
           if (read && (read.roles.length || links.length === 1)) return { board, read, status: 'ok', message: `${read.roles.length} open roles on ${board.ats}, linked from the careers page` };
@@ -230,6 +233,7 @@ function publicBoardUrl(ats: Ats | null, board: string | null): string | null {
   return {
     ashby: `https://jobs.ashbyhq.com/${b}`, greenhouse: `https://job-boards.greenhouse.io/${b}`, lever: `https://jobs.lever.co/${b}`,
     workable: `https://apply.workable.com/${b}/`, gem: `https://jobs.gem.com/${b}`, teamtailor: `https://${board}.teamtailor.com/jobs`,
+    rippling: `https://ats.rippling.com/${b}/jobs`, recruitee: board.includes('.') ? `https://${board}` : `https://${b}.recruitee.com`,
   }[ats];
 }
 
