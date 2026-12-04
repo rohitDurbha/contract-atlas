@@ -75,7 +75,9 @@
    "focus": "Enterprise process intelligence software",
    "location": "EU",
    "careersUrl": "https://careers.tekst.com/",
-   "fastestRank": 9
+   "fastestRank": 9,
+   "ats": "recruitee",
+   "board": "tekst"
   },
   {
    "id": "letter-ai",
@@ -145,7 +147,9 @@
    "focus": "Electric grid capacity software",
    "location": "Global",
    "careersUrl": "https://www.gridsight.ai/careers",
-   "fastestRank": 17
+   "fastestRank": 17,
+   "ats": "rippling",
+   "board": "gridsight"
   },
   {
    "id": "scaled-cognition",
@@ -169,7 +173,9 @@
    "focus": "Healthcare financial operating system",
    "location": "NYC",
    "careersUrl": "https://www.translucent.ai/",
-   "fastestRank": 20
+   "fastestRank": 20,
+   "ats": "greenhouse",
+   "board": "translucent"
   },
   {
    "id": "telli",
@@ -207,7 +213,9 @@
    "focus": "Clinical data and medical AI",
    "location": "Remote US",
    "careersUrl": "https://xcures.com/careers/",
-   "fastestRank": 24
+   "fastestRank": 24,
+   "ats": "rippling",
+   "board": "xcures-inc"
   },
   {
    "id": "vurvey-labs",
@@ -341,7 +349,8 @@
    "name": "Core Automation",
    "focus": "New model architectures and algorithms for agents",
    "location": "SF",
-   "tier": "11-25"
+   "tier": "11-25",
+   "careersUrl": "https://coreauto.com/"
   },
   {
    "id": "engram",
@@ -383,7 +392,9 @@
    "name": "Neion Bio",
    "focus": "Engineered chicken eggs that manufacture drugs",
    "location": "NYC",
-   "tier": "11-25"
+   "tier": "11-25",
+   "ats": "workable",
+   "board": "neion-bio"
   },
   {
    "id": "pangram-labs",
@@ -424,7 +435,8 @@
    "name": "Sail Research",
    "focus": "Inference API and sandbox infrastructure for long-running AI agents",
    "location": "SF",
-   "tier": "11-25"
+   "tier": "11-25",
+   "careersUrl": "https://sailresearch.com/careers"
   },
   {
    "id": "trajectory",
@@ -502,14 +514,17 @@
    "name": "Aaru",
    "focus": "Simulations of people for consumer research",
    "location": "NYC",
-   "tier": "51-100"
+   "tier": "51-100",
+   "careersUrl": "https://aaru.com/careers"
   },
   {
    "id": "beacon-software",
    "name": "Beacon Software",
    "focus": "Holding company that buys small vertical software companies",
    "location": "Toronto / SF",
-   "tier": "51-100"
+   "tier": "51-100",
+   "ats": "greenhouse",
+   "board": "beaconsoftware"
   },
   {
    "id": "fab2",
@@ -524,7 +539,9 @@
    "focus": "API for image and video models",
    "location": "SF",
    "careersUrl": "https://fal.ai/careers",
-   "tier": "51-100"
+   "tier": "51-100",
+   "ats": "greenhouse",
+   "board": "fal"
   },
   {
    "id": "general-matter",
@@ -545,7 +562,9 @@
    "name": "Medra",
    "focus": "Robots that run wet lab biology experiments",
    "location": "SF",
-   "tier": "51-100"
+   "tier": "51-100",
+   "ats": "ashby",
+   "board": "medraai"
   },
   {
    "id": "pallet",
@@ -588,7 +607,9 @@
    "name": "XDOF",
    "focus": "Teleoperation rigs and training datasets for robotics labs",
    "location": "San Mateo, CA",
-   "tier": "51-100"
+   "tier": "51-100",
+   "ats": "ashby",
+   "board": "XDOF"
   },
   {
    "id": "amca",
@@ -610,7 +631,9 @@
    "focus": "Credit cards backed by home equity",
    "location": "Campbell, CA",
    "careersUrl": "https://www.aven.com/careers",
-   "tier": "101-250"
+   "tier": "101-250",
+   "ats": "ashby",
+   "board": "Aven"
   },
   {
    "id": "bitwise",
@@ -618,7 +641,9 @@
    "focus": "Crypto index funds and ETFs for institutions",
    "location": "SF",
    "careersUrl": "https://bitwiseinvestments.com/careers",
-   "tier": "101-250"
+   "tier": "101-250",
+   "ats": "lever",
+   "board": "bitwiseinvestments"
   },
   {
    "id": "boom-supersonic",
@@ -626,7 +651,9 @@
    "focus": "Supersonic airliners and gas turbines",
    "location": "Denver",
    "careersUrl": "https://boomsupersonic.com/careers",
-   "tier": "101-250"
+   "tier": "101-250",
+   "ats": "greenhouse",
+   "board": "boomsupersonic"
   },
   {
    "id": "brain-co",
@@ -656,7 +683,10 @@
    "name": "Enter",
    "focus": "Legal software that writes litigation defenses for Brazilian corporations",
    "location": "São Paulo, Brazil",
-   "tier": "101-250"
+   "tier": "101-250",
+   "ats": "ashby",
+   "board": "enter-ai",
+   "careersUrl": "https://getenter.ai/en/careers"
   },
   {
    "id": "exa",
@@ -711,7 +741,9 @@
    "name": "OLIX",
    "focus": "Chips for running AI model inference",
    "location": "London / Austin",
-   "tier": "101-250"
+   "tier": "101-250",
+   "ats": "ashby",
+   "board": "olix"
   },
   {
    "id": "openevidence",
@@ -811,7 +843,9 @@
    "name": "Arcana",
    "focus": "Portfolio analysis tool that analyzes risk for hedge funds",
    "location": "NYC / Bangalore / Coimbatore",
-   "tier": "250+"
+   "tier": "250+",
+   "ats": "greenhouse",
+   "board": "arcanaanalytics"
   },
   {
    "id": "base",
@@ -819,7 +853,9 @@
    "focus": "Home batteries and electricity",
    "location": "Austin",
    "careersUrl": "https://www.basepowercompany.com/careers",
-   "tier": "250+"
+   "tier": "250+",
+   "ats": "greenhouse",
+   "board": "basepowercompany"
   },
   {
    "id": "cambridge-aerospace",
@@ -939,7 +975,9 @@
    "location": "El Segundo",
    "careersUrl": "https://www.radiantnuclear.com/careers",
    "tier": "250+",
-   "noGuess": true
+   "noGuess": true,
+   "ats": "greenhouse",
+   "board": "radiant"
   },
   {
    "id": "ramp",
@@ -962,7 +1000,7 @@
    "name": "Stoke Space",
    "focus": "Reusable rockets for satellite launches",
    "location": "Kent, WA",
-   "careersUrl": "https://stokespace.com/careers",
+   "careersUrl": "https://www.stokespace.com/open-roles",
    "tier": "250+"
   },
   {

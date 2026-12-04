@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { openSQLite } from '../server/sqlite';
-import { boardsInHtml, readAshby, readGreenhouse, readLever, readTeamtailor, readWorkable } from '../server/startups/boards';
+import { ATS_LIST, boardsInHtml, boardUrl, readAshby, readGreenhouse, readLever, readRecruitee, readRippling, readTeamtailor, readWorkable } from '../server/startups/boards';
 import { boardMatches, collectStartups, guessSlugs, resolveCompany, startupCompanies, startupJobs, startupOverview, STARTUP_COMPANIES, type StartupCompany } from '../server/startups/collect';
 import { freeFetch } from '../server/free-runtime';
 
@@ -29,9 +29,40 @@ describe('board readers', () => {
     expect(tt.roles[0]).toMatchObject({ id: 'teamtailor:compriai:123-ae', title: 'AE', summary: 'Sell' });
   });
 
+  it('reads Rippling boards and merges a role listed once per location', () => {
+    const rows = [
+      { uuid: 'u1', name: 'Power Engineering Lead', department: { label: 'Engineering' }, url: 'https://ats.rippling.com/gridsight/jobs/u1', workLocation: { label: 'Denver, CO' } },
+      { uuid: 'u1', name: 'Power Engineering Lead', department: { label: 'Engineering' }, url: 'https://ats.rippling.com/gridsight/jobs/u1', workLocation: 'Remote (US)' },
+      { uuid: 'u2', name: 'Recruiter', department: 'People', workLocation: 'London' },
+      { uuid: '', name: 'No id' },
+    ];
+    const read = readRippling(rows, 'gridsight');
+    expect(read.roles).toHaveLength(2);
+    expect(read.roles[0]).toMatchObject({ id: 'rippling:gridsight:u1', title: 'Power Engineering Lead', team: 'Engineering', location: 'Denver, CO · Remote (US)', remote: true, url: 'https://ats.rippling.com/gridsight/jobs/u1' });
+    expect(read.roles[1]).toMatchObject({ team: 'People', remote: false, url: 'https://ats.rippling.com/gridsight/jobs/u2' });
+    expect(readRippling({ items: rows }, 'gridsight').roles).toHaveLength(2);
+    expect(boardUrl({ ats: 'rippling', board: 'xcures-inc' })).toBe('https://api.rippling.com/platform/api/ats/v1/board/xcures-inc/jobs');
+  });
+
+  it('reads Recruitee offers from a subdomain or the company careers host', () => {
+    const offers = { offers: [
+      { id: 11, slug: 'solution-engineer', title: 'Solution Engineer', status: 'published', department: 'Sales', city: 'Utrecht', country: 'Netherlands', remote: false, employment_type_code: 'fulltime_permanent', published_at: '2026-11-20 08:23:10 UTC', careers_url: 'https://careers.tekst.com/o/solution-engineer', description: '<p>Tekst helps teams</p>', salary: { min: '50000', max: '70000', currency: 'EUR', period: 'year' } },
+      { id: 12, slug: 'bdr', title: 'BDR Nordics', remote: true, locations: [{ city: 'Stockholm', country: 'Sweden' }] },
+      { id: 13, title: 'Old', status: 'closed' },
+    ] };
+    const read = readRecruitee(offers, 'careers.tekst.com');
+    expect(read.roles).toHaveLength(2);
+    expect(read.roles[0]).toMatchObject({ id: 'recruitee:careers.tekst.com:11', team: 'Sales', location: 'Utrecht, Netherlands', remote: false, employmentType: 'Fulltime permanent', postedAt: '2026-11-20T08:23:10.000Z', payMin: 50000, payMax: 70000, currency: 'EUR', payInterval: 'year', summary: 'Tekst helps teams' });
+    expect(read.roles[1]).toMatchObject({ location: 'Stockholm, Sweden', remote: true, url: 'https://careers.tekst.com/o/bdr' });
+    expect(boardUrl({ ats: 'recruitee', board: 'tekst' })).toBe('https://tekst.recruitee.com/api/offers/');
+    expect(boardUrl({ ats: 'recruitee', board: 'careers.tekst.com' })).toBe('https://careers.tekst.com/api/offers/');
+  });
+
   it('finds board links on a careers page and skips path words', () => {
     const html = '<a href="https://jobs.ashbyhq.com/Lightfield/abc">x</a><script src="https://boards.greenhouse.io/embed/job_board/js?for=acme"></script><a href="https://jobs.lever.co/acme-co">y</a><a href="https://jobs.ashbyhq.com/api/x">z</a>';
     expect(boardsInHtml(html)).toEqual([{ ats: 'ashby', board: 'Lightfield' }, { ats: 'greenhouse', board: 'acme' }, { ats: 'lever', board: 'acme-co' }]);
+    const more = '<a href="https://ats.rippling.com/gridsight/jobs/u1">x</a><a href="https://ats.rippling.com/api/v2/x">y</a><a href="https://acme.recruitee.com/o/pm">z</a><img src="https://app.recruitee.com/logo.png">';
+    expect(boardsInHtml(more)).toEqual([{ ats: 'rippling', board: 'gridsight' }, { ats: 'recruitee', board: 'acme' }]);
   });
 });
 
@@ -75,6 +106,16 @@ describe('resolving and collecting', () => {
     expect(await resolveCompany({ id: 'omni', name: 'Omni', focus: '', location: '', ats: 'ashby', board: 'omni' }, web.get)).toMatchObject({ status: 'ok', board: { ats: 'ashby', board: 'omni' } });
     expect(await resolveCompany({ id: 'beta', name: 'Beta', focus: '', location: '', careersUrl: 'https://beta.example/careers' }, web.get)).toMatchObject({ status: 'ok', board: { ats: 'lever', board: 'beta' } });
     expect(await resolveCompany({ id: 'zed', name: 'Zed', focus: '', location: '' }, web.get)).toMatchObject({ status: 'no-board', board: null });
+  });
+
+  it('reads a Recruitee careers site on the company domain when no subdomain answers', async () => {
+    const web = fakeWeb({
+      'https://careers.tekst.example/': '<link href="https://d10zminp1cyta8.cloudfront.net/x.css"><script src="https://recruiteecdn.com/app.js"></script>',
+      'https://careers.tekst.example/api/offers/': JSON.stringify({ offers: [{ id: 1, title: 'Forward deployed engineer', careers_url: 'https://careers.tekst.example/o/fde' }] }),
+    });
+    const tekst: StartupCompany = { id: 'tekst', name: 'Tekst', focus: '', location: 'EU', careersUrl: 'https://careers.tekst.example/', ats: 'recruitee', board: 'tekst' };
+    expect(await resolveCompany(tekst, web.get)).toMatchObject({ status: 'ok', board: { ats: 'recruitee', board: 'careers.tekst.example' } });
+    expect(web.calls).toContain('https://tekst.recruitee.com/api/offers/');
   });
 
   it('respects a careers page that robots.txt disallows', async () => {
@@ -141,5 +182,11 @@ describe('the company list', () => {
     expect(STARTUP_COMPANIES.filter(c => c.fastestRank)).toHaveLength(32);
     expect(STARTUP_COMPANIES.filter(c => c.tier)).toHaveLength(92);
     expect(STARTUP_COMPANIES.filter(c => c.fastestRank && c.tier).map(c => c.name).sort()).toEqual(['Baseten', 'Factory']);
+  });
+
+  it('names a supported board system and a slug for every seeded board', () => {
+    const seeded = STARTUP_COMPANIES.filter(c => c.ats || c.board);
+    expect(seeded.every(c => c.ats && ATS_LIST.includes(c.ats) && c.board && c.board.trim() === c.board)).toBe(true);
+    expect(STARTUP_COMPANIES.find(c => c.id === 'radiant')).toMatchObject({ ats: 'greenhouse', board: 'radiant' });
   });
 });
