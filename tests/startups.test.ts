@@ -217,6 +217,6 @@ describe('the company list', () => {
   it('names a supported board system and a slug for every seeded board', () => {
     const seeded = STARTUP_COMPANIES.filter(c => c.ats || c.board);
     expect(seeded.every(c => c.ats && ATS_LIST.includes(c.ats) && c.board && c.board.trim() === c.board)).toBe(true);
-    expect(STARTUP_COMPANIES.find(c => c.id === 'radiant')).toMatchObject({ ats: 'greenhouse', board: 'radiant' });
+    expect(STARTUP_COMPANIES.find(c => c.id === 'radiant')).toMatchObject({ ats: 'ashby', board: 'radiant-industries', noGuess: true });
   });
 });
