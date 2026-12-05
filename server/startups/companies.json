@@ -523,7 +523,7 @@
    "focus": "Holding company that buys small vertical software companies",
    "location": "Toronto / SF",
    "tier": "51-100",
-   "ats": "greenhouse",
+   "ats": "ashby",
    "board": "beaconsoftware"
   },
   {
@@ -540,8 +540,8 @@
    "location": "SF",
    "careersUrl": "https://fal.ai/careers",
    "tier": "51-100",
-   "ats": "greenhouse",
-   "board": "fal"
+   "ats": "ashby",
+   "board": "fal-ai"
   },
   {
    "id": "general-matter",
@@ -652,8 +652,8 @@
    "location": "Denver",
    "careersUrl": "https://boomsupersonic.com/careers",
    "tier": "101-250",
-   "ats": "greenhouse",
-   "board": "boomsupersonic"
+   "ats": "rippling",
+   "board": "boom-supersonic"
   },
   {
    "id": "brain-co",
@@ -854,8 +854,8 @@
    "location": "Austin",
    "careersUrl": "https://www.basepowercompany.com/careers",
    "tier": "250+",
-   "ats": "greenhouse",
-   "board": "basepowercompany"
+   "ats": "ashby",
+   "board": "base-power"
   },
   {
    "id": "cambridge-aerospace",
@@ -976,8 +976,8 @@
    "careersUrl": "https://www.radiantnuclear.com/careers",
    "tier": "250+",
    "noGuess": true,
-   "ats": "greenhouse",
-   "board": "radiant"
+   "ats": "ashby",
+   "board": "radiant-industries"
   },
   {
    "id": "ramp",
