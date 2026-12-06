@@ -36,6 +36,20 @@ describe('complete public provider feeds',()=> {
     expect(vendorOnly.status).toBe('needs_adapter');
     expect(vendorOnly.message).toBe('No public Opptly job portal is linked by this source. The page answered with "Just a moment..." (100 characters).');
   });
+  it('Opptly follows one redirect stub to the page that links the portal, within robots rules',async()=> {
+    const source={...base,provider:'Raise' as const,url:'https://example.raise.jobs/'};
+    const requests:string[]=[],checked:string[]=[];
+    const pages:Record<string,string>={'https://example.raise.jobs/careers':'<iframe src="https://apply-example.opptly.ai/"></iframe>'};
+    const read=async(url:string)=>{requests.push(url);return pages[url]??JSON.stringify(url.endsWith('page=1')?[{id:3,title:'Analyst',status:{statusName:'Open'}}]:[]);};
+    const robots=async(s:{url:string})=>{checked.push(s.url);};
+    const meta=await opptlyFeed(source,'<html><head><meta http-equiv="refresh" content="0; url=/careers"></head></html>',now,read,robots);
+    expect(meta.jobs).toHaveLength(1);expect(requests[0]).toBe('https://example.raise.jobs/careers');expect(checked[0]).toBe('https://example.raise.jobs/careers');
+    const script=await opptlyFeed(source,'<script>window.location.href = "https://example.raise.jobs/careers";</script>',now,read,robots);
+    expect(script.jobs).toHaveLength(1);
+    // A stub that points back at itself is not followed forever.
+    const loop=await opptlyFeed(source,'<script>location.replace("/")</script>',now,async url=>url==='https://example.raise.jobs/'?'<script>location.replace("/")</script>':'[]',robots);
+    expect(loop.status).toBe('needs_adapter');expect(loop.message).toContain('(38 characters)');
+  });
   it('Opptly repeated pages and mid-run failures retain data without claiming full coverage',async()=> {
     const source={...base,provider:'Raise' as const};const html='<iframe src="https://apply-example.opptly.ai/"></iframe>';
     const r=await opptlyFeed(source,html,now,async()=>JSON.stringify([{id:1,title:'Analyst',status:{statusName:'Open'}}]),async()=>{});
