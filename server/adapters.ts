@@ -18,6 +18,39 @@ export interface Collection {
 export class FetchError extends Error {
   constructor(public status: number, message: string) { super(message); }
 }
+const NETWORK_CAUSES: Record<string, string> = {
+  ENOTFOUND: 'host not found',
+  EAI_AGAIN: 'DNS lookup failed',
+  ECONNREFUSED: 'connection refused',
+  ECONNRESET: 'connection reset',
+  ETIMEDOUT: 'connection timed out',
+  EHOSTUNREACH: 'host unreachable',
+  UND_ERR_CONNECT_TIMEOUT: 'connection timed out',
+  UND_ERR_HEADERS_TIMEOUT: 'no response headers in time',
+  UND_ERR_SOCKET: 'connection closed',
+  CERT_HAS_EXPIRED: 'certificate expired',
+  ERR_TLS_CERT_ALTNAME_INVALID: 'certificate does not match the host',
+  DEPTH_ZERO_SELF_SIGNED_CERT: 'self-signed certificate',
+  SELF_SIGNED_CERT_IN_CHAIN: 'self-signed certificate',
+  UNABLE_TO_VERIFY_LEAF_SIGNATURE: 'certificate could not be verified',
+};
+
+/** Turns a collection error into a short message that keeps the network
+ * cause Node's fetch hides behind a bare "fetch failed". */
+export function describeError(error: unknown, fallback = 'Collection failed; existing roles retained.'): string {
+  if (error === undefined || error === null) return fallback;
+  if (!(error instanceof Error)) return String(error).slice(0, 200);
+  if (error.name === 'TimeoutError') return 'Request timed out.';
+  let cause: unknown = (error as { cause?: unknown }).cause;
+  for (let depth = 0; depth < 4 && cause instanceof AggregateError && cause.errors.length; depth++) cause = cause.errors[0];
+  if (!(cause instanceof Error)) return error.message.slice(0, 200);
+  const detail = cause as Error & { code?: string; hostname?: string; address?: string; port?: number };
+  const where = detail.hostname ?? (detail.address ? `${detail.address}${detail.port ? `:${detail.port}` : ''}` : '');
+  const label = detail.code ? NETWORK_CAUSES[detail.code] ?? detail.message : detail.message;
+  const code = detail.code ? `, ${[detail.code, where].filter(Boolean).join(' ')}` : '';
+  return `${error.message} (${label}${code})`.slice(0, 200);
+}
+
 export async function fetchPublic(url: string, headers: Record<string,string> = {}): Promise<string> {
   for (let attempt=0; attempt<2; attempt++) {
     const response = await fetch(url, { headers: { 'User-Agent': 'ContractAtlas/1.0 (public contract job aggregator)', 'Accept': 'application/json,text/html;q=0.9', ...headers }, signal: AbortSignal.timeout(9000), redirect: 'follow' });
@@ -248,6 +281,6 @@ export async function collectSource(source: SourceConfig, now = new Date().toISO
     return await generic(source,html,now);
   } catch (error) {
     const blocked=error instanceof FetchError && [401,403,429].includes(error.status);
-    return {jobs:[],complete:false,status:blocked?'blocked':'error',message:error instanceof Error?error.message.slice(0,200):'Collection failed; existing roles retained.'};
+    return {jobs:[],complete:false,status:blocked?'blocked':'error',message:describeError(error)};
   }
 }

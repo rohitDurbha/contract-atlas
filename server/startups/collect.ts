@@ -5,7 +5,7 @@
 // contract feed, its counts and its MCP tools never see these roles.
 import seed from './companies.json' with { type: 'json' };
 import { ATS_LIST, boardsInHtml, readBoard, type Ats, type Board, type BoardRead, type Get, type StartupRole } from './boards.js';
-import { robotsAllowed } from '../adapters.js';
+import { describeError, robotsAllowed } from '../adapters.js';
 import type { Database } from '../database.js';
 
 export interface StartupCompany {
@@ -107,7 +107,7 @@ export async function resolveCompany(company: StartupCompany, get: Get, stored?:
     if (tried.has(key)) return null;
     tried.add(key);
     try { return await readBoard(board, get); } catch (error) {
-      errors.set(key, error instanceof Error ? error.message : String(error));
+      errors.set(key, describeError(error));
       return null;
     }
   };
@@ -192,7 +192,7 @@ export async function collectStartups(db: Database, options: { get?: Get; now?: 
     const at = now.toISOString();
     let result: Resolution;
     try { result = await resolveCompany(company, get, priorBoard); } catch (error) {
-      result = { board: null, read: null, status: 'error', message: error instanceof Error ? error.message : String(error) };
+      result = { board: null, read: null, status: 'error', message: describeError(error) };
     }
     if (result.status === 'ok' && result.read && result.board) {
       await saveRoles(db, company.id, result.read.roles, at);
