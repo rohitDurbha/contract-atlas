@@ -17,6 +17,8 @@ Live link: https://contract-atlas-amber.vercel.app, deployed by Vercel on every 
 Every session opens the live link first, adds anything broken here, and fixes these before the numbered items.
 
 - [x] Dec 2. The feed hero said roles were "posted within the past month" while the feed shows a 90 day window. The line now reads the window from `FEED_WINDOW_DAYS` in the shared policy, so it says 90 days and follows any later change, with a test.
+- [x] Dec 6. Enbridge failed the 1:34 PM UTC refresh and its card in the source directory said only "fetch failed", because Node's fetch keeps the real reason in the error's cause and the collector dropped it. A `describeError` helper now reads that cause for contract sources and StartupAtlas boards, with tests. The next refresh named it, since Enbridge's site is serving an expired certificate (`CERT_HAS_EXPIRED`), so it stays unreadable until Enbridge renews it and its earlier roles are kept meanwhile.
+- [ ] Dec 6. In the 5:17 PM UTC refresh both Raise sources, Epiq (45 roles) and Applied Materials (4 roles), reported that no Opptly portal was linked, although they read fine four hours earlier. Their roles are kept. The reader only looked for an iframe, so it now also finds an `apply-<name>.opptly.ai` portal in a link, a script or an attribute (never the vendor's own site), and when none turns up the message gives the page title and size. The next refresh will show whether the pages changed or answered with a challenge page.
 
 ## StartupAtlas
 
