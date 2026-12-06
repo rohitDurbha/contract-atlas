@@ -85,14 +85,34 @@ function opptlyPortalInPage(html:string):string|undefined {
   const match=html.match(/https:\/\/apply-[a-z0-9-]+\.opptly\.ai(?=[/"'\s?#<]|$)/i);
   return match?`${match[0].toLowerCase()}/`:undefined;
 }
-export async function opptlyFeed(source:SourceConfig,html:string,now:string,read:Reader,robots:Robots):Promise<Collection> {
-  const $=load(html),iframe=$('iframe[src]').map((_,el)=>$(el).attr('src')).get().find(u=> {
+function findOpptlyPortal(html:string):string|undefined {
+  const $=load(html);
+  return $('iframe[src]').map((_,el)=>$(el).attr('src')).get().find(u=> {
     try{return new URL(u).hostname.endsWith('.opptly.ai');}catch{return false;}
   }) ?? opptlyPortalInPage(html);
+}
+// The target of a meta refresh or a script that sets the location, resolved against the page.
+function redirectTarget(html:string,base:string):string|null {
+  const $=load(html);
+  const refresh=$('meta[http-equiv]').filter((_,el)=>/^refresh$/i.test($(el).attr('http-equiv')??'')).attr('content')?.match(/url\s*=\s*['"]?([^'";]+)/i)?.[1];
+  const scripted=html.match(/location(?:\.href)?\s*=\s*['"]([^'"]+)['"]|location\.(?:replace|assign)\(\s*['"]([^'"]+)['"]/);
+  const target=(refresh??scripted?.[1]??scripted?.[2])?.trim();
+  if(!target)return null;
+  try{const u=new URL(target,base);return /^https?:$/.test(u.protocol)?u.href:null;}catch{return null;}
+}
+export async function opptlyFeed(source:SourceConfig,html:string,now:string,read:Reader,robots:Robots):Promise<Collection> {
+  let landing=html,iframe=findOpptlyPortal(landing);
+  const next=iframe?null:redirectTarget(landing,source.url);
+  if(next && next!==new URL(source.url).href) {
+    // Some landing pages became a short redirect stub, so follow one hop on the same robots rules.
+    await robots({...source,url:next});
+    landing=await read(next);iframe=findOpptlyPortal(landing);
+  }
   if(!iframe) {
-    // Say what the page was, so a challenge page or a redesign shows in the source directory.
-    const title=$('title').first().text().replace(/\s+/g,' ').trim().slice(0,80);
-    return {jobs:[],complete:false,status:'needs_adapter',message:`No public Opptly job portal is linked by this source. The page answered with ${title?`"${title}"`:'no title'} (${html.length} characters).`};
+    // Say what the landing was, so a challenge landing or a redesign shows in the source directory.
+    const title=load(landing)('title').first().text().replace(/\s+/g,' ').trim().slice(0,80);
+    if(landing.length<600)console.warn(`Opptly source ${source.id} answered a short landing: ${landing.replace(/\s+/g,' ').slice(0,300)}`);
+    return {jobs:[],complete:false,status:'needs_adapter',message:`No public Opptly job portal is linked by this source. The landing answered with ${title?`"${title}"`:'no title'} (${landing.length} characters).`};
   }
   const portal=new URL(iframe),name=portal.hostname.split('.')[0].replace(/^apply-/,'');
   if(!/^[a-z0-9-]+$/.test(name))throw new Error('Invalid public Opptly portal name.');
