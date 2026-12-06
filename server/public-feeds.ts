@@ -109,10 +109,10 @@ export async function opptlyFeed(source:SourceConfig,html:string,now:string,read
     landing=await read(next);iframe=findOpptlyPortal(landing);
   }
   if(!iframe) {
-    // Say what the landing was, so a challenge landing or a redesign shows in the source directory.
+    // Say what the page was, so a challenge page or a redesign shows in the source directory.
     const title=load(landing)('title').first().text().replace(/\s+/g,' ').trim().slice(0,80);
-    if(landing.length<600)console.warn(`Opptly source ${source.id} answered a short landing: ${landing.replace(/\s+/g,' ').slice(0,300)}`);
-    return {jobs:[],complete:false,status:'needs_adapter',message:`No public Opptly job portal is linked by this source. The landing answered with ${title?`"${title}"`:'no title'} (${landing.length} characters).`};
+    if(landing.length<600)console.warn(`Opptly source ${source.id} answered a short page: ${landing.replace(/\s+/g,' ').slice(0,300)}`);
+    return {jobs:[],complete:false,status:'needs_adapter',message:`No public Opptly job portal is linked by this source. The page answered with ${title?`"${title}"`:'no title'} (${landing.length} characters).`};
   }
   const portal=new URL(iframe),name=portal.hostname.split('.')[0].replace(/^apply-/,'');
   if(!/^[a-z0-9-]+$/.test(name))throw new Error('Invalid public Opptly portal name.');
