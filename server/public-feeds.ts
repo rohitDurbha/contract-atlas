@@ -79,11 +79,21 @@ export function parseOpptly(source:SourceConfig,rows:Row[],portal:string,now:str
     },now);
   }).filter((j):j is Job=>!!j);
 }
+// A tenant portal is always apply-<name>.opptly.ai, which keeps the vendor's own
+// site (www.opptly.ai) out when a page links the portal or loads it from a script.
+function opptlyPortalInPage(html:string):string|undefined {
+  const match=html.match(/https:\/\/apply-[a-z0-9-]+\.opptly\.ai(?=[/"'\s?#<]|$)/i);
+  return match?`${match[0].toLowerCase()}/`:undefined;
+}
 export async function opptlyFeed(source:SourceConfig,html:string,now:string,read:Reader,robots:Robots):Promise<Collection> {
   const $=load(html),iframe=$('iframe[src]').map((_,el)=>$(el).attr('src')).get().find(u=> {
     try{return new URL(u).hostname.endsWith('.opptly.ai');}catch{return false;}
-  });
-  if(!iframe)return {jobs:[],complete:false,status:'needs_adapter',message:'No public Opptly job portal is linked by this source.'};
+  }) ?? opptlyPortalInPage(html);
+  if(!iframe) {
+    // Say what the page was, so a challenge page or a redesign shows in the source directory.
+    const title=$('title').first().text().replace(/\s+/g,' ').trim().slice(0,80);
+    return {jobs:[],complete:false,status:'needs_adapter',message:`No public Opptly job portal is linked by this source. The page answered with ${title?`"${title}"`:'no title'} (${html.length} characters).`};
+  }
   const portal=new URL(iframe),name=portal.hostname.split('.')[0].replace(/^apply-/,'');
   if(!/^[a-z0-9-]+$/.test(name))throw new Error('Invalid public Opptly portal name.');
   await robots({...source,url:portal.href});

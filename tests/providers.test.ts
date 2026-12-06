@@ -25,6 +25,17 @@ describe('complete public provider feeds',()=> {
     expect(r.complete).toBe(true);expect(requests).toHaveLength(2);expect(requests[0]).toContain('/example?page=1');
     expect(r.jobs).toHaveLength(1);expect(r.jobs[0].applyUrl).toBe('https://apply-example.opptly.ai/job?id=1');
   });
+  it('Opptly finds a portal linked or loaded outside an iframe, but never the vendor site',async()=> {
+    const source={...base,provider:'Raise' as const,url:'https://example.raise.jobs/'};
+    const rows=async(url:string)=>JSON.stringify(url.endsWith('page=1')?[{id:7,title:'Analyst',status:{statusName:'Open'}}]:[]);
+    const linked=await opptlyFeed(source,'<a href="https://www.opptly.ai/">Powered by Opptly</a><a href="https://apply-example.opptly.ai/jobs">Search jobs</a>',now,rows,async()=>{});
+    expect(linked.jobs[0].applyUrl).toBe('https://apply-example.opptly.ai/job?id=7');
+    const scripted=await opptlyFeed(source,'<div id="root"></div><script>window.portal="https://apply-example.opptly.ai/embed";</script>',now,rows,async()=>{});
+    expect(scripted.jobs).toHaveLength(1);
+    const vendorOnly=await opptlyFeed(source,'<html><head><title>Just a moment...</title></head><a href="https://www.opptly.ai/">Opptly</a></html>',now,rows,async()=>{});
+    expect(vendorOnly.status).toBe('needs_adapter');
+    expect(vendorOnly.message).toBe('No public Opptly job portal is linked by this source. The page answered with "Just a moment..." (100 characters).');
+  });
   it('Opptly repeated pages and mid-run failures retain data without claiming full coverage',async()=> {
     const source={...base,provider:'Raise' as const};const html='<iframe src="https://apply-example.opptly.ai/"></iframe>';
     const r=await opptlyFeed(source,html,now,async()=>JSON.stringify([{id:1,title:'Analyst',status:{statusName:'Open'}}]),async()=>{});
