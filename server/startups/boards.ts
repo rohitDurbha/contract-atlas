@@ -318,12 +318,22 @@ export function readManatal(data: Row, board: string): BoardRead {
       url: https(j.url) ?? (j.hash ? `https://www.careers-page.com/${enc(board)}/job/${enc(j.hash)}` : `https://www.careers-page.com/${enc(board)}`),
       payMin: hidden ? null : num(j.salary_min ?? j.minimum_salary),
       payMax: hidden ? null : num(j.salary_max ?? j.maximum_salary),
-      currency: hidden ? null : (j.currency ?? null),
-      payInterval: hidden ? null : interval(j.salary_frequency ?? j.payment_frequency),
+      currency: hidden ? null : (j.currency_code ?? j.currency ?? null),
+      payInterval: hidden ? null : interval(j.salary_frequency ?? j.payment_frequency) ?? impliedPeriod(num(j.salary_min ?? j.minimum_salary), num(j.salary_max ?? j.maximum_salary)),
       summary: clip(summary),
     };
   });
   return { roles: roles.filter(r => r.title && !r.id.endsWith(':')), boardName: null, text: text.join('\n') };
+}
+
+// The legacy career page API gives pay without a period, so the period is
+// read from the size of the figures. Only clear cases get one.
+function impliedPeriod(min: number | null, max: number | null): string | null {
+  const top = max ?? min;
+  if (!top) return null;
+  if (top >= 20_000) return 'year';
+  if (top <= 500) return 'hour';
+  return null;
 }
 
 // The hosted careers page links each opening as /{slug}/job/{code}, which is
@@ -367,11 +377,11 @@ async function readManatalBoard(board: string, get: Get): Promise<BoardRead> {
       const next = https(data.next);
       url = next ?? (Number(data.pages) > page ? `${boardUrl({ ats: 'manatal', board })}&page=${page + 1}` : null);
     }
-    // The open API's field names are not documented, so a board that gives
-    // no posting dates or pay periods prints its field names in the refresh
-    // log for the reader to be extended.
-    if (firstJob && roles.length && (roles.every(r => !r.postedAt) || roles.some(r => r.payMin && !r.payInterval))) {
-      console.warn(`Manatal board ${board} answered without posting dates or pay periods; job fields: ${Object.keys(firstJob).sort().join(', ')}`);
+    // The open API's field names are not documented and the legacy one has
+    // no posting date, so a board whose pay period cannot be read prints its
+    // field names in the refresh log for the reader to be extended.
+    if (firstJob && roles.some(r => (r.payMin || r.payMax) && !r.payInterval)) {
+      console.warn(`Manatal board ${board} answered pay without a readable period; job fields: ${Object.keys(firstJob).sort().join(', ')}`);
     }
     return { roles, boardName: null, text: text.join('\n') };
   } catch (apiError) {

@@ -112,9 +112,14 @@ describe('board readers', () => {
     try {
       await readBoard({ ats: 'manatal', board: 'acme' }, fakeWeb(pages).get);
       expect(warn).not.toHaveBeenCalled();
-      const undated = fakeWeb({ [api]: JSON.stringify({ results: [{ hash: 'A1', position_name: 'Machinist', salary_min: 30, salary_max: 40, salary_period: 'hourly' }] }) });
-      await readBoard({ ats: 'manatal', board: 'acme' }, undated.get);
-      expect(warn).toHaveBeenCalledWith('Manatal board acme answered without posting dates or pay periods; job fields: hash, position_name, salary_max, salary_min, salary_period');
+      // The live legacy API gives currency_code and pay without a period.
+      const live = { hash: 'W3579556', position_name: 'Avionics Hardware Engineer', city: 'Torrance', country: 'United States', currency_code: 'USD', is_salary_visible: true, salary_min: '110000.00', salary_max: '200000.00' };
+      const read = await readBoard({ ats: 'manatal', board: 'acme' }, fakeWeb({ [api]: JSON.stringify({ results: [live, { ...live, hash: 'B2', salary_min: 25, salary_max: 32 }] }) }).get);
+      expect(read.roles.map(r => [r.currency, r.payMin, r.payInterval])).toEqual([['USD', 110000, 'year'], ['USD', 25, 'hour']]);
+      expect(warn).not.toHaveBeenCalled();
+      const unclear = fakeWeb({ [api]: JSON.stringify({ results: [{ hash: 'A1', position_name: 'Machinist', salary_min: 3000, salary_max: 4000, salary_period: 'monthly' }] }) });
+      await readBoard({ ats: 'manatal', board: 'acme' }, unclear.get);
+      expect(warn).toHaveBeenCalledWith('Manatal board acme answered pay without a readable period; job fields: hash, position_name, salary_max, salary_min, salary_period');
     } finally {
       warn.mockRestore();
     }
