@@ -1,4 +1,4 @@
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect, vi } from 'vitest';
 import { openSQLite } from '../server/sqlite';
 import { ATS_LIST, boardsInHtml, boardUrl, readBoard, readAshby, readGreenhouse, readLever, readManatal, readRecruitee, readRippling, readTeamtailor, readWorkable } from '../server/startups/boards';
 import { boardMatches, collectStartups, guessSlugs, resolveCompany, startupCompanies, startupJobs, startupOverview, STARTUP_COMPANIES, type StartupCompany } from '../server/startups/collect';
@@ -108,6 +108,16 @@ describe('board readers', () => {
     };
     const web = fakeWeb(pages);
     expect((await readBoard({ ats: 'manatal', board: 'acme' }, web.get)).roles.map(r => r.title)).toEqual(['Senior Embedded Software Engineer', 'HITL Test Infrastructure Engineer']);
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    try {
+      await readBoard({ ats: 'manatal', board: 'acme' }, fakeWeb(pages).get);
+      expect(warn).not.toHaveBeenCalled();
+      const undated = fakeWeb({ [api]: JSON.stringify({ results: [{ hash: 'A1', position_name: 'Machinist', salary_min: 30, salary_max: 40, salary_period: 'hourly' }] }) });
+      await readBoard({ ats: 'manatal', board: 'acme' }, undated.get);
+      expect(warn).toHaveBeenCalledWith('Manatal board acme answered without posting dates or pay periods; job fields: hash, position_name, salary_max, salary_min, salary_period');
+    } finally {
+      warn.mockRestore();
+    }
   });
 
   it('falls back to the hosted Manatal page and says why when both fail', async () => {

@@ -350,6 +350,7 @@ export function readManatalHtml(html: string, board: string): BoardRead {
 async function readManatalBoard(board: string, get: Get): Promise<BoardRead> {
   const roles: StartupRole[] = [];
   const text: string[] = [];
+  let firstJob: Row | null = null;
   let url: string | null = boardUrl({ ats: 'manatal', board });
   try {
     for (let page = 1; url && page <= 5; page++) {
@@ -359,11 +360,18 @@ async function readManatalBoard(board: string, get: Get): Promise<BoardRead> {
         throw error;
       }
       if (!Array.isArray(data?.results) && !Array.isArray(data?.items)) throw new Error('Not a Manatal board.');
+      firstJob ??= (data.results ?? data.items)[0] ?? null;
       const read = readManatal(data, board);
       roles.push(...read.roles.filter(r => !roles.some(x => x.id === r.id)));
       text.push(read.text);
       const next = https(data.next);
       url = next ?? (Number(data.pages) > page ? `${boardUrl({ ats: 'manatal', board })}&page=${page + 1}` : null);
+    }
+    // The open API's field names are not documented, so a board that gives
+    // no posting dates or pay periods prints its field names in the refresh
+    // log for the reader to be extended.
+    if (firstJob && roles.length && (roles.every(r => !r.postedAt) || roles.some(r => r.payMin && !r.payInterval))) {
+      console.warn(`Manatal board ${board} answered without posting dates or pay periods; job fields: ${Object.keys(firstJob).sort().join(', ')}`);
     }
     return { roles, boardName: null, text: text.join('\n') };
   } catch (apiError) {
