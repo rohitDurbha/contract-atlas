@@ -616,7 +616,9 @@
    "name": "Amca",
    "focus": "Hydraulic and electrical parts for aircraft",
    "location": "El Segundo, CA",
-   "tier": "101-250"
+   "tier": "101-250",
+   "ats": "greenhouse",
+   "board": "amca"
   },
   {
    "id": "antares-nuclear",
@@ -676,7 +678,9 @@
    "focus": "Hypersonic strike missile for military use",
    "location": "Torrance, CA",
    "careersUrl": "https://www.castelion.com/careers",
-   "tier": "101-250"
+   "tier": "101-250",
+   "ats": "manatal",
+   "board": "castelion-corporation"
   },
   {
    "id": "enter",

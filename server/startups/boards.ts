@@ -6,8 +6,8 @@
 // StartupRole shape. Nothing here needs a key or a login.
 import { load } from 'cheerio/slim';
 
-export type Ats = 'ashby' | 'greenhouse' | 'lever' | 'workable' | 'gem' | 'teamtailor' | 'rippling' | 'recruitee';
-export const ATS_LIST: Ats[] = ['ashby', 'greenhouse', 'lever', 'workable', 'gem', 'teamtailor', 'rippling', 'recruitee'];
+export type Ats = 'ashby' | 'greenhouse' | 'lever' | 'workable' | 'gem' | 'teamtailor' | 'rippling' | 'recruitee' | 'manatal';
+export const ATS_LIST: Ats[] = ['ashby', 'greenhouse', 'lever', 'workable', 'gem', 'teamtailor', 'rippling', 'recruitee', 'manatal'];
 
 export interface StartupRole {
   id: string;
@@ -290,6 +290,96 @@ function recruiteeOrigin(board: string): string {
   return board.includes('.') ? `https://${board}` : `https://${enc(board)}.recruitee.com`;
 }
 
+// Manatal hosts careers pages at careers-page.com/{slug} and serves their
+// published jobs from an open, keyless API. The API has two shapes in the
+// wild (a paged `results` list with `next`, and an `items` list with
+// `pages`), so the reader accepts both and reads the title from
+// `position_name`, `name` or the first translation.
+export function readManatal(data: Row, board: string): BoardRead {
+  const jobs: Row[] = Array.isArray(data?.results) ? data.results : Array.isArray(data?.items) ? data.items : [];
+  const text: string[] = [];
+  const roles = jobs.filter(j => !j.status || j.status === 'published').map((j): StartupRole => {
+    const translation: Row = Array.isArray(j.translations) ? j.translations[0] ?? {} : {};
+    const summary = plain(j.description ?? translation.description);
+    text.push(summary);
+    const place: Row = j.location && typeof j.location === 'object' ? j.location : {};
+    const location = String(j.location_display ?? (typeof j.location === 'string' ? j.location : '') ?? '').trim()
+      || [j.city ?? place.city, j.state ?? place.state, j.country ?? place.country].filter(Boolean).join(', ');
+    const code = String(j.hash ?? j.id ?? '');
+    const hidden = j.is_hide_salary === true || j.is_salary_visible === false;
+    return {
+      id: `manatal:${board}:${code}`,
+      title: String(j.position_name ?? j.name ?? translation.name ?? '').trim(),
+      team: placeName(j.department) || null,
+      location: location || (j.is_remote ? 'Remote' : 'Not listed'),
+      remote: j.is_remote === true || REMOTE_WORDS.test(location),
+      employmentType: j.contract_details ? String(j.contract_details).replace(/_/g, ' ').replace(/^./, (c: string) => c.toUpperCase()) : null,
+      postedAt: iso(j.published_at ?? j.created_at),
+      url: https(j.url) ?? (j.hash ? `https://www.careers-page.com/${enc(board)}/job/${enc(j.hash)}` : `https://www.careers-page.com/${enc(board)}`),
+      payMin: hidden ? null : num(j.salary_min ?? j.minimum_salary),
+      payMax: hidden ? null : num(j.salary_max ?? j.maximum_salary),
+      currency: hidden ? null : (j.currency ?? null),
+      payInterval: hidden ? null : interval(j.salary_frequency ?? j.payment_frequency),
+      summary: clip(summary),
+    };
+  });
+  return { roles: roles.filter(r => r.title && !r.id.endsWith(':')), boardName: null, text: text.join('\n') };
+}
+
+// The hosted careers page links each opening as /{slug}/job/{code}, which is
+// read when the API does not answer.
+export function readManatalHtml(html: string, board: string): BoardRead {
+  const $ = load(html);
+  const pattern = new RegExp(`/${board.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}/job/([A-Za-z0-9]+)/?(?:[?#]|$)`, 'i');
+  const roles: StartupRole[] = [];
+  $('a[href]').each((_, el) => {
+    const a = $(el);
+    const code = (a.attr('href') ?? '').match(pattern)?.[1];
+    const title = (a.find('h5, h4, h3, strong').first().text() || a.text()).replace(/\s+/g, ' ').trim();
+    if (!code || !title || /^(apply|refer)/i.test(title) || roles.some(r => r.id.endsWith(`:${code}`))) return;
+    roles.push({
+      id: `manatal:${board}:${code}`, title, team: null, location: 'Not listed', remote: REMOTE_WORDS.test(title),
+      employmentType: null, postedAt: null, url: `https://www.careers-page.com/${enc(board)}/job/${code}`,
+      payMin: null, payMax: null, currency: null, payInterval: null, summary: '',
+    });
+  });
+  const boardName = $('title').first().text().replace(/\s*[-|].*$/, '').replace(/^\s*Job Openings\s*(at)?\s*/i, '').trim() || null;
+  return { roles, boardName, text: '' };
+}
+
+async function readManatalBoard(board: string, get: Get): Promise<BoardRead> {
+  const roles: StartupRole[] = [];
+  const text: string[] = [];
+  let url: string | null = boardUrl({ ats: 'manatal', board });
+  try {
+    for (let page = 1; url && page <= 5; page++) {
+      let data: any;
+      try { data = JSON.parse(await get(url)); } catch (error) {
+        if (error instanceof SyntaxError) throw new Error('Board did not answer with JSON.');
+        throw error;
+      }
+      if (!Array.isArray(data?.results) && !Array.isArray(data?.items)) throw new Error('Not a Manatal board.');
+      const read = readManatal(data, board);
+      roles.push(...read.roles.filter(r => !roles.some(x => x.id === r.id)));
+      text.push(read.text);
+      const next = https(data.next);
+      url = next ?? (Number(data.pages) > page ? `${boardUrl({ ats: 'manatal', board })}&page=${page + 1}` : null);
+    }
+    return { roles, boardName: null, text: text.join('\n') };
+  } catch (apiError) {
+    let html: string;
+    try { html = await get(`https://www.careers-page.com/${enc(board)}`); } catch (error) {
+      throw new Error(`${describe(apiError)}, and the careers page answered ${describe(error)}`);
+    }
+    const read = readManatalHtml(html, board);
+    if (!read.roles.length) throw new Error(`${describe(apiError)}, and the careers page (${html.length} characters) listed no roles`);
+    return read;
+  }
+}
+function describe(error: unknown): string {
+  return error instanceof Error ? error.message : String(error);
+}
+
 // Where each board's public listing lives.
 export function boardUrl({ ats, board }: Board): string {
   const b = enc(board);
@@ -302,6 +392,7 @@ export function boardUrl({ ats, board }: Board): string {
     case 'teamtailor': return `https://${b}.teamtailor.com/jobs.rss`;
     case 'rippling': return `https://api.rippling.com/platform/api/ats/v1/board/${b}/jobs`;
     case 'recruitee': return `${recruiteeOrigin(board)}/api/offers/`;
+    case 'manatal': return `https://api.manatal.com/open/v3/career-page/${b}/jobs/?page_size=100`;
   }
 }
 
@@ -318,6 +409,7 @@ export async function readBoard(target: Board, get: Get): Promise<BoardRead> {
     }
     return readGreenhouseApi(body, target, get);
   }
+  if (target.ats === 'manatal') return readManatalBoard(target.board, get);
   const body = await get(boardUrl(target));
   if (target.ats === 'teamtailor') {
     if (!/<rss|<channel/i.test(body)) throw new Error('Not a Teamtailor feed.');
@@ -344,6 +436,8 @@ export async function readBoard(target: Board, get: Get): Promise<BoardRead> {
     case 'recruitee':
       if (!Array.isArray(data?.offers)) throw new Error('Not a Recruitee board.');
       return readRecruitee(data, target.board);
+    default:
+      throw new Error(`No reader for ${target.ats}.`);
   }
 }
 
@@ -439,6 +533,8 @@ export function boardsInHtml(html: string): Board[] {
     ['rippling', /ats\.rippling\.com\/([A-Za-z0-9_-]+)/gi],
     ['rippling', /api\.rippling\.com\/platform\/api\/ats\/v1\/board\/([A-Za-z0-9_-]+)/gi],
     ['recruitee', /https?:\/\/([a-z0-9-]+)\.recruitee\.com/gi],
+    ['manatal', /(?:www\.)?careers-page\.com\/([A-Za-z0-9_-]+)/gi],
+    ['manatal', /api\.manatal\.com\/open\/v3\/career-page\/([A-Za-z0-9_-]+)/gi],
   ];
   for (const [ats, re] of patterns) for (const m of html.matchAll(re)) add(ats, m[1]);
   return found;
