@@ -93,7 +93,7 @@ async function robotsOk(url: string, get: Get): Promise<boolean> {
   }
 }
 
-export interface Resolution { board: Board | null; read: BoardRead | null; status: 'ok' | 'no-board' | 'blocked' | 'error'; message: string }
+export interface Resolution { board: Board | null; read: BoardRead | null; status: 'ok' | 'no-board' | 'blocked' | 'error'; message: string; storedError?: string }
 
 // Works out which public board a company uses and reads it. The order is the
 // board named in the seed, the board already stored from an earlier run,
@@ -115,6 +115,11 @@ export async function resolveCompany(company: StartupCompany, get: Get, stored?:
   // refresh log shows a wrong slug or a board that moved.
   const named = company.ats && company.board ? `${company.ats}:${company.board.toLowerCase()}` : null;
   const seedNote = () => named && errors.has(named) ? ` The named ${company.ats} board ${company.board} did not answer (${errors.get(named)}).` : '';
+  // A board found on an earlier run that fails now says why as well, since
+  // otherwise its roles disappear a day later with no reason in the log.
+  const storedKey = stored ? `${stored.ats}:${stored.board.toLowerCase()}` : null;
+  const storedError = () => storedKey && storedKey !== named ? errors.get(storedKey) : undefined;
+  const storedNote = () => storedError() ? ` The ${stored!.ats} board ${stored!.board} found earlier did not answer (${storedError()}).` : '';
   for (const board of [company.ats && company.board ? { ats: company.ats, board: company.board } : null, stored ?? null]) {
     if (!board) continue;
     const read = await attempt(board);
@@ -144,8 +149,9 @@ export async function resolveCompany(company: StartupCompany, get: Get, stored?:
       if (read && boardMatches(company, read)) return { board, read, status: 'ok', message: `${read.roles.length} open roles on ${ats}` };
     }
   }
-  if (blocked) return { board: null, read: null, status: 'blocked', message: 'The careers page disallows automated reading and no public board was found.' + seedNote() };
-  return { board: null, read: null, status: 'no-board', message: (company.careersUrl ? 'No public job board was found on the careers page.' : 'No careers page or public job board is known yet.') + seedNote() };
+  const reason = storedError() ?? (named ? errors.get(named) : undefined);
+  if (blocked) return { board: null, read: null, status: 'blocked', message: 'The careers page disallows automated reading and no public board was found.' + seedNote() + storedNote(), storedError: reason };
+  return { board: null, read: null, status: 'no-board', message: (company.careersUrl ? 'No public job board was found on the careers page.' : 'No careers page or public job board is known yet.') + seedNote() + storedNote(), storedError: reason };
 }
 
 const DAY = 86_400_000;
@@ -203,7 +209,8 @@ export async function collectStartups(db: Database, options: { get?: Get; now?: 
       failed++;
       if (prior?.resolved_at && now.getTime() - Date.parse(prior.resolved_at) > DAY) await db.prepare('DELETE FROM startup_jobs WHERE company_id=?').bind(company.id).run();
       else {
-        await db.prepare('UPDATE startup_companies SET status=?,message=?,checked_at=? WHERE id=?').bind('error', `The ${priorBoard.ats} board did not answer this time; earlier roles are kept for now.`, at, company.id).run();
+        const why = result.storedError ? ` (${result.storedError})` : '';
+        await db.prepare('UPDATE startup_companies SET status=?,message=?,checked_at=? WHERE id=?').bind('error', `The ${priorBoard.ats} board did not answer this time${why}; earlier roles are kept for now.`, at, company.id).run();
         return;
       }
     }
@@ -242,6 +249,7 @@ function publicBoardUrl(ats: Ats | null, board: string | null): string | null {
     ashby: `https://jobs.ashbyhq.com/${b}`, greenhouse: `https://job-boards.greenhouse.io/${b}`, lever: `https://jobs.lever.co/${b}`,
     workable: `https://apply.workable.com/${b}/`, gem: `https://jobs.gem.com/${b}`, teamtailor: `https://${board}.teamtailor.com/jobs`,
     rippling: `https://ats.rippling.com/${b}/jobs`, recruitee: board.includes('.') ? `https://${board}` : `https://${b}.recruitee.com`,
+    manatal: `https://www.careers-page.com/${b}`,
   }[ats];
 }
 

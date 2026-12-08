@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { openSQLite } from '../server/sqlite';
-import { ATS_LIST, boardsInHtml, boardUrl, readBoard, readAshby, readGreenhouse, readLever, readRecruitee, readRippling, readTeamtailor, readWorkable } from '../server/startups/boards';
+import { ATS_LIST, boardsInHtml, boardUrl, readBoard, readAshby, readGreenhouse, readLever, readManatal, readRecruitee, readRippling, readTeamtailor, readWorkable } from '../server/startups/boards';
 import { boardMatches, collectStartups, guessSlugs, resolveCompany, startupCompanies, startupJobs, startupOverview, STARTUP_COMPANIES, type StartupCompany } from '../server/startups/collect';
 import { freeFetch } from '../server/free-runtime';
 
@@ -87,6 +87,42 @@ describe('board readers', () => {
     const more = '<a href="https://ats.rippling.com/gridsight/jobs/u1">x</a><a href="https://ats.rippling.com/api/v2/x">y</a><a href="https://acme.recruitee.com/o/pm">z</a><img src="https://app.recruitee.com/logo.png">';
     expect(boardsInHtml(more)).toEqual([{ ats: 'rippling', board: 'gridsight' }, { ats: 'recruitee', board: 'acme' }]);
   });
+
+  it('reads Manatal careers pages from either API shape and pages through them', async () => {
+    const legacy = { count: 3, next: null, results: [
+      { id: 101, hash: 'V635VWX8', position_name: 'Senior Embedded Software Engineer', city: 'Allen', state: 'Texas', country: 'United States', is_remote: false, contract_details: 'full_time', created_at: '2026-11-30T16:00:00Z', description: '<p>Castelion builds flight software.</p>', salary_min: 150000, salary_max: 210000, currency: 'USD', salary_frequency: 'yearly' },
+      { id: 102, hash: 'W38X8V8W', position_name: 'HITL Test Infrastructure Engineer', location_display: 'Remote, US', is_remote: true },
+      { id: 103, hash: '', position_name: '' },
+    ] };
+    const read = readManatal(legacy, 'castelion-corporation');
+    expect(read.roles).toHaveLength(2);
+    expect(read.roles[0]).toMatchObject({ id: 'manatal:castelion-corporation:V635VWX8', location: 'Allen, Texas, United States', remote: false, employmentType: 'Full time', postedAt: '2026-11-30T16:00:00.000Z', payMin: 150000, payMax: 210000, currency: 'USD', payInterval: 'year', summary: 'Castelion builds flight software.', url: 'https://www.careers-page.com/castelion-corporation/job/V635VWX8' });
+    expect(read.roles[1]).toMatchObject({ location: 'Remote, US', remote: true });
+    const modern = { page: 1, size: 1, pages: 2, total: 2, items: [{ id: 'u-1', status: 'published', is_hide_salary: true, minimum_salary: 90, payment_frequency: 'hour', currency: 'USD', location: { city: 'Torrance', state: 'CA', country: 'US' }, translations: [{ language_code: 'en', name: 'Machinist', description: 'Cut metal' }] }, { id: 'u-2', status: 'unpublished', translations: [{ name: 'Draft' }] }] };
+    expect(readManatal(modern, 'acme').roles).toEqual([expect.objectContaining({ id: 'manatal:acme:u-1', title: 'Machinist', location: 'Torrance, CA, US', payMin: null, payInterval: null })]);
+    const api = boardUrl({ ats: 'manatal', board: 'acme' });
+    expect(api).toBe('https://api.manatal.com/open/v3/career-page/acme/jobs/?page_size=100');
+    const pages: Record<string, string> = {
+      [api]: JSON.stringify({ results: [legacy.results[0]], next: 'https://api.manatal.com/open/v3/career-page/acme/jobs/?page=2&page_size=100' }),
+      'https://api.manatal.com/open/v3/career-page/acme/jobs/?page=2&page_size=100': JSON.stringify({ results: [legacy.results[1]], next: null }),
+    };
+    const web = fakeWeb(pages);
+    expect((await readBoard({ ats: 'manatal', board: 'acme' }, web.get)).roles.map(r => r.title)).toEqual(['Senior Embedded Software Engineer', 'HITL Test Infrastructure Engineer']);
+  });
+
+  it('falls back to the hosted Manatal page and says why when both fail', async () => {
+    const html = '<html><head><title>Job Openings at Castelion Corporation</title></head><body><a href="/castelion-corporation/job/V635VWX8"><h5>Senior FPGA Engineer</h5></a><a href="/castelion-corporation/job/V635VWX8/apply">Apply</a><a href="https://www.careers-page.com/castelion-corporation/job/QW76R759">Software Infrastructure Engineer</a><a href="/other/job/AAAA1111">Elsewhere</a></body></html>';
+    const web = fakeWeb({ 'https://www.careers-page.com/castelion-corporation': html });
+    const read = await readBoard({ ats: 'manatal', board: 'castelion-corporation' }, web.get);
+    expect(read.roles.map(r => [r.title, r.url])).toEqual([
+      ['Senior FPGA Engineer', 'https://www.careers-page.com/castelion-corporation/job/V635VWX8'],
+      ['Software Infrastructure Engineer', 'https://www.careers-page.com/castelion-corporation/job/QW76R759'],
+    ]);
+    await expect(readBoard({ ats: 'manatal', board: 'gone' }, fakeWeb({}).get)).rejects.toThrow('HTTP 404, and the careers page answered HTTP 404');
+    const shell = fakeWeb({ 'https://api.manatal.com/open/v3/career-page/shell/jobs/?page_size=100': '<html></html>', 'https://www.careers-page.com/shell': '<div id="app"></div>' });
+    await expect(readBoard({ ats: 'manatal', board: 'shell' }, shell.get)).rejects.toThrow('Board did not answer with JSON., and the careers page (20 characters) listed no roles');
+    expect(boardsInHtml('<a href="https://www.careers-page.com/castelion-corporation/job/V635VWX8">x</a>')).toEqual([{ ats: 'manatal', board: 'castelion-corporation' }]);
+  });
 });
 
 describe('matching a company to a board', () => {
@@ -172,6 +208,24 @@ describe('resolving and collecting', () => {
       await collectStartups(db, { get: failing.get, now: new Date(later.getTime() + 3_600_000), companies });
       expect(await startupJobs(db)).toHaveLength(1);
       expect(await startupOverview(db, later)).toMatchObject({ roles: 1, withBoards: 1, remoteRoles: 1 });
+    } finally {
+      close();
+    }
+  });
+
+  it('says why a board found on an earlier run stopped answering', async () => {
+    const { db, close } = openSQLite(':memory:');
+    try {
+      const text = 'Amca builds aircraft parts. Amca is hiring. Join Amca.';
+      const board = JSON.stringify({ jobs: [{ id: 1, title: 'Electrical Design Engineer', location: { name: 'El Segundo, CA' }, content: text }] });
+      const amca: StartupCompany = { id: 'amca', name: 'Amca', focus: 'Aircraft parts', location: 'El Segundo' };
+      const ok = fakeWeb({ 'https://boards-api.greenhouse.io/v1/boards/amca/jobs?content=true': board, 'https://boards-api.greenhouse.io/v1/boards/amca': JSON.stringify({ name: 'Amca' }) });
+      expect(await collectStartups(db, { get: ok.get, now, companies: [amca] })).toMatchObject({ roles: 1 });
+      const down = async (url: string): Promise<string> => { throw new Error(url.includes('greenhouse') ? 'HTTP 503' : 'HTTP 404'); };
+      await collectStartups(db, { get: down, now: new Date(now.getTime() + 3_600_000), companies: [amca] });
+      expect((await startupCompanies(db)).find(c => c.id === 'amca')).toMatchObject({ status: 'error', roleCount: 1, message: 'The greenhouse board did not answer this time (HTTP 503); earlier roles are kept for now.' });
+      await collectStartups(db, { get: down, now: new Date(now.getTime() + 2 * 86_400_000), companies: [amca] });
+      expect((await startupCompanies(db)).find(c => c.id === 'amca')).toMatchObject({ status: 'no-board', roleCount: 0, message: 'No careers page or public job board is known yet. The greenhouse board amca found earlier did not answer (HTTP 503).' });
     } finally {
       close();
     }
