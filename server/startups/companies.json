@@ -644,8 +644,8 @@
    "location": "SF",
    "careersUrl": "https://bitwiseinvestments.com/careers",
    "tier": "101-250",
-   "ats": "lever",
-   "board": "bitwiseinvestments"
+   "ats": "rippling",
+   "board": "bitwise-asset-management-inc"
   },
   {
    "id": "boom-supersonic",
@@ -1005,7 +1005,9 @@
    "focus": "Reusable rockets for satellite launches",
    "location": "Kent, WA",
    "careersUrl": "https://www.stokespace.com/open-roles",
-   "tier": "250+"
+   "tier": "250+",
+   "ats": "greenhouse",
+   "board": "stokespacetechnologies"
   },
   {
    "id": "verkada",
