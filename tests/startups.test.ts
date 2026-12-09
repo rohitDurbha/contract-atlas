@@ -287,5 +287,7 @@ describe('the company list', () => {
     const seeded = STARTUP_COMPANIES.filter(c => c.ats || c.board);
     expect(seeded.every(c => c.ats && ATS_LIST.includes(c.ats) && c.board && c.board.trim() === c.board)).toBe(true);
     expect(STARTUP_COMPANIES.find(c => c.id === 'radiant')).toMatchObject({ ats: 'ashby', board: 'radiant-industries', noGuess: true });
+    expect(STARTUP_COMPANIES.find(c => c.id === 'stoke-space')).toMatchObject({ ats: 'greenhouse', board: 'stokespacetechnologies' });
+    expect(STARTUP_COMPANIES.find(c => c.id === 'bitwise')).toMatchObject({ ats: 'rippling', board: 'bitwise-asset-management-inc' });
   });
 });
