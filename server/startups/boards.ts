@@ -461,6 +461,20 @@ export function comeetConfig(html: string): { uid: string; token: string } | nul
   const token = html.match(/["']?token["']?\s*:\s*["']([A-Za-z0-9]{10,64})["']/)?.[1];
   return uid && token ? { uid: uid.toUpperCase(), token } : null;
 }
+// Up to four short stretches of page text around the word Comeet, with
+// whitespace collapsed and anything that looks like a long token masked.
+export function comeetMentions(html: string): string[] {
+  const out: string[] = [];
+  let last = -Infinity;
+  for (const m of html.matchAll(/comeet/gi)) {
+    if (out.length >= 4) break;
+    const at = m.index ?? 0;
+    if (at < last + 120) continue;
+    last = at;
+    out.push(html.slice(Math.max(0, at - 100), at + 140).replace(/\s+/g, ' ').replace(/[A-Za-z0-9]{24,}/g, '[long]').trim());
+  }
+  return out;
+}
 export function comeetApiUrl(uid: string, token: string): string {
   return `https://www.comeet.co/careers-api/2.0/company/${enc(uid)}/positions?token=${enc(token)}`;
 }
@@ -503,6 +517,10 @@ async function readComeetBoard(board: string, get: Get): Promise<BoardRead> {
   const config = comeetConfig(html);
   if (!config) {
     const hint = /comeet/i.test(html) ? 'mentions Comeet but gave no company uid and token' : 'does not mention Comeet';
+    // The refresh log shows how the page refers to Comeet, so the reader can
+    // be taught that form. Only the log sees this, never the site.
+    const mentions = comeetMentions(html);
+    if (mentions.length) console.warn(`Comeet board ${board} mentions Comeet without a readable uid and token: ${mentions.join(' | ')}`);
     throw new Error(`The careers page (${html.length} characters) listed no Comeet positions and ${hint}`);
   }
   let data: unknown;
