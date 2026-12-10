@@ -1,6 +1,6 @@
 import { describe, it, expect, vi } from 'vitest';
 import { openSQLite } from '../server/sqlite';
-import { ATS_LIST, boardsInHtml, boardUrl, readBoard, readAshby, readGreenhouse, readLever, readManatal, readRecruitee, readRippling, readTeamtailor, readWorkable } from '../server/startups/boards';
+import { ATS_LIST, boardsInHtml, boardUrl, hasComeetLinks, readBoard, readComeetHtml, readAshby, readGreenhouse, readLever, readManatal, readRecruitee, readRippling, readTeamtailor, readWorkable } from '../server/startups/boards';
 import { boardMatches, collectStartups, guessSlugs, resolveCompany, startupCompanies, startupJobs, startupOverview, STARTUP_COMPANIES, type StartupCompany } from '../server/startups/collect';
 import { freeFetch } from '../server/free-runtime';
 
@@ -137,6 +137,47 @@ describe('board readers', () => {
     const shell = fakeWeb({ 'https://api.manatal.com/open/v3/career-page/shell/jobs/?page_size=100': '<html></html>', 'https://www.careers-page.com/shell': '<div id="app"></div>' });
     await expect(readBoard({ ats: 'manatal', board: 'shell' }, shell.get)).rejects.toThrow('Board did not answer with JSON., and the careers page (20 characters) listed no roles');
     expect(boardsInHtml('<a href="https://www.careers-page.com/castelion-corporation/job/V635VWX8">x</a>')).toEqual([{ ats: 'manatal', board: 'castelion-corporation' }]);
+  });
+});
+
+const comeetPage = `<html><head><meta property="og:site_name" content="Pluto Security"></head><body><h2>Open positions</h2>
+  <a href="/careers/co/tel-aviv/F8.57D/technical-customer-success-manager/all"><h3>Technical Customer Success Manager</h3><span>Tel Aviv</span><span>Full-time</span><span>Senior</span></a>
+  <a href="https://pluto.security/careers/co/us/18.57F/product-marketing-lead/all/"><h3>Product Marketing Lead</h3><span>US · Full-time</span></a>
+  <a href="co/remote/0C.372/senior-account-executive/all">Senior Account Executive</a>
+  <a href="/careers/co/us/18.57F/product-marketing-lead/all">Apply</a>
+  <a href="/book-a-demo/">Book a demo</a></body></html>`;
+
+describe('Comeet careers sites', () => {
+  it('reads positions linked on a Comeet careers site on the company domain', () => {
+    expect(hasComeetLinks(comeetPage)).toBe(true);
+    expect(hasComeetLinks('<a href="/co/us/careers">x</a><a href="https://jobs.lever.co/x">y</a>')).toBe(false);
+    const read = readComeetHtml(comeetPage, 'pluto.security/careers/');
+    expect(read.boardName).toBe('Pluto Security');
+    expect(read.roles).toEqual([
+      expect.objectContaining({ id: 'comeet:pluto.security/careers/:F8.57D', title: 'Technical Customer Success Manager', location: 'Tel Aviv', remote: false, employmentType: 'Full-time', url: 'https://pluto.security/careers/co/tel-aviv/F8.57D/technical-customer-success-manager/all' }),
+      expect.objectContaining({ id: 'comeet:pluto.security/careers/:18.57F', title: 'Product Marketing Lead', location: 'US', url: 'https://pluto.security/careers/co/us/18.57F/product-marketing-lead/all/' }),
+      expect.objectContaining({ id: 'comeet:pluto.security/careers/:0C.372', title: 'Senior Account Executive', location: 'Remote', remote: true, employmentType: null, url: 'https://pluto.security/careers/co/remote/0C.372/senior-account-executive/all' }),
+    ]);
+  });
+
+  it('reads a Comeet hosted page found through a link and respects robots.txt', async () => {
+    const hosted = '<a href="https://www.comeet.com/jobs/acme/A1.B2C/backend-engineer/D4.E5F">Backend Engineer</a>';
+    expect(boardsInHtml('<a href="https://www.comeet.com/jobs/acme/a1.b2c">Jobs</a>')).toEqual([{ ats: 'comeet', board: 'www.comeet.com/jobs/acme/A1.B2C' }]);
+    expect(boardUrl({ ats: 'comeet', board: 'www.comeet.com/jobs/acme/A1.B2C' })).toBe('https://www.comeet.com/jobs/acme/A1.B2C');
+    const web = fakeWeb({ 'https://www.comeet.com/jobs/acme/A1.B2C': hosted });
+    const read = await readBoard({ ats: 'comeet', board: 'www.comeet.com/jobs/acme/A1.B2C' }, web.get);
+    expect(read.roles).toEqual([expect.objectContaining({ id: 'comeet:www.comeet.com/jobs/acme/A1.B2C:D4.E5F', title: 'Backend Engineer', location: 'Not listed' })]);
+    const blocked = fakeWeb({ 'https://shy.example/robots.txt': 'User-agent: *\nDisallow: /careers', 'https://shy.example/careers/': comeetPage });
+    await expect(readBoard({ ats: 'comeet', board: 'shy.example/careers/' }, blocked.get)).rejects.toThrow('disallows automated reading');
+    expect(blocked.calls).not.toContain('https://shy.example/careers/');
+    await expect(readBoard({ ats: 'comeet', board: 'empty.example/careers/' }, fakeWeb({ 'https://empty.example/careers/': '<p>No openings</p>' }).get)).rejects.toThrow('The careers page (18 characters) listed no Comeet positions');
+  });
+
+  it('uses the careers page itself as the board when it lists Comeet positions', async () => {
+    const web = fakeWeb({ 'https://pluto.example/careers/': comeetPage });
+    const pluto: StartupCompany = { id: 'pluto', name: 'Pluto Security', focus: '', location: 'US', careersUrl: 'https://pluto.example/careers/', noGuess: true };
+    const result = await resolveCompany(pluto, web.get);
+    expect(result).toMatchObject({ status: 'ok', board: { ats: 'comeet', board: 'pluto.example/careers/' }, message: '3 open roles on comeet, linked from the careers page' });
   });
 });
 
@@ -289,5 +330,6 @@ describe('the company list', () => {
     expect(STARTUP_COMPANIES.find(c => c.id === 'radiant')).toMatchObject({ ats: 'ashby', board: 'radiant-industries', noGuess: true });
     expect(STARTUP_COMPANIES.find(c => c.id === 'stoke-space')).toMatchObject({ ats: 'greenhouse', board: 'stokespacetechnologies' });
     expect(STARTUP_COMPANIES.find(c => c.id === 'bitwise')).toMatchObject({ ats: 'rippling', board: 'bitwise-asset-management-inc' });
+    expect(STARTUP_COMPANIES.find(c => c.id === 'pluto-security')).toMatchObject({ ats: 'comeet', board: 'pluto.security/careers/' });
   });
 });

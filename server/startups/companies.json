@@ -25,7 +25,9 @@
    "focus": "Security for AI workflows",
    "location": "US",
    "careersUrl": "https://pluto.security/careers/",
-   "fastestRank": 3
+   "fastestRank": 3,
+   "ats": "comeet",
+   "board": "pluto.security/careers/"
   },
   {
    "id": "concourse",
