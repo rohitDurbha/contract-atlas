@@ -489,7 +489,9 @@ export function readComeetApi(data: unknown, board: string): BoardRead {
     const place: Row = p.location && typeof p.location === 'object' ? p.location : {};
     const location = String(place.name ?? '').trim() || [place.city, place.state, place.country].filter(Boolean).join(', ');
     const workplace = String(p.workplace_type ?? '');
-    const remote = /remote/i.test(workplace) || place.is_remote === true || REMOTE_WORDS.test(location);
+    // Comeet replaced location.is_remote with workplace_type, so the old
+    // flag only counts when a position has no workplace type.
+    const remote = workplace ? /remote/i.test(workplace) : place.is_remote === true || REMOTE_WORDS.test(location);
     return {
       id: `comeet:${board}:${String(p.uid ?? '').toUpperCase()}`,
       title: String(p.name ?? '').trim(),

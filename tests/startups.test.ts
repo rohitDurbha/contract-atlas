@@ -185,6 +185,8 @@ describe('Comeet careers sites', () => {
       { uid: '87.406', name: 'Detection Engineer', workplace_type: 'Remote', location: { city: 'Tel Aviv', country: 'IL' } },
       { uid: '', name: 'No uid' },
     ];
+    const stale = readComeetApi([{ uid: '1A.001', name: 'CSM', workplace_type: 'On-site', location: { name: 'Tel Aviv', is_remote: true } }, { uid: '1A.002', name: 'AE', location: { name: 'US', is_remote: true } }], 'b');
+    expect(stale.roles.map(r => r.remote)).toEqual([false, true]);
     expect(readComeetApi(positions, 'pluto.example/careers/')).toEqual({ boardName: 'Pluto Security', text: '', roles: [
       expect.objectContaining({ id: 'comeet:pluto.example/careers/:87.405', title: 'Account Executive, Austin', team: 'Sales', location: 'Austin, TX', remote: false, employmentType: 'Full-time', postedAt: null, url: 'https://pluto.example/careers/co/austin/87.405/account-executive-austin/all' }),
       expect.objectContaining({ id: 'comeet:pluto.example/careers/:87.406', location: 'Tel Aviv, IL', remote: true, url: 'https://pluto.example/careers/' }),
