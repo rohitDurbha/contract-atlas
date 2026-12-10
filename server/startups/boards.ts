@@ -5,9 +5,10 @@
 // careers pages. Each reader below turns one of those APIs into the same
 // StartupRole shape. Nothing here needs a key or a login.
 import { load } from 'cheerio/slim';
+import { robotsAllowed } from '../adapters.js';
 
-export type Ats = 'ashby' | 'greenhouse' | 'lever' | 'workable' | 'gem' | 'teamtailor' | 'rippling' | 'recruitee' | 'manatal';
-export const ATS_LIST: Ats[] = ['ashby', 'greenhouse', 'lever', 'workable', 'gem', 'teamtailor', 'rippling', 'recruitee', 'manatal'];
+export type Ats = 'ashby' | 'greenhouse' | 'lever' | 'workable' | 'gem' | 'teamtailor' | 'rippling' | 'recruitee' | 'manatal' | 'comeet';
+export const ATS_LIST: Ats[] = ['ashby', 'greenhouse', 'lever', 'workable', 'gem', 'teamtailor', 'rippling', 'recruitee', 'manatal', 'comeet'];
 
 export interface StartupRole {
   id: string;
@@ -394,6 +395,75 @@ async function readManatalBoard(board: string, get: Get): Promise<BoardRead> {
     return read;
   }
 }
+// Comeet keeps its posting API behind a per-company token, but a Comeet
+// careers site renders every opening into the page as a link. On the
+// company's own domain the link is {careers}/co/{location}/{position}/{slug}/all
+// and on Comeet's hosted page it is comeet.com/jobs/{company}/{uid}/{slug}/{position}.
+// The board is the careers page without its scheme, for example
+// pluto.security/careers, or comeet.com/jobs/{company}/{uid} for a hosted page.
+const COMEET_UID = '[0-9A-F]{2}\\.[0-9A-F]{2,5}';
+const COMEET_OWN = new RegExp(`/co/([^/?#]+)/(${COMEET_UID})/([^/?#]+)(?:/all)?/?(?:[?#]|$)`, 'i');
+const COMEET_HOSTED = new RegExp(`comeet\\.(?:com|co)/jobs/[^/]+/${COMEET_UID}/([^/?#]+)/(${COMEET_UID})/?(?:[?#]|$)`, 'i');
+
+function comeetPage(board: string): string {
+  return /^https?:\/\//i.test(board) ? board : `https://${board.replace(/^\/+/, '')}`;
+}
+function placeFromSlug(slug: string): string {
+  const words = decodeURIComponent(slug).split(/[-_]+/).filter(Boolean);
+  if (words.length === 1 && words[0].length <= 3) return words[0].toUpperCase();
+  return words.map(w => w.charAt(0).toUpperCase() + w.slice(1)).join(' ');
+}
+
+// True when a careers page lists openings the way a Comeet careers site does.
+export function hasComeetLinks(html: string): boolean {
+  return new RegExp(`/co/[^/"'?#\\s]+/${COMEET_UID}/[^/"'?#\\s]+`, 'i').test(html);
+}
+
+export function readComeetHtml(html: string, board: string): BoardRead {
+  const $ = load(html);
+  const base = comeetPage(board);
+  const roles: StartupRole[] = [];
+  $('a[href]').each((_, el) => {
+    const a = $(el);
+    let url: URL;
+    try { url = new URL(a.attr('href') ?? '', base); } catch { return; }
+    if (url.protocol !== 'https:') return;
+    const own = url.pathname.match(COMEET_OWN);
+    const hosted = own ? null : url.toString().match(COMEET_HOSTED);
+    const position = own?.[2] ?? hosted?.[2];
+    if (!position) return;
+    const id = `comeet:${board}:${position.toUpperCase()}`;
+    if (roles.some(r => r.id === id)) return;
+    const slug = own?.[3] ?? hosted?.[1] ?? '';
+    const heading = a.find('h1, h2, h3, h4, h5, h6, strong').first().text().replace(/\s+/g, ' ').trim();
+    const direct = a.clone().children().remove().end().text().replace(/\s+/g, ' ').trim();
+    const title = heading || direct || placeFromSlug(slug);
+    if (!title || /^(apply|read more|learn more|view|see more|details)\b/i.test(title)) return;
+    const location = own ? placeFromSlug(own[1]) : 'Not listed';
+    const words = a.text().replace(/\s+/g, ' ');
+    roles.push({
+      id, title, team: null, location, remote: REMOTE_WORDS.test(location) || REMOTE_WORDS.test(words),
+      employmentType: /full[- ]time/i.test(words) ? 'Full-time' : /part[- ]time/i.test(words) ? 'Part-time' : null,
+      postedAt: null, url: url.toString().replace(/[?#].*$/, ''),
+      payMin: null, payMax: null, currency: null, payInterval: null, summary: '',
+    });
+  });
+  const boardName = $('meta[property="og:site_name"]').attr('content')?.trim() || null;
+  return { roles, boardName, text: '' };
+}
+
+async function readComeetBoard(board: string, get: Get): Promise<BoardRead> {
+  const page = comeetPage(board);
+  const at = new URL(page);
+  let robots: string | null = null;
+  try { robots = await get(`${at.origin}/robots.txt`); } catch { /* no robots file */ }
+  if (robots && !robots.includes('<html') && !robotsAllowed(robots, at.pathname)) throw new Error('The careers page disallows automated reading.');
+  const html = await get(page);
+  const read = readComeetHtml(html, board);
+  if (!read.roles.length) throw new Error(`The careers page (${html.length} characters) listed no Comeet positions`);
+  return read;
+}
+
 function describe(error: unknown): string {
   return error instanceof Error ? error.message : String(error);
 }
@@ -411,6 +481,7 @@ export function boardUrl({ ats, board }: Board): string {
     case 'rippling': return `https://api.rippling.com/platform/api/ats/v1/board/${b}/jobs`;
     case 'recruitee': return `${recruiteeOrigin(board)}/api/offers/`;
     case 'manatal': return `https://api.manatal.com/open/v3/career-page/${b}/jobs/?page_size=100`;
+    case 'comeet': return comeetPage(board);
   }
 }
 
@@ -428,6 +499,7 @@ export async function readBoard(target: Board, get: Get): Promise<BoardRead> {
     return readGreenhouseApi(body, target, get);
   }
   if (target.ats === 'manatal') return readManatalBoard(target.board, get);
+  if (target.ats === 'comeet') return readComeetBoard(target.board, get);
   const body = await get(boardUrl(target));
   if (target.ats === 'teamtailor') {
     if (!/<rss|<channel/i.test(body)) throw new Error('Not a Teamtailor feed.');
@@ -554,6 +626,8 @@ export function boardsInHtml(html: string): Board[] {
     ['manatal', /(?:www\.)?careers-page\.com\/([A-Za-z0-9_-]+)/gi],
     ['manatal', /api\.manatal\.com\/open\/v3\/career-page\/([A-Za-z0-9_-]+)/gi],
   ];
+  // A link to a Comeet hosted careers page names the board by company and uid.
+  for (const m of html.matchAll(/(?:www\.)?comeet\.(?:com|co)\/jobs\/([A-Za-z0-9_-]+)\/([0-9A-F]{2}\.[0-9A-F]{2,5})/gi)) add('comeet', `www.comeet.com/jobs/${m[1]}/${m[2].toUpperCase()}`);
   for (const [ats, re] of patterns) for (const m of html.matchAll(re)) add(ats, m[1]);
   return found;
 }
