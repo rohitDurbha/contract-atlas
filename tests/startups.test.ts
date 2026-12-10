@@ -1,6 +1,6 @@
 import { describe, it, expect, vi } from 'vitest';
 import { openSQLite } from '../server/sqlite';
-import { ATS_LIST, boardsInHtml, boardUrl, hasComeetLinks, readBoard, readComeetHtml, readAshby, readGreenhouse, readLever, readManatal, readRecruitee, readRippling, readTeamtailor, readWorkable } from '../server/startups/boards';
+import { ATS_LIST, boardsInHtml, boardUrl, comeetApiUrl, comeetConfig, hasComeetLinks, readBoard, readComeetApi, readComeetHtml, readAshby, readGreenhouse, readLever, readManatal, readRecruitee, readRippling, readTeamtailor, readWorkable } from '../server/startups/boards';
 import { boardMatches, collectStartups, guessSlugs, resolveCompany, startupCompanies, startupJobs, startupOverview, STARTUP_COMPANIES, type StartupCompany } from '../server/startups/collect';
 import { freeFetch } from '../server/free-runtime';
 
@@ -170,7 +170,28 @@ describe('Comeet careers sites', () => {
     const blocked = fakeWeb({ 'https://shy.example/robots.txt': 'User-agent: *\nDisallow: /careers', 'https://shy.example/careers/': comeetPage });
     await expect(readBoard({ ats: 'comeet', board: 'shy.example/careers/' }, blocked.get)).rejects.toThrow('disallows automated reading');
     expect(blocked.calls).not.toContain('https://shy.example/careers/');
-    await expect(readBoard({ ats: 'comeet', board: 'empty.example/careers/' }, fakeWeb({ 'https://empty.example/careers/': '<p>No openings</p>' }).get)).rejects.toThrow('The careers page (18 characters) listed no Comeet positions');
+    await expect(readBoard({ ats: 'comeet', board: 'empty.example/careers/' }, fakeWeb({ 'https://empty.example/careers/': '<p>No openings</p>' }).get)).rejects.toThrow('The careers page (18 characters) listed no Comeet positions and does not mention Comeet');
+  });
+
+  it('reads the Comeet Careers API when the page draws its list with the widget', async () => {
+    const head = `<script>window.comeetInit = function() { COMEET.init({ "token": "5E7236A0BCE5E7295111B55E70BCE", "company-uid": "e5.007", "company-name": "Pluto" }); };</script><div id="positions"></div>`;
+    expect(comeetConfig(head)).toEqual({ uid: 'E5.007', token: '5E7236A0BCE5E7295111B55E70BCE' });
+    expect(comeetConfig('<script>COMEET.init({"company-uid":"E5.007"})</script>')).toBeNull();
+    const api = comeetApiUrl('E5.007', '5E7236A0BCE5E7295111B55E70BCE');
+    expect(api).toBe('https://www.comeet.co/careers-api/2.0/company/E5.007/positions?token=5E7236A0BCE5E7295111B55E70BCE');
+    const positions = [
+      { uid: '87.405', name: 'Account Executive, Austin', department: 'Sales', workplace_type: 'Hybrid', employment_type: 'Full-time', time_updated: '2026-12-01T10:00:00Z', company_name: 'Pluto Security', url_active_page: 'https://pluto.example/careers/co/austin/87.405/account-executive-austin/all', url_comeet_hosted_page: 'https://www.comeet.co/jobs/pluto/E5.007/account-executive-austin/87.405', location: { name: 'Austin, TX', city: 'Austin', state: 'TX', country: 'US', is_remote: false } },
+      { uid: '87.406', name: 'Detection Engineer', workplace_type: 'Remote', location: { city: 'Tel Aviv', country: 'IL' } },
+      { uid: '', name: 'No uid' },
+    ];
+    expect(readComeetApi(positions, 'pluto.example/careers/')).toEqual({ boardName: 'Pluto Security', text: '', roles: [
+      expect.objectContaining({ id: 'comeet:pluto.example/careers/:87.405', title: 'Account Executive, Austin', team: 'Sales', location: 'Austin, TX', remote: false, employmentType: 'Full-time', postedAt: null, url: 'https://pluto.example/careers/co/austin/87.405/account-executive-austin/all' }),
+      expect.objectContaining({ id: 'comeet:pluto.example/careers/:87.406', location: 'Tel Aviv, IL', remote: true, url: 'https://pluto.example/careers/' }),
+    ] });
+    const web = fakeWeb({ 'https://pluto.example/careers/': head, [api]: JSON.stringify(positions) });
+    expect((await readBoard({ ats: 'comeet', board: 'pluto.example/careers/' }, web.get)).roles).toHaveLength(2);
+    await expect(readBoard({ ats: 'comeet', board: 'pluto.example/careers/' }, fakeWeb({ 'https://pluto.example/careers/': head }).get)).rejects.toThrow('The Comeet Careers API for company E5.007 answered HTTP 404');
+    await expect(readBoard({ ats: 'comeet', board: 'x.example/jobs/' }, fakeWeb({ 'https://x.example/jobs/': '<script src="//www.comeet.co/careers-api/api.js"></script>' }).get)).rejects.toThrow('listed no Comeet positions and mentions Comeet but gave no company uid and token');
   });
 
   it('uses the careers page itself as the board when it lists Comeet positions', async () => {
@@ -178,6 +199,8 @@ describe('Comeet careers sites', () => {
     const pluto: StartupCompany = { id: 'pluto', name: 'Pluto Security', focus: '', location: 'US', careersUrl: 'https://pluto.example/careers/', noGuess: true };
     const result = await resolveCompany(pluto, web.get);
     expect(result).toMatchObject({ status: 'ok', board: { ats: 'comeet', board: 'pluto.example/careers/' }, message: '3 open roles on comeet, linked from the careers page' });
+    const widget = fakeWeb({ 'https://w.example/careers/': '<script>COMEET.init({"token":"ABCDEF0123456789","company-uid":"E5.007"})</script>', [comeetApiUrl('E5.007', 'ABCDEF0123456789')]: JSON.stringify([{ uid: '1A.2B3', name: 'Analyst', location: { name: 'NYC' } }]) });
+    expect(await resolveCompany({ ...pluto, id: 'w', careersUrl: 'https://w.example/careers/' }, widget.get)).toMatchObject({ status: 'ok', board: { ats: 'comeet', board: 'w.example/careers/' } });
   });
 });
 

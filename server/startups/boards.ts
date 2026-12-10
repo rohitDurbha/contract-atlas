@@ -452,6 +452,45 @@ export function readComeetHtml(html: string, board: string): BoardRead {
   return { roles, boardName, text: '' };
 }
 
+// A careers site that draws its list with Comeet's widget puts the company
+// uid and the careers token in a COMEET.init call in the page head, and the
+// widget reads the positions from Comeet's Careers API with them. Both are
+// read from the page on every run and never stored.
+export function comeetConfig(html: string): { uid: string; token: string } | null {
+  const uid = html.match(new RegExp(`["']?company[-_]uid["']?\\s*[:=]\\s*["'](${COMEET_UID})["']`, 'i'))?.[1];
+  const token = html.match(/["']?token["']?\s*:\s*["']([A-Za-z0-9]{10,64})["']/)?.[1];
+  return uid && token ? { uid: uid.toUpperCase(), token } : null;
+}
+export function comeetApiUrl(uid: string, token: string): string {
+  return `https://www.comeet.co/careers-api/2.0/company/${enc(uid)}/positions?token=${enc(token)}`;
+}
+
+// Turns the Careers API's position list (a bare array) into roles.
+export function readComeetApi(data: unknown, board: string): BoardRead {
+  const list: Row[] = Array.isArray(data) ? data : [];
+  const roles = list.map((p): StartupRole => {
+    const place: Row = p.location && typeof p.location === 'object' ? p.location : {};
+    const location = String(place.name ?? '').trim() || [place.city, place.state, place.country].filter(Boolean).join(', ');
+    const workplace = String(p.workplace_type ?? '');
+    const remote = /remote/i.test(workplace) || place.is_remote === true || REMOTE_WORDS.test(location);
+    return {
+      id: `comeet:${board}:${String(p.uid ?? '').toUpperCase()}`,
+      title: String(p.name ?? '').trim(),
+      team: p.department ? String(p.department) : null,
+      location: location || (remote ? 'Remote' : 'Not listed'),
+      remote,
+      employmentType: p.employment_type ? String(p.employment_type) : null,
+      // time_updated is when the position last changed, not when it was
+      // posted, so roles keep their first seen date instead.
+      postedAt: null,
+      url: https(p.url_active_page) ?? https(p.url_comeet_hosted_page) ?? comeetPage(board),
+      payMin: null, payMax: null, currency: null, payInterval: null, summary: '',
+    };
+  });
+  const name = list.find(p => p?.company_name)?.company_name;
+  return { roles: roles.filter(r => r.title && !r.id.endsWith(':')), boardName: name ? String(name) : null, text: '' };
+}
+
 async function readComeetBoard(board: string, get: Get): Promise<BoardRead> {
   const page = comeetPage(board);
   const at = new URL(page);
@@ -460,8 +499,20 @@ async function readComeetBoard(board: string, get: Get): Promise<BoardRead> {
   if (robots && !robots.includes('<html') && !robotsAllowed(robots, at.pathname)) throw new Error('The careers page disallows automated reading.');
   const html = await get(page);
   const read = readComeetHtml(html, board);
-  if (!read.roles.length) throw new Error(`The careers page (${html.length} characters) listed no Comeet positions`);
-  return read;
+  if (read.roles.length) return read;
+  const config = comeetConfig(html);
+  if (!config) {
+    const hint = /comeet/i.test(html) ? 'mentions Comeet but gave no company uid and token' : 'does not mention Comeet';
+    throw new Error(`The careers page (${html.length} characters) listed no Comeet positions and ${hint}`);
+  }
+  let data: unknown;
+  try { data = JSON.parse(await get(comeetApiUrl(config.uid, config.token))); } catch (error) {
+    if (error instanceof SyntaxError) throw new Error(`The Comeet Careers API for company ${config.uid} did not answer with JSON`);
+    throw new Error(`The Comeet Careers API for company ${config.uid} answered ${describe(error)}`);
+  }
+  if (!Array.isArray(data)) throw new Error(`The Comeet Careers API for company ${config.uid} did not answer with a position list`);
+  const api = readComeetApi(data, board);
+  return { ...api, boardName: api.boardName ?? read.boardName };
 }
 
 function describe(error: unknown): string {
