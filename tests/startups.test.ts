@@ -1,6 +1,6 @@
 import { describe, it, expect, vi } from 'vitest';
 import { openSQLite } from '../server/sqlite';
-import { ATS_LIST, boardsInHtml, boardUrl, comeetApiUrl, comeetConfig, hasComeetLinks, readBoard, readComeetApi, readComeetHtml, readAshby, readGreenhouse, readLever, readManatal, readRecruitee, readRippling, readTeamtailor, readWorkable } from '../server/startups/boards';
+import { ATS_LIST, boardsInHtml, boardUrl, comeetApiUrl, comeetConfig, comeetMentions, hasComeetLinks, readBoard, readComeetApi, readComeetHtml, readAshby, readGreenhouse, readLever, readManatal, readRecruitee, readRippling, readTeamtailor, readWorkable } from '../server/startups/boards';
 import { boardMatches, collectStartups, guessSlugs, resolveCompany, startupCompanies, startupJobs, startupOverview, STARTUP_COMPANIES, type StartupCompany } from '../server/startups/collect';
 import { freeFetch } from '../server/free-runtime';
 
@@ -191,7 +191,21 @@ describe('Comeet careers sites', () => {
     const web = fakeWeb({ 'https://pluto.example/careers/': head, [api]: JSON.stringify(positions) });
     expect((await readBoard({ ats: 'comeet', board: 'pluto.example/careers/' }, web.get)).roles).toHaveLength(2);
     await expect(readBoard({ ats: 'comeet', board: 'pluto.example/careers/' }, fakeWeb({ 'https://pluto.example/careers/': head }).get)).rejects.toThrow('The Comeet Careers API for company E5.007 answered HTTP 404');
-    await expect(readBoard({ ats: 'comeet', board: 'x.example/jobs/' }, fakeWeb({ 'https://x.example/jobs/': '<script src="//www.comeet.co/careers-api/api.js"></script>' }).get)).rejects.toThrow('listed no Comeet positions and mentions Comeet but gave no company uid and token');
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    try {
+      await expect(readBoard({ ats: 'comeet', board: 'x.example/jobs/' }, fakeWeb({ 'https://x.example/jobs/': '<script src="//www.comeet.co/careers-api/api.js"></script>' }).get)).rejects.toThrow('listed no Comeet positions and mentions Comeet but gave no company uid and token');
+      expect(warn).toHaveBeenCalledWith('Comeet board x.example/jobs/ mentions Comeet without a readable uid and token: <script src="//www.comeet.co/careers-api/api.js"></script>');
+    } finally {
+      warn.mockRestore();
+    }
+    const long = `${'ab '.repeat(100)}comeet ${'cd '.repeat(10)} KEY1234567890ABCDEFGHIJKLMN ${'ef '.repeat(100)}comeet comeet${' gh'.repeat(5)}`;
+    const found = comeetMentions(long);
+    expect(found).toHaveLength(2);
+    expect(found[0].length).toBeLessThanOrEqual(240);
+    expect(found[0]).toContain('[long]');
+    expect(found[0]).not.toContain('KEY1234567890');
+    expect(found[1]).toMatch(/^(ef |f ef )/);
+    expect(found[1]).toContain('comeet comeet gh gh gh gh gh');
   });
 
   it('uses the careers page itself as the board when it lists Comeet positions', async () => {
