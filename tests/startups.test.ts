@@ -177,6 +177,7 @@ describe('Comeet careers sites', () => {
     const head = `<script>window.comeetInit = function() { COMEET.init({ "token": "5E7236A0BCE5E7295111B55E70BCE", "company-uid": "e5.007", "company-name": "Pluto" }); };</script><div id="positions"></div>`;
     expect(comeetConfig(head)).toEqual({ uid: 'E5.007', token: '5E7236A0BCE5E7295111B55E70BCE' });
     expect(comeetConfig('<script>COMEET.init({"company-uid":"E5.007"})</script>')).toBeNull();
+    expect(comeetConfig('<script id="comeet_script-js-extra"> var comeetvar = {"comeet_token":"ABCDEF0123456789ABCDEF","comeet_uid":"7B.007","comeet_color":""};</script>')).toEqual({ uid: '7B.007', token: 'ABCDEF0123456789ABCDEF' });
     const api = comeetApiUrl('E5.007', '5E7236A0BCE5E7295111B55E70BCE');
     expect(api).toBe('https://www.comeet.co/careers-api/2.0/company/E5.007/positions?token=5E7236A0BCE5E7295111B55E70BCE');
     const positions = [
