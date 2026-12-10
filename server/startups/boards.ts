@@ -453,12 +453,15 @@ export function readComeetHtml(html: string, board: string): BoardRead {
 }
 
 // A careers site that draws its list with Comeet's widget puts the company
-// uid and the careers token in a COMEET.init call in the page head, and the
+// uid and the careers token in the page (a COMEET.init call or the
+// WordPress plugin's comeetvar), and the
 // widget reads the positions from Comeet's Careers API with them. Both are
 // read from the page on every run and never stored.
 export function comeetConfig(html: string): { uid: string; token: string } | null {
-  const uid = html.match(new RegExp(`["']?company[-_]uid["']?\\s*[:=]\\s*["'](${COMEET_UID})["']`, 'i'))?.[1];
-  const token = html.match(/["']?token["']?\s*:\s*["']([A-Za-z0-9]{10,64})["']/)?.[1];
+  // The widget snippet uses company-uid and token, and Comeet's WordPress
+  // plugin sets comeet_uid and comeet_token on a comeetvar object.
+  const uid = html.match(new RegExp(`["']?(?:company|comeet)[-_]uid["']?\\s*[:=]\\s*["'](${COMEET_UID})["']`, 'i'))?.[1];
+  const token = html.match(/["']?(?:comeet_)?token["']?\s*:\s*["']([A-Za-z0-9]{10,64})["']/)?.[1];
   return uid && token ? { uid: uid.toUpperCase(), token } : null;
 }
 // Up to four short stretches of page text around the word Comeet, with
