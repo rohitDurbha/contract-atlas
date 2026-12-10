@@ -4,7 +4,7 @@
 // startups. It lives in its own tables beside the contract feed, so the
 // contract feed, its counts and its MCP tools never see these roles.
 import seed from './companies.json' with { type: 'json' };
-import { ATS_LIST, boardsInHtml, hasComeetLinks, readBoard, type Ats, type Board, type BoardRead, type Get, type StartupRole } from './boards.js';
+import { ATS_LIST, boardsInHtml, comeetConfig, hasComeetLinks, readBoard, type Ats, type Board, type BoardRead, type Get, type StartupRole } from './boards.js';
 import { describeError, robotsAllowed } from '../adapters.js';
 import type { Database } from '../database.js';
 
@@ -136,8 +136,9 @@ export async function resolveCompany(company: StartupCompany, get: Get, stored?:
         // same offers API from that host.
         if (/recruiteecdn\.com|recruitee\.com/i.test(html)) links.push({ ats: 'recruitee', board: new URL(company.careersUrl).hostname });
         // A Comeet careers site on the company's own domain lists its
-        // positions as links on that page, which is then the board.
-        if (hasComeetLinks(html) && !links.some(l => l.ats === 'comeet')) {
+        // positions as links on that page or draws them with the Comeet
+        // widget, and either way the page is then the board.
+        if ((hasComeetLinks(html) || comeetConfig(html)) && !links.some(l => l.ats === 'comeet')) {
           const page = new URL(company.careersUrl);
           links.push({ ats: 'comeet', board: `${page.host}${page.pathname}` });
         }
