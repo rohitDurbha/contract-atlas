@@ -60,39 +60,25 @@ describe('board readers', () => {
 
   it('reads a Greenhouse board hosted in the EU when both US routes answer 404', async () => {
     const calls: string[] = [];
-    const api = JSON.stringify({ jobs: [
-      { id: 11, title: 'Build Engineer', location: { name: 'El Segundo, CA' }, departments: [{ name: 'Engineering' }], absolute_url: 'https://job-boards.eu.greenhouse.io/amca/jobs/11', first_published: '2026-12-01T00:00:00Z', content: '' },
-      { id: 12, title: 'Machinist', location: { name: 'El Segundo, CA' }, departments: [], first_published: '2026-12-02T00:00:00Z', content: '' },
-    ] });
-    const get = async (url: string) => {
-      calls.push(url);
-      if (url === 'https://boards-api.eu.greenhouse.io/v1/boards/amca/jobs?content=true') return api;
-      if (url === 'https://boards-api.eu.greenhouse.io/v1/boards/amca') return JSON.stringify({ name: 'Amca' });
-      throw new Error('HTTP 404');
-    };
-    const read = await readBoard({ ats: 'greenhouse', board: 'amca' }, get);
-    expect(read.boardName).toBe('Amca');
-    expect(read.roles.map(r => r.url)).toEqual(['https://job-boards.eu.greenhouse.io/amca/jobs/11', 'https://job-boards.eu.greenhouse.io/amca/jobs/12']);
-    expect(calls.slice(0, 3)).toEqual(['https://boards-api.greenhouse.io/v1/boards/amca/jobs?content=true', 'https://job-boards.greenhouse.io/amca', 'https://boards-api.eu.greenhouse.io/v1/boards/amca/jobs?content=true']);
-
     const row = (id: number) => `<a href="https://job-boards.eu.greenhouse.io/acme/jobs/${id}"><p>Role ${id}</p><p>Berlin</p></a>`;
     const hosted = async (url: string) => {
+      calls.push(url);
       if (url === 'https://job-boards.eu.greenhouse.io/acme') return `<html><head><title>Jobs at Acme</title></head><body>${row(1)}${row(2)}</body></html>`;
       throw new Error('HTTP 404');
     };
     const page = await readBoard({ ats: 'greenhouse', board: 'acme' }, hosted);
+    expect(page.boardName).toBe('Acme');
     expect(page.roles).toHaveLength(2);
     expect(page.roles[0]).toMatchObject({ id: 'greenhouse:acme:1', title: 'Role 1', location: 'Berlin', url: 'https://job-boards.eu.greenhouse.io/acme/jobs/1' });
+    expect(calls).toEqual(['https://boards-api.greenhouse.io/v1/boards/acme/jobs?content=true', 'https://job-boards.greenhouse.io/acme', 'https://job-boards.eu.greenhouse.io/acme']);
 
     const gone = async () => { throw new Error('HTTP 404'); };
-    await expect(readBoard({ ats: 'greenhouse', board: 'gone' }, gone)).rejects.toThrow('HTTP 404, and the hosted board answered HTTP 404; the EU board answered HTTP 404 on its API, and its hosted board answered HTTP 404');
-    const eudown = async (url: string) => { throw new Error(url.includes('.eu.') ? 'HTTP 503' : 'HTTP 404'); };
-    await expect(readBoard({ ats: 'greenhouse', board: 'gone' }, eudown)).rejects.toThrow('the EU board answered HTTP 503 on its API, and its hosted board answered HTTP 503');
-    const nohost = async (url: string) => {
-      if (url.startsWith('https://boards-api.eu.')) throw new TypeError('fetch failed', { cause: Object.assign(new Error('getaddrinfo ENOTFOUND boards-api.eu.greenhouse.io'), { code: 'ENOTFOUND', hostname: 'boards-api.eu.greenhouse.io' }) });
+    await expect(readBoard({ ats: 'greenhouse', board: 'gone' }, gone)).rejects.toThrow('HTTP 404, and the hosted board answered HTTP 404, and the EU hosted board answered HTTP 404');
+    const eudown = async (url: string) => {
+      if (url.startsWith('https://job-boards.eu.')) throw new TypeError('fetch failed', { cause: Object.assign(new Error('getaddrinfo ENOTFOUND job-boards.eu.greenhouse.io'), { code: 'ENOTFOUND', hostname: 'job-boards.eu.greenhouse.io' }) });
       throw new Error('HTTP 404');
     };
-    await expect(readBoard({ ats: 'greenhouse', board: 'gone' }, nohost)).rejects.toThrow(/the EU board answered fetch failed \(.*ENOTFOUND boards-api\.eu\.greenhouse\.io\) on its API, and its hosted board answered HTTP 404/);
+    await expect(readBoard({ ats: 'greenhouse', board: 'gone' }, eudown)).rejects.toThrow(/the EU hosted board answered fetch failed \(.*ENOTFOUND job-boards\.eu\.greenhouse\.io\)$/);
   });
 
   it('reads the hosted Greenhouse page when the boards API answers 404', async () => {
@@ -314,7 +300,7 @@ describe('resolving and collecting', () => {
     const web = fakeWeb({ 'https://boards-api.greenhouse.io/v1/boards/fal/jobs?content=true': '<html>moved</html>' });
     const fal: StartupCompany = { id: 'fal', name: 'fal', focus: '', location: 'SF', ats: 'greenhouse', board: 'fal', noGuess: true };
     expect((await resolveCompany(fal, web.get)).message).toBe('No careers page or public job board is known yet. The named greenhouse board fal did not answer (Board did not answer with JSON.).');
-    expect((await resolveCompany({ ...fal, board: 'gone' }, web.get)).message).toContain('board gone did not answer (HTTP 404, and the hosted board answered HTTP 404; the EU board answered HTTP 404 on its API, and its hosted board answered HTTP 404)');
+    expect((await resolveCompany({ ...fal, board: 'gone' }, web.get)).message).toContain('board gone did not answer (HTTP 404, and the hosted board answered HTTP 404, and the EU hosted board answered HTTP 404)');
   });
 
   it('respects a careers page that robots.txt disallows', async () => {
