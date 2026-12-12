@@ -245,6 +245,21 @@ A board that stops answering keeps its roles for one day, and its status message
 
 The tab has its own monochrome look with Instrument Serif, Geist and Geist Mono. It offers a live count of roles, the fastest growing list as a marquee and bento grid, group tabs by company size, filters for remote roles, listed pay and role family, a company directory and a command palette that opens with Ctrl or Cmd and K. It follows the system light or dark setting, remembers a manual choice in the browser and respects reduced motion. The three read-only routes behind it are `/api/startups/overview`, `/api/startups/companies` and `/api/startups/jobs`.
 
+## Adding a source
+
+You can add a new source from any public job board or careers page, and Contract Atlas checks the link before anything reaches the feed. The checker first looks for a portal it already reads, such as a Magnit, TalentNet, KellyOCG or Raise board. Then it looks for a direct board link on Ashby, Greenhouse, Lever, Workable, Gem, Teamtailor, Rippling, Recruitee or Manatal. When the link is a careers page, it reads the page (if robots.txt allows that) and follows any board link it finds there. As a last resort it reads schema.org JobPosting data published on the page itself.
+
+A link passes when its public listing answers, its roles have a title and an https link, and their descriptions can be parsed. Descriptions keep their headings, paragraphs and bullet lists, so a role from a new source reads the same way as every other card. Boards such as Workable and Rippling list roles without descriptions, and those cards link to the original posting instead. Only contract roles reach the feed, because added sources follow the same contract rule and 90 day window as the built in ones. A listed employment type such as Contract, Contractor or Temporary decides first, and a role without a type is judged by its title. A board that has no contract roles today still appears in the source directory with the No open roles badge.
+
+There are two ways to add a link, and both end in the same GitHub workflow.
+
+1. Open the Add source workflow in the Actions tab (or in the GitHub mobile app), choose Run workflow and paste the link. The company name and country are optional, since the checker reads the name from the board when it can. The run checks the link, prints every check and a few sample roles in its summary, saves the source to `server/added-sources.json`, runs the tests and starts a refresh. New roles usually appear on the live site within ten minutes. Tick Only check the link to see the report without adding anything.
+2. Open Add a source at the top of the source directory on the site, paste the link and enter the passcode. Check link runs the same checks on the site and shows how each sample role will look in the feed. When the link passes, the Add button starts the workflow for you.
+
+The form on the site needs two environment variables in the Vercel project. `SOURCE_SUBMIT_PASSCODE` is a passcode you choose, and without it the form stays switched off. `GITHUB_DISPATCH_TOKEN` is a fine grained GitHub token limited to this repository with Actions set to read and write, and the site uses it only to start the Add source workflow. Pick a long random passcode, because the lockout after eight wrong tries is counted inside each running copy of the site. The checker only requests public https links, looks up every host before it connects and refuses any that point to a private network address. It also follows redirects one hop at a time and checks each new address the same way.
+
+To check a link from a laptop, run `npm run add-source -- https://jobs.ashbyhq.com/example --dry-run`. Leave out `--dry-run` to save the source locally, and pass `--company` or `--country` to set those fields yourself. A malformed entry in `server/added-sources.json` is skipped with a warning, so one bad line never stops a refresh.
+
 ## Data rules
 
 - Stable source IDs keep the original discovery date when a role is seen again.

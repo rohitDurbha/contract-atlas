@@ -24,6 +24,10 @@ export interface StartupRole {
   currency: string | null;
   payInterval: string | null;
   summary: string;
+  /** The full posting as the board serves it (HTML or plain text), when the
+   * board's listing carries it. Added contract sources keep it so the site can
+   * show the whole description. The startup tab stores only the summary. */
+  description?: string;
 }
 
 export interface Board { ats: Ats; board: string }
@@ -92,6 +96,7 @@ export function readAshby(data: Row, board: string): BoardRead {
       currency: salary?.currencyCode ?? null,
       payInterval: salary ? interval(salary.interval ?? salary.compensationType) : null,
       summary: clip(summary),
+      description: String(j.descriptionHtml ?? j.descriptionPlain ?? ''),
     });
   }
   return { roles: roles.filter(r => r.title), boardName: null, text: text.join('\n') };
@@ -101,7 +106,9 @@ export function readGreenhouse(data: Row, board: string, boardName: string | nul
   const jobs: Row[] = Array.isArray(data?.jobs) ? data.jobs : [];
   const text: string[] = [];
   const roles = jobs.map((j): StartupRole => {
-    const summary = plain(j.content ? load(`<div>${j.content}</div>`)('div').first().text() : '');
+    // The API escapes the posting's HTML, so reading it as text gives the HTML back.
+    const html = j.content ? load(`<div>${j.content}</div>`)('div').first().text() : '';
+    const summary = plain(html);
     text.push(summary);
     const location = String(j.location?.name ?? '').trim();
     return {
@@ -115,6 +122,7 @@ export function readGreenhouse(data: Row, board: string, boardName: string | nul
       url: https(j.absolute_url) ?? `https://job-boards.greenhouse.io/${enc(board)}/jobs/${enc(j.id)}`,
       payMin: null, payMax: null, currency: null, payInterval: null,
       summary: clip(summary),
+      description: html,
     };
   });
   return { roles: roles.filter(r => r.title), boardName, text: text.join('\n') };
@@ -143,9 +151,16 @@ export function readLever(data: unknown, board: string): BoardRead {
       currency: s?.currency ?? null,
       payInterval: s ? interval(s.interval) : null,
       summary: clip(summary),
+      description: leverDescription(j),
     };
   });
   return { roles: roles.filter(r => r.title), boardName: null, text: text.join('\n') };
+}
+
+// Lever splits a posting into an opening, titled lists and a closing note.
+function leverDescription(j: Row): string {
+  const lists = (Array.isArray(j.lists) ? j.lists : []).map((l: Row) => `<h3>${String(l?.text ?? '')}</h3><ul>${String(l?.content ?? '')}</ul>`);
+  return [j.description ?? j.descriptionPlain ?? '', ...lists, j.additional ?? j.additionalPlain ?? ''].filter(Boolean).join('\n');
 }
 
 export function readWorkable(data: Row, board: string): BoardRead {
@@ -189,6 +204,7 @@ export function readGem(data: unknown, board: string): BoardRead {
       url: https(j.absolute_url) ?? `https://jobs.gem.com/${enc(board)}/${enc(j.id)}`,
       payMin: null, payMax: null, currency: null, payInterval: null,
       summary: clip(summary),
+      description: String(j.content ?? j.content_plain ?? ''),
     };
   });
   return { roles: roles.filter(r => r.title), boardName: null, text: text.join('\n') };
@@ -218,6 +234,7 @@ export function readTeamtailor(xml: string, board: string): BoardRead {
       url: link,
       payMin: null, payMax: null, currency: null, payInterval: null,
       summary: clip(summary),
+      description: item.find('description').first().text(),
     });
   });
   return { roles: roles.filter(r => r.title), boardName: null, text: text.join('\n') };
@@ -281,6 +298,7 @@ export function readRecruitee(data: Row, board: string): BoardRead {
       url: https(o.careers_url) ?? https(o.careers_apply_url) ?? `${recruiteeOrigin(board)}/o/${enc(o.slug ?? '')}`,
       payMin: num(s.min), payMax: num(s.max), currency: s.currency ?? null, payInterval: s.period ? interval(s.period) : null,
       summary: clip(summary),
+      description: [o.description, o.requirements ? `<h3>Requirements</h3>${o.requirements}` : ''].filter(Boolean).join('\n'),
     };
   });
   return { roles: roles.filter(r => r.title), boardName: null, text: text.join('\n') };
@@ -322,6 +340,7 @@ export function readManatal(data: Row, board: string): BoardRead {
       currency: hidden ? null : (j.currency_code ?? j.currency ?? null),
       payInterval: hidden ? null : interval(j.salary_frequency ?? j.payment_frequency) ?? impliedPeriod(num(j.salary_min ?? j.minimum_salary), num(j.salary_max ?? j.maximum_salary)),
       summary: clip(summary),
+      description: String(j.description ?? translation.description ?? ''),
     };
   });
   return { roles: roles.filter(r => r.title && !r.id.endsWith(':')), boardName: null, text: text.join('\n') };

@@ -12,7 +12,8 @@
     "collect": "node --import tsx scripts/collect.ts",
     "build:free": "node --import tsx scripts/init-free.ts && vite build && node --import tsx scripts/browser-assets.ts",
     "collect:free": "node --import tsx scripts/refresh-free.ts",
-    "verify:free": "node --import tsx scripts/verify-free.ts"
+    "verify:free": "node --import tsx scripts/verify-free.ts",
+    "add-source": "node --import tsx scripts/add-source.ts"
   },
   "dependencies": {
     "@huggingface/tokenizers": "0.2.0",

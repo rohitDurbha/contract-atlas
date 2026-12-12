@@ -1,4 +1,10 @@
-export type Provider = 'TalentNet' | 'Magnit' | 'KellyOCG' | 'Raise' | 'Staffing Future' | 'Matador' | 'Insight Global';
+import added from './added-sources.json' with { type: 'json' };
+import { ATS_LIST, type Ats } from './startups/boards.js';
+
+// 'Board' is a public applicant-tracking board (Ashby, Greenhouse, Lever and
+// the other readers in startups/boards.ts) and 'Web' is a page that publishes
+// schema.org JobPosting data. Both are only ever added through the link checker.
+export type Provider = 'TalentNet' | 'Magnit' | 'KellyOCG' | 'Raise' | 'Staffing Future' | 'Matador' | 'Insight Global' | 'Board' | 'Web';
 export interface SourceConfig {
   id: string;
   company: string;
@@ -7,9 +13,25 @@ export interface SourceConfig {
   country: string;
   domain?: string;
   contractOnly: boolean;
+  /** The board system and its slug, for Board sources. */
+  ats?: Ats;
+  board?: string;
+}
+
+/** A source added through the link checker and kept in added-sources.json. */
+export interface AddedSource {
+  id: string;
+  company: string;
+  provider: 'TalentNet' | 'Magnit' | 'KellyOCG' | 'Raise' | 'Board' | 'Web';
+  url: string;
+  country: string;
+  domain?: string;
+  ats?: Ats;
+  board?: string;
+  addedAt: string;
 }
 const source = (id: string, company: string, provider: Provider, url: string, country = 'US', domain?: string, contractOnly = true): SourceConfig => ({ id, company, provider, url, country, domain, contractOnly });
-export const SOURCES: SourceConfig[] = [
+const BUILT_IN: SourceConfig[] = [
   source('meta','Meta','TalentNet','https://us.meta.talentnet.community/jobs/search'),
   source('microsoft','Microsoft','TalentNet','https://us.microsoft.talentnet.community/jobs/search'),
   source('airbnb','Airbnb','TalentNet','https://magnit-airbnb.talentnet.community/jobs/search'),
@@ -43,6 +65,41 @@ export const SOURCES: SourceConfig[] = [
   source('insightglobal','Insight Global','Insight Global','https://insightglobal.com/jobs/search/all/all?sortBy=mostRecent&page=1','Global',undefined,false),
   source('tundra','Tundra Technical Solutions','Matador','https://community.tundratechnical.ca/jobs/','Global',undefined,false),
 ];
+export const BUILT_IN_SOURCE_IDS = new Set(BUILT_IN.map(s => s.id));
+
+const ADDED_PROVIDERS = new Set(['TalentNet', 'Magnit', 'KellyOCG', 'Raise', 'Board', 'Web']);
+/** Checks one entry of added-sources.json and turns it into a source. A
+ * malformed entry is skipped with a warning rather than breaking every refresh. */
+export function addedSourceConfig(entry: unknown, taken: Set<string> = reservedSourceIds()): SourceConfig | null {
+  const e = entry as Partial<AddedSource> | null;
+  if (!e || typeof e !== 'object') return null;
+  if (typeof e.id !== 'string' || !/^[a-z0-9][a-z0-9-]{1,60}$/.test(e.id) || taken.has(e.id)) return null;
+  if (typeof e.company !== 'string' || !e.company.trim() || !ADDED_PROVIDERS.has(String(e.provider))) return null;
+  let url: URL;
+  try { url = new URL(String(e.url)); } catch { return null; }
+  if (url.protocol !== 'https:') return null;
+  if (e.provider === 'Board' && (!e.ats || !ATS_LIST.includes(e.ats) || typeof e.board !== 'string' || !e.board)) return null;
+  // Added sources keep only contract roles, the same as every other source.
+  return { id: e.id, company: e.company.trim(), provider: e.provider as Provider, url: url.href, country: typeof e.country === 'string' && e.country ? e.country : 'US', domain: e.domain, contractOnly: true, ats: e.ats, board: e.board };
+}
+
+/** Every id an added source may not use. */
+export function reservedSourceIds(): Set<string> {
+  return new Set([...BUILT_IN_SOURCE_IDS, ...RETIRED_SOURCE_IDS]);
+}
+
+function addedSources(entries: unknown): SourceConfig[] {
+  const out: SourceConfig[] = [];
+  const taken = reservedSourceIds();
+  for (const entry of Array.isArray(entries) ? entries : []) {
+    const config = addedSourceConfig(entry, taken);
+    if (!config) { console.warn('Skipped a malformed entry in server/added-sources.json', JSON.stringify(entry).slice(0, 200)); continue; }
+    taken.add(config.id);
+    out.push(config);
+  }
+  return out;
+}
+
 
 // Removed from collection because they never returned a usable public feed.
 // The first four were blocked by LiveHire. The Randstad boards disallow
@@ -54,3 +111,9 @@ export const RETIRED_SOURCE_IDS = [
   'barclays','tescobank','fidelityinternational','thales','booking','nestle','aviva','lonza',
   'applemarcom','iqvia','leonardo','tel','lyft',
 ];
+
+// Added sources are read last, so their ids can be checked against every
+// built-in and retired id. A retired id is left out of the API, which would
+// make the refresh's source registry check fail.
+export const ADDED_SOURCES: SourceConfig[] = addedSources(added);
+export const SOURCES: SourceConfig[] = [...BUILT_IN, ...ADDED_SOURCES];
