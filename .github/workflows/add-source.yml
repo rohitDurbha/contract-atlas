@@ -1,0 +1,88 @@
+name: Add source
+# Checks a link and, when it passes, adds it to server/added-sources.json and
+# starts a refresh so its roles reach the live feed. Start it from the Actions
+# tab or the GitHub mobile app, or from the "Add a source" form in the site's
+# source directory. The run summary shows every check and sample roles.
+on:
+  workflow_dispatch:
+    inputs:
+      url:
+        description: Link to a job board, careers page or job portal
+        required: true
+        type: string
+      company:
+        description: Company name (optional, read from the board when empty)
+        required: false
+        type: string
+      country:
+        description: Country or region shown on the source card
+        required: false
+        default: US
+        type: string
+      check_only:
+        description: Only check the link and show the report, without adding it
+        required: false
+        default: false
+        type: boolean
+permissions:
+  contents: write
+  actions: write
+concurrency:
+  group: contract-atlas-add-source
+  cancel-in-progress: false
+jobs:
+  check-and-add:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          ref: main
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version: '24'
+          package-manager-cache: false
+      - name: Install dependencies with bounded retries
+        run: |
+          for attempt in 1 2 3; do
+            npm ci && break
+            if [ "$attempt" = 3 ]; then exit 1; fi
+            sleep 5
+          done
+      # Inputs reach the script through the environment, never the shell line.
+      - name: Check the link
+        id: probe
+        env:
+          SOURCE_URL: ${{ inputs.url }}
+          SOURCE_COMPANY: ${{ inputs.company }}
+          SOURCE_COUNTRY: ${{ inputs.country }}
+          SOURCE_CHECK_ONLY: ${{ inputs.check_only }}
+        run: npm run add-source --silent
+      # Tests run on the built-in sources, so this step also confirms the new
+      # entry loads, since a malformed one would only be skipped with a warning.
+      - name: Check code with the new source
+        if: ${{ !inputs.check_only }}
+        env:
+          SOURCE_ID: ${{ steps.probe.outputs.id }}
+        run: |
+          npm run typecheck && npm test
+          node --import tsx -e "const m=await import('./server/sources.ts');if(!m.ADDED_SOURCES.some(s=>s.id===process.env.SOURCE_ID)){console.error('The new source did not load from server/added-sources.json.');process.exit(1)}console.log('Loaded',process.env.SOURCE_ID)"
+      - name: Save the new source
+        if: ${{ !inputs.check_only }}
+        env:
+          COMPANY: ${{ steps.probe.outputs.company }}
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add server/added-sources.json
+          git commit -m "Add $COMPANY as a source"
+          git pull --rebase origin main
+          git push
+      # Commits made with GITHUB_TOKEN start no workflow, so the refresh is
+      # started by hand. It collects the new source and deploys the site.
+      - name: Start a refresh
+        if: ${{ !inputs.check_only }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh workflow run refresh.yml --ref main

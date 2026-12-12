@@ -3,6 +3,7 @@ import { load } from 'cheerio/slim';
 import type { Job, Source } from '../src/types.js';
 import type { SourceConfig } from './sources.js';
 import { magnitFeed, opptlyFeed } from './public-feeds.js';
+import { boardFeed } from './board-feed.js';
 import { date, makeJob, money, plainText, safeUrl, workMode } from './normalize.js';
 
 type RecordData = Record<string, any>;
@@ -264,6 +265,9 @@ export async function collectSource(source: SourceConfig, now = new Date().toISO
       await checkRobots(landing);
       return await talentNet(source,await fetchPublic(landing.url),now);
     }
+    // A board's public listing API is made for job aggregators, so robots.txt
+    // on the company's careers site does not apply to it.
+    if (source.provider==='Board') return await boardFeed(source,now,url=>fetchPublic(url));
     await checkRobots(source);
     if (source.id==='insightglobal') {
       await checkRobots({...source,url:'https://insightglobal.com/all/jobs'});
