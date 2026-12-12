@@ -568,7 +568,11 @@ export async function readBoard(target: Board, get: Get): Promise<BoardRead> {
       // Some companies switch the boards API off while their hosted board
       // stays public, so a 404 falls back to reading that page.
       if (!/HTTP 404/.test(error instanceof Error ? error.message : '')) throw error;
-      return readGreenhousePages(target.board, get, error as Error);
+      let usMiss: Error;
+      try { return await readGreenhousePages(target.board, get, error as Error); } catch (miss) { usMiss = miss as Error; }
+      // Boards hosted in Greenhouse's EU data center answer only on the
+      // .eu hosts, so a board missing from both US routes is tried there.
+      return readGreenhouseEu(target, get, usMiss);
     }
     return readGreenhouseApi(body, target, get);
   }
@@ -605,19 +609,41 @@ export async function readBoard(target: Board, get: Get): Promise<BoardRead> {
   }
 }
 
-async function readGreenhouseApi(body: string, target: Board, get: Get): Promise<BoardRead> {
+const GREENHOUSE_EU_API = 'https://boards-api.eu.greenhouse.io';
+const GREENHOUSE_EU_HOSTED = 'https://job-boards.eu.greenhouse.io';
+
+async function readGreenhouseApi(body: string, target: Board, get: Get, api = 'https://boards-api.greenhouse.io'): Promise<BoardRead> {
   let data: any;
   try { data = JSON.parse(body); } catch { throw new Error('Board did not answer with JSON.'); }
   if (!Array.isArray(data?.jobs)) throw new Error('Not a Greenhouse board.');
   let name: string | null = null;
-  try { name = JSON.parse(await get(`https://boards-api.greenhouse.io/v1/boards/${enc(target.board)}`))?.name ?? null; } catch { /* the name only helps matching */ }
-  return readGreenhouse(data, target.board, name);
+  try { name = JSON.parse(await get(`${api}/v1/boards/${enc(target.board)}`))?.name ?? null; } catch { /* the name only helps matching */ }
+  const read = readGreenhouse(data, target.board, name);
+  if (api === GREENHOUSE_EU_API) {
+    // Roles without an absolute URL got a US link, which the EU board does not serve.
+    for (const r of read.roles) r.url = r.url.replace('https://job-boards.greenhouse.io/', `${GREENHOUSE_EU_HOSTED}/`);
+  }
+  return read;
+}
+
+// Tries the EU boards API and then the EU hosted page, and when both miss
+// throws one error naming what every route answered.
+async function readGreenhouseEu(target: Board, get: Get, usMiss: Error): Promise<BoardRead> {
+  let apiNote: string;
+  try {
+    const body = await get(`${GREENHOUSE_EU_API}/v1/boards/${enc(target.board)}/jobs?content=true`);
+    return await readGreenhouseApi(body, target, get, GREENHOUSE_EU_API);
+  } catch (error) { apiNote = describe(error); }
+  try { return await readGreenhousePages(target.board, get, new Error(apiNote), GREENHOUSE_EU_HOSTED); } catch (error) {
+    const hostedNote = describe(error).slice(apiNote.length).replace(/^, and /, '').replace(/^the hosted board/, 'its hosted board');
+    throw new Error(`${usMiss.message}; the EU board answered ${apiNote} on its API, and ${hostedNote}`);
+  }
 }
 
 // Reads the hosted Greenhouse board page, which lists each opening as a link
 // to /{board}/jobs/{id} with the title and location in the link text. Pages
 // hold up to 50 roles, so at most five are read.
-export function readGreenhouseHtml(html: string, board: string): { roles: StartupRole[]; boardName: string | null; more: boolean } {
+export function readGreenhouseHtml(html: string, board: string, host = 'https://job-boards.greenhouse.io'): { roles: StartupRole[]; boardName: string | null; more: boolean } {
   const $ = load(html);
   const roles: StartupRole[] = [];
   const seen = new Set<string>();
@@ -641,7 +667,7 @@ export function readGreenhouseHtml(html: string, board: string): { roles: Startu
       remote: REMOTE_WORDS.test(location),
       employmentType: null,
       postedAt: null,
-      url: `https://job-boards.greenhouse.io/${enc(board)}/jobs/${id}`,
+      url: `${host}/${enc(board)}/jobs/${id}`,
       payMin: null, payMax: null, currency: null, payInterval: null,
       summary: '',
     });
@@ -651,18 +677,18 @@ export function readGreenhouseHtml(html: string, board: string): { roles: Startu
   return { roles, boardName, more };
 }
 
-async function readGreenhousePages(board: string, get: Get, apiError: Error): Promise<BoardRead> {
+async function readGreenhousePages(board: string, get: Get, apiError: Error, host = 'https://job-boards.greenhouse.io'): Promise<BoardRead> {
   const roles: StartupRole[] = [];
   let boardName: string | null = null;
   let pageNote = 'the hosted board listed no roles';
   for (let page = 1; page <= 5; page++) {
     let html: string;
-    try { html = await get(`https://job-boards.greenhouse.io/${enc(board)}${page > 1 ? `?page=${page}` : ''}`); } catch (error) {
+    try { html = await get(`${host}/${enc(board)}${page > 1 ? `?page=${page}` : ''}`); } catch (error) {
       if (page === 1) pageNote = `the hosted board answered ${error instanceof Error ? error.message : String(error)}`;
       break;
     }
     if (page === 1) pageNote = `the hosted board page (${html.length} characters) listed no roles`;
-    const read = readGreenhouseHtml(html, board);
+    const read = readGreenhouseHtml(html, board, host);
     boardName ??= read.boardName;
     const before = roles.length;
     for (const r of read.roles) if (!roles.some(x => x.id === r.id)) roles.push(r);
