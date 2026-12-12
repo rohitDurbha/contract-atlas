@@ -571,8 +571,8 @@ export async function readBoard(target: Board, get: Get): Promise<BoardRead> {
       if (!/HTTP 404/.test(error instanceof Error ? error.message : '')) throw error;
       let usMiss: Error;
       try { return await readGreenhousePages(target.board, get, error as Error); } catch (miss) { usMiss = miss as Error; }
-      // Boards hosted in Greenhouse's EU data center answer only on the
-      // .eu hosts, so a board missing from both US routes is tried there.
+      // A board in Greenhouse's EU data center is missing from both US
+      // routes, so its .eu hosted page is tried last.
       return readGreenhouseEu(target, get, usMiss);
     }
     return readGreenhouseApi(body, target, get);
@@ -610,34 +610,27 @@ export async function readBoard(target: Board, get: Get): Promise<BoardRead> {
   }
 }
 
-const GREENHOUSE_EU_API = 'https://boards-api.eu.greenhouse.io';
+// Boards in Greenhouse's EU data center are listed on the .eu hosted page.
+// There is no separate EU boards API host (it does not resolve), so only
+// the page is tried there.
 const GREENHOUSE_EU_HOSTED = 'https://job-boards.eu.greenhouse.io';
 
-async function readGreenhouseApi(body: string, target: Board, get: Get, api = 'https://boards-api.greenhouse.io'): Promise<BoardRead> {
+async function readGreenhouseApi(body: string, target: Board, get: Get): Promise<BoardRead> {
   let data: any;
   try { data = JSON.parse(body); } catch { throw new Error('Board did not answer with JSON.'); }
   if (!Array.isArray(data?.jobs)) throw new Error('Not a Greenhouse board.');
   let name: string | null = null;
-  try { name = JSON.parse(await get(`${api}/v1/boards/${enc(target.board)}`))?.name ?? null; } catch { /* the name only helps matching */ }
-  const read = readGreenhouse(data, target.board, name);
-  if (api === GREENHOUSE_EU_API) {
-    // Roles without an absolute URL got a US link, which the EU board does not serve.
-    for (const r of read.roles) r.url = r.url.replace('https://job-boards.greenhouse.io/', `${GREENHOUSE_EU_HOSTED}/`);
-  }
-  return read;
+  try { name = JSON.parse(await get(`https://boards-api.greenhouse.io/v1/boards/${enc(target.board)}`))?.name ?? null; } catch { /* the name only helps matching */ }
+  return readGreenhouse(data, target.board, name);
 }
 
-// Tries the EU boards API and then the EU hosted page, and when both miss
-// throws one error naming what every route answered.
+// Tries the EU hosted page and, when it misses too, throws one error naming
+// what every route answered.
 async function readGreenhouseEu(target: Board, get: Get, usMiss: Error): Promise<BoardRead> {
-  let apiNote: string;
-  try {
-    const body = await get(`${GREENHOUSE_EU_API}/v1/boards/${enc(target.board)}/jobs?content=true`);
-    return await readGreenhouseApi(body, target, get, GREENHOUSE_EU_API);
-  } catch (error) { apiNote = describe(error); }
-  try { return await readGreenhousePages(target.board, get, new Error(apiNote), GREENHOUSE_EU_HOSTED); } catch (error) {
-    const hostedNote = (error instanceof Error ? error.message : String(error)).slice(apiNote.length).replace(/^, and /, '').replace(/^the hosted board/, 'its hosted board');
-    throw new Error(`${usMiss.message}; the EU board answered ${apiNote} on its API, and ${hostedNote}`);
+  const marker = new Error('');
+  try { return await readGreenhousePages(target.board, get, marker, GREENHOUSE_EU_HOSTED); } catch (error) {
+    const note = (error instanceof Error ? error.message : String(error)).replace(/^, and /, '').replace(/^the hosted board/, 'the EU hosted board');
+    throw new Error(`${usMiss.message}, and ${note}`);
   }
 }
 
@@ -685,7 +678,7 @@ async function readGreenhousePages(board: string, get: Get, apiError: Error, hos
   for (let page = 1; page <= 5; page++) {
     let html: string;
     try { html = await get(`${host}/${enc(board)}${page > 1 ? `?page=${page}` : ''}`); } catch (error) {
-      if (page === 1) pageNote = `the hosted board answered ${error instanceof Error ? error.message : String(error)}`;
+      if (page === 1) pageNote = `the hosted board answered ${describe(error)}`;
       break;
     }
     if (page === 1) pageNote = `the hosted board page (${html.length} characters) listed no roles`;
