@@ -132,10 +132,10 @@ describe('checking a link', () => {
   it('finds the board linked from a careers page and names the company', async () => {
     const page = '<html><head><meta property="og:site_name" content="Globex"><title>Careers</title></head><body><a href="https://job-boards.greenhouse.io/globex">Open roles</a></body></html>';
     const gh = JSON.stringify({ jobs: [{ id: 9, title: 'QA Tester (Contract)', location: { name: 'Remote' }, absolute_url: 'https://job-boards.greenhouse.io/globex/jobs/9', content: '&lt;p&gt;Test the release candidates before every launch across web and mobile.&lt;/p&gt;' }] });
-    const { get } = web({ 'https://globex.com/careers': page, 'https://boards-api.greenhouse.io/v1/boards/globex/jobs?content=true': gh });
+    const { get } = web({ 'https://globex.com/careers': page, 'https://boards-api.greenhouse.io/v1/boards/globex/jobs?content=true': gh, 'https://boards-api.greenhouse.io/v1/boards/globex': JSON.stringify({ name: 'Globex  Corp ' }) });
     const r = await probeSource({ url: 'https://globex.com/careers' }, { get, now, existing: SOURCES });
     expect(r.ok).toBe(true);
-    expect(r.source).toMatchObject({ id: 'globex', company: 'Globex', provider: 'Board', ats: 'greenhouse', board: 'globex', url: 'https://globex.com/careers' });
+    expect(r.source).toMatchObject({ id: 'globex-corp', company: 'Globex Corp', provider: 'Board', ats: 'greenhouse', board: 'globex', url: 'https://globex.com/careers' });
     expect(r.checks.find(c => c.name === 'Job listing found')?.detail).toBe('Found Greenhouse board globex from a link on the page.');
   });
 

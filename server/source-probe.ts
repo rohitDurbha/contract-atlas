@@ -217,7 +217,7 @@ async function probeBoards(input: ProbeInput, url: URL, boards: Board[], via: st
   checks.push({ name: 'Public API answered', ok: read.roles.length > 0, detail: `${api} listed ${read.roles.length} open ${read.roles.length === 1 ? 'role' : 'roles'}.` });
   if (!read.roles.length) return report({ api, message: `The ${ATS_NAMES[board.ats]} board answered but lists no open roles, so there is nothing to check yet.` });
 
-  const company = input.company?.trim() || read.boardName || (html ? pageName(html) : null) || titleCase(board.board.includes('.') ? board.board.split('.')[0] : board.board);
+  const company = (input.company?.trim() || read.boardName?.trim() || (html ? pageName(html) : null) || titleCase(board.board.includes('.') ? board.board.split('.')[0] : board.board)).replace(/\s+/g, ' ');
   const id = uniqueId(slugify(company), deps.existing);
   const config: SourceConfig = { id, company, provider: 'Board', url: url.href, country, contractOnly: true, ats: board.ats, board: board.board };
   const parsed = read.roles.map(role => ({ role, job: roleJob(config, role, now) }));
