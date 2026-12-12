@@ -5,7 +5,7 @@
 // careers pages. Each reader below turns one of those APIs into the same
 // StartupRole shape. Nothing here needs a key or a login.
 import { load } from 'cheerio/slim';
-import { robotsAllowed } from '../adapters.js';
+import { describeError, robotsAllowed } from '../adapters.js';
 
 export type Ats = 'ashby' | 'greenhouse' | 'lever' | 'workable' | 'gem' | 'teamtailor' | 'rippling' | 'recruitee' | 'manatal' | 'comeet';
 export const ATS_LIST: Ats[] = ['ashby', 'greenhouse', 'lever', 'workable', 'gem', 'teamtailor', 'rippling', 'recruitee', 'manatal', 'comeet'];
@@ -538,8 +538,9 @@ async function readComeetBoard(board: string, get: Get): Promise<BoardRead> {
   return { ...api, boardName: api.boardName ?? read.boardName };
 }
 
+// Keeps the network cause Node's fetch hides behind a bare "fetch failed".
 function describe(error: unknown): string {
-  return error instanceof Error ? error.message : String(error);
+  return error instanceof Error ? describeError(error) : String(error);
 }
 
 // Where each board's public listing lives.
@@ -635,7 +636,7 @@ async function readGreenhouseEu(target: Board, get: Get, usMiss: Error): Promise
     return await readGreenhouseApi(body, target, get, GREENHOUSE_EU_API);
   } catch (error) { apiNote = describe(error); }
   try { return await readGreenhousePages(target.board, get, new Error(apiNote), GREENHOUSE_EU_HOSTED); } catch (error) {
-    const hostedNote = describe(error).slice(apiNote.length).replace(/^, and /, '').replace(/^the hosted board/, 'its hosted board');
+    const hostedNote = (error instanceof Error ? error.message : String(error)).slice(apiNote.length).replace(/^, and /, '').replace(/^the hosted board/, 'its hosted board');
     throw new Error(`${usMiss.message}; the EU board answered ${apiNote} on its API, and ${hostedNote}`);
   }
 }

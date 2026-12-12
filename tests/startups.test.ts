@@ -88,6 +88,11 @@ describe('board readers', () => {
     await expect(readBoard({ ats: 'greenhouse', board: 'gone' }, gone)).rejects.toThrow('HTTP 404, and the hosted board answered HTTP 404; the EU board answered HTTP 404 on its API, and its hosted board answered HTTP 404');
     const eudown = async (url: string) => { throw new Error(url.includes('.eu.') ? 'HTTP 503' : 'HTTP 404'); };
     await expect(readBoard({ ats: 'greenhouse', board: 'gone' }, eudown)).rejects.toThrow('the EU board answered HTTP 503 on its API, and its hosted board answered HTTP 503');
+    const nohost = async (url: string) => {
+      if (url.startsWith('https://boards-api.eu.')) throw new TypeError('fetch failed', { cause: Object.assign(new Error('getaddrinfo ENOTFOUND boards-api.eu.greenhouse.io'), { code: 'ENOTFOUND', hostname: 'boards-api.eu.greenhouse.io' }) });
+      throw new Error('HTTP 404');
+    };
+    await expect(readBoard({ ats: 'greenhouse', board: 'gone' }, nohost)).rejects.toThrow(/the EU board answered fetch failed \(.*ENOTFOUND boards-api\.eu\.greenhouse\.io\) on its API, and its hosted board answered HTTP 404/);
   });
 
   it('reads the hosted Greenhouse page when the boards API answers 404', async () => {
