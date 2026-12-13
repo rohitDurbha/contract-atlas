@@ -7,8 +7,11 @@
 import { load } from 'cheerio/slim';
 import { describeError, robotsAllowed } from '../adapters.js';
 
-export type Ats = 'ashby' | 'greenhouse' | 'lever' | 'workable' | 'gem' | 'teamtailor' | 'rippling' | 'recruitee' | 'manatal' | 'comeet';
-export const ATS_LIST: Ats[] = ['ashby', 'greenhouse', 'lever', 'workable', 'gem', 'teamtailor', 'rippling', 'recruitee', 'manatal', 'comeet'];
+// 'site' is a company's own careers page that lists each opening as a link
+// to its own page there. It is only found by reading a careers page, so it
+// stays out of ATS_LIST and can never be named for an added contract source.
+export type Ats = 'ashby' | 'greenhouse' | 'lever' | 'workable' | 'gem' | 'teamtailor' | 'rippling' | 'recruitee' | 'manatal' | 'comeet' | 'site';
+export const ATS_LIST: Ats[] =['ashby', 'greenhouse', 'lever', 'workable', 'gem', 'teamtailor', 'rippling', 'recruitee', 'manatal', 'comeet'];
 
 export interface StartupRole {
   id: string;
@@ -557,6 +560,106 @@ async function readComeetBoard(board: string, get: Get): Promise<BoardRead> {
   return { ...api, boardName: api.boardName ?? read.boardName };
 }
 
+// ---- Careers pages on the company's own site ----
+//
+// Some startups list their openings on their own careers page (often a
+// Webflow or WordPress collection) with one page per role under the careers
+// path, such as /careers/digital-marketing-manager, and take applications
+// there. Each such link is a role. The title comes from the heading in the
+// card around the link, because the link text is often just "Apply Now".
+
+const BUTTON_WORDS = /^(apply( now| here| today)?|read more|learn more|view( role| job| position| details)?|see (more|role|details)|details|more|open|join us|→|>)$/i;
+const NOT_ROLE_SLUGS = new Set(['apply', 'jobs', 'job', 'openings', 'open-positions', 'positions', 'roles', 'all', 'life', 'culture', 'benefits', 'team', 'faq', 'internships', 'general-application', 'page', 'search', 'feed', 'category', 'tag', 'values', 'our-values', 'perks', 'diversity', 'students', 'university', 'open-roles', 'interview-process', 'hiring-process', 'how-we-hire', 'life-at-work', 'privacy', 'privacy-policy']);
+const TYPE_WORDS = /^(full[- ]?time|part[- ]?time|contract(or)?|temporary|intern(ship)?|freelance)$/i;
+const PLACE_WORDS = /\bremote\b|\bhybrid\b|on[- ]?site|,|\b(us|usa|uk|eu|emea|apac|india|europe|africa|americas|canada|germany|london|new york|san francisco|bay area|bengaluru|bangalore|toronto|berlin|paris|tel aviv|singapore|sydney|austin|seattle|boston|nyc|sf)\b/i;
+
+function sitePage(board: string): string {
+  return /^https?:\/\//i.test(board) ? board : `https://${board.replace(/^\/+/, '')}`;
+}
+function titleFromSlug(slug: string): string {
+  return decodeURIComponent(slug).split(/[-_]+/).filter(Boolean).map(w => w.charAt(0).toUpperCase() + w.slice(1)).join(' ');
+}
+function squash(text: string): string {
+  return text.replace(/\s+/g, ' ').trim();
+}
+
+// The roles a careers page links to, one level below its own path on the
+// same site. Links elsewhere on the site (blog posts, the home page, other
+// sections) never count, and neither do links to a hosted board.
+export function readSiteHtml(html: string, board: string): BoardRead {
+  const $ = load(html);
+  const page = new URL(sitePage(board));
+  const host = page.hostname.replace(/^www\./, '');
+  const base = page.pathname.replace(/\/+$/, '');
+  const matches: { url: string; slug: string; el: any }[] = [];
+  $('a[href]').each((_, el) => {
+    let url: URL;
+    try { url = new URL($(el).attr('href') ?? '', page); } catch { return; }
+    if (url.protocol !== 'https:' || url.hostname.replace(/^www\./, '') !== host) return;
+    const path = url.pathname.replace(/\/+$/, '');
+    if (!base || !path.startsWith(`${base}/`)) return;
+    const rest = path.slice(base.length + 1);
+    if (!rest || rest.includes('/') || rest.length < 4 || NOT_ROLE_SLUGS.has(rest.toLowerCase()) || /\.(pdf|png|jpe?g|svg|webp)$/i.test(rest)) return;
+    matches.push({ url: `${url.origin}${path}`, slug: rest, el });
+  });
+  const roleUrls = new Set(matches.map(m => m.url));
+  const roles: StartupRole[] = [];
+  for (const { url, slug, el } of matches) {
+    const id = `site:${host}:${slug.toLowerCase()}`;
+    if (roles.some(r => r.id === id)) continue;
+    // The card is the largest ancestor that still holds links to this role only.
+    let card = $(el);
+    for (let parent = card.parent(); parent.length && !parent.is('body, html'); parent = parent.parent()) {
+      const others = parent.find('a[href]').toArray().some(a => {
+        try { const u = new URL($(a).attr('href') ?? '', page); return roleUrls.has(`${u.origin}${u.pathname.replace(/\/+$/, '')}`) && `${u.origin}${u.pathname.replace(/\/+$/, '')}` !== url; } catch { return false; }
+      });
+      if (others) break;
+      card = parent;
+    }
+    const heading = squash(card.find('h1, h2, h3, h4, h5, h6').first().text())
+      || squash(card.find('[class*="title" i], [class*="name" i], strong').first().text());
+    // A link made of several spans is split into its lines, so "Remote" and
+    // "Apply Now" never run together into a title.
+    const anchor = $(el);
+    const lines = anchor.find('*').length
+      ? anchor.find('*').toArray().filter(n => !$(n).children().length).map(n => squash($(n).text()))
+      : [squash(anchor.text())];
+    const linkText = lines.find(t => t && !BUTTON_WORDS.test(t) && !TYPE_WORDS.test(t) && !PLACE_WORDS.test(t)) ?? '';
+    let title = heading || linkText || titleFromSlug(slug);
+    if (title.length > 120) title = titleFromSlug(slug);
+    // The other short lines in the card carry the team, the place and the type.
+    const leaves: string[] = [];
+    card.find('*').each((_, node) => {
+      const n = $(node);
+      if (n.children().length) return;
+      const text = squash(n.text());
+      if (text && text !== title && !BUTTON_WORDS.test(text) && text.length <= 80 && !leaves.includes(text)) leaves.push(text);
+    });
+    const typeLine = leaves.find(t => TYPE_WORDS.test(t)) ?? null;
+    const placeLine = leaves.find(t => t !== typeLine && PLACE_WORDS.test(t)) ?? '';
+    const teamLine = leaves.find(t => t !== typeLine && t !== placeLine && t.split(' ').length <= 4) ?? null;
+    roles.push({
+      id, title, team: teamLine, location: placeLine || 'Not listed', remote: REMOTE_WORDS.test(placeLine),
+      employmentType: typeLine ? typeLine.replace(/^full[- ]?time$/i, 'Full-time').replace(/^part[- ]?time$/i, 'Part-time') : null,
+      postedAt: null, url, payMin: null, payMax: null, currency: null, payInterval: null, summary: '',
+    });
+  }
+  const boardName = $('meta[property="og:site_name"]').attr('content')?.trim() || null;
+  return { roles, boardName, text: '' };
+}
+
+async function readSiteBoard(board: string, get: Get): Promise<BoardRead> {
+  const page = sitePage(board);
+  const at = new URL(page);
+  let robots: string | null = null;
+  try { robots = await get(`${at.origin}/robots.txt`); } catch { /* no robots file */ }
+  if (robots && !robots.includes('<html') && !robotsAllowed(robots, at.pathname)) throw new Error('The careers page disallows automated reading.');
+  const html = await get(page);
+  const read = readSiteHtml(html, board);
+  if (!read.roles.length) throw new Error(`The careers page (${html.length} characters) linked to no role pages under ${at.pathname}`);
+  return read;
+}
+
 // Keeps the network cause Node's fetch hides behind a bare "fetch failed".
 function describe(error: unknown): string {
   return error instanceof Error ? describeError(error) : String(error);
@@ -576,6 +679,7 @@ export function boardUrl({ ats, board }: Board): string {
     case 'recruitee': return `${recruiteeOrigin(board)}/api/offers/`;
     case 'manatal': return `https://api.manatal.com/open/v3/career-page/${b}/jobs/?page_size=100`;
     case 'comeet': return comeetPage(board);
+    case 'site': return sitePage(board);
   }
 }
 
@@ -598,6 +702,7 @@ export async function readBoard(target: Board, get: Get): Promise<BoardRead> {
   }
   if (target.ats === 'manatal') return readManatalBoard(target.board, get);
   if (target.ats === 'comeet') return readComeetBoard(target.board, get);
+  if (target.ats === 'site') return readSiteBoard(target.board, get);
   const body = await get(boardUrl(target));
   if (target.ats === 'teamtailor') {
     if (!/<rss|<channel/i.test(body)) throw new Error('Not a Teamtailor feed.');

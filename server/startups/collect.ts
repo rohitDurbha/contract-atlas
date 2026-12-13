@@ -4,7 +4,7 @@
 // startups. It lives in its own tables beside the contract feed, so the
 // contract feed, its counts and its MCP tools never see these roles.
 import seed from './companies.json' with { type: 'json' };
-import { ATS_LIST, boardsInHtml, comeetConfig, hasComeetLinks, readBoard, type Ats, type Board, type BoardRead, type Get, type StartupRole } from './boards.js';
+import { ATS_LIST, boardsInHtml, comeetConfig, hasComeetLinks, readBoard, readSiteHtml, type Ats, type Board, type BoardRead, type Get, type StartupRole } from './boards.js';
 import { describeError, robotsAllowed } from '../adapters.js';
 import type { Database } from '../database.js';
 
@@ -146,6 +146,19 @@ export async function resolveCompany(company: StartupCompany, get: Get, stored?:
           const read = await attempt(board);
           if (read && (read.roles.length || links.length === 1)) return { board, read, status: 'ok', message: `${read.roles.length} open roles on ${board.ats}, linked from the careers page` };
         }
+        // With no hosted board, a careers page that links each opening to its
+        // own page on the company's site is read as the board itself.
+        if (!links.length) {
+          const page = new URL(company.careersUrl);
+          const board: Board = { ats: 'site', board: `${page.host}${page.pathname}` };
+          const read = readSiteHtml(html, board.board);
+          if (read.roles.length) {
+            // The titles go to the refresh log, so a page whose links are not
+            // really openings shows up there.
+            console.log(`StartupAtlas careers site ${board.board} for ${company.id}: ${read.roles.map(r => r.title).join(' | ').slice(0, 600)}`);
+            return { board, read, status: 'ok', message: `${read.roles.length} open roles on the company's careers page` };
+          }
+        }
       } catch { /* fall through to guesses */ }
     }
   }
@@ -258,6 +271,7 @@ function publicBoardUrl(ats: Ats | null, board: string | null): string | null {
     rippling: `https://ats.rippling.com/${b}/jobs`, recruitee: board.includes('.') ? `https://${board}` : `https://${b}.recruitee.com`,
     manatal: `https://www.careers-page.com/${b}`,
     comeet: `https://${board}`,
+    site: `https://${board}`,
   }[ats];
 }
 

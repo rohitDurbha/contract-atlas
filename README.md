@@ -239,6 +239,7 @@ The refresh workflow reads each company's public job board after the contract co
 1. The board named in `server/startups/companies.json`, when the source list gave one.
 2. The board stored by an earlier run.
 3. Board links on the company's own careers page, which is only read when its robots.txt allows it.
+   When that page links to no hosted board but lists each opening as a link to its own page one level below the careers path (for example `/careers/digital-marketing-manager`), the page itself becomes the board. Titles come from the heading in the card around each link, team, place and type come from the card's other short lines, and the picked titles are printed in the refresh log. These roles have no posting dates or pay.
 4. A guessed board slug from the company name or domain, which is only accepted when the company name appears clearly in the board's own listings. A company whose name another firm shares can be marked `noGuess` to skip this step.
 
 A board that stops answering keeps its roles for one day, and its status message gives the error it answered with so the refresh log shows why. Companies with no known board are looked up again at most once a day. Every role links straight to its original posting, and a failure here never stops the contract refresh. On the first run 84 of the 122 companies had a readable public board with about 4,800 open roles between them. The rest publish jobs on their own sites or on boards the collector cannot read yet, so the tab shows their careers link instead.

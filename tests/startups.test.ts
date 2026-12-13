@@ -1,6 +1,6 @@
 import { describe, it, expect, vi } from 'vitest';
 import { openSQLite } from '../server/sqlite';
-import { ATS_LIST, boardsInHtml, boardUrl, comeetApiUrl, comeetConfig, comeetMentions, hasComeetLinks, readBoard, readComeetApi, readComeetHtml, readAshby, readGreenhouse, readLever, readManatal, readRecruitee, readRippling, readTeamtailor, readWorkable } from '../server/startups/boards';
+import { ATS_LIST, boardsInHtml, boardUrl, comeetApiUrl, comeetConfig, comeetMentions, hasComeetLinks, readBoard, readComeetApi, readComeetHtml, readAshby, readGreenhouse, readLever, readManatal, readRecruitee, readRippling, readSiteHtml, readTeamtailor, readWorkable } from '../server/startups/boards';
 import { boardMatches, collectStartups, guessSlugs, resolveCompany, startupCompanies, startupJobs, startupOverview, STARTUP_COMPANIES, type StartupCompany } from '../server/startups/collect';
 import { freeFetch } from '../server/free-runtime';
 
@@ -241,6 +241,51 @@ describe('Comeet careers sites', () => {
     expect(result).toMatchObject({ status: 'ok', board: { ats: 'comeet', board: 'pluto.example/careers/' }, message: '3 open roles on comeet, linked from the careers page' });
     const widget = fakeWeb({ 'https://w.example/careers/': '<script>COMEET.init({"token":"ABCDEF0123456789","company-uid":"E5.007"})</script>', [comeetApiUrl('E5.007', 'ABCDEF0123456789')]: JSON.stringify([{ uid: '1A.2B3', name: 'Analyst', location: { name: 'NYC' } }]) });
     expect(await resolveCompany({ ...pluto, id: 'w', careersUrl: 'https://w.example/careers/' }, widget.get)).toMatchObject({ status: 'ok', board: { ats: 'comeet', board: 'w.example/careers/' } });
+  });
+});
+
+const sitePage = `<html><head><meta property="og:site_name" content="hosted·ai"></head><body>
+  <nav><a href="/">Home</a><a href="/careers">Careers</a><a href="/careers/benefits">Benefits</a><a href="/blog/gpu-pricing">Blog</a><a href="https://jobs.example.com/careers/elsewhere">Other site</a></nav>
+  <div class="w-dyn-list"><div role="list" class="w-dyn-items">
+    <div role="listitem" class="w-dyn-item"><div class="job-card"><div class="job-title">Digital Marketing Manager</div><div class="job-meta"><div>Marketing</div><div>Bengaluru, India</div><div>Full-Time</div></div><a href="/careers/digital-marketing-manager" class="button">Apply Now</a></div></div>
+    <div role="listitem" class="w-dyn-item"><div class="job-card"><h3>Director, Enterprise Sales (SF Bay Area)</h3><p>Sales</p><p>San Francisco, US</p><p>Full-Time</p><a href="https://www.hosted.ai/careers/director-enterprise-sales-sf-bay-area/">Apply Now</a></div></div>
+    <div role="listitem" class="w-dyn-item"><a href="/careers/devrel-community-lead"><span>Remote</span><span>Apply Now</span></a></div>
+  </div></div></body></html>`;
+
+describe('careers pages on the company site', () => {
+  it('reads roles linked one level below the careers path, with titles from the card', () => {
+    const read = readSiteHtml(sitePage, 'www.hosted.ai/careers');
+    expect(read.boardName).toBe('hosted·ai');
+    expect(read.roles).toEqual([
+      expect.objectContaining({ id: 'site:hosted.ai:digital-marketing-manager', title: 'Digital Marketing Manager', team: 'Marketing', location: 'Bengaluru, India', remote: false, employmentType: 'Full-time', url: 'https://www.hosted.ai/careers/digital-marketing-manager' }),
+      expect.objectContaining({ id: 'site:hosted.ai:director-enterprise-sales-sf-bay-area', title: 'Director, Enterprise Sales (SF Bay Area)', team: 'Sales', location: 'San Francisco, US', url: 'https://www.hosted.ai/careers/director-enterprise-sales-sf-bay-area' }),
+      expect.objectContaining({ id: 'site:hosted.ai:devrel-community-lead', title: 'Devrel Community Lead', location: 'Remote', remote: true, employmentType: null }),
+    ]);
+  });
+
+  it('ignores pages with no role links and never counts other sections of the site', () => {
+    expect(readSiteHtml('<a href="/careers">Careers</a><a href="/about/team-member">x</a><a href="/careers/benefits">Benefits</a>', 'acme.example/careers').roles).toEqual([]);
+    expect(readSiteHtml('<a href="/careers/engineer">Engineer</a>', 'acme.example/').roles).toEqual([]);
+  });
+
+  it('reads the careers page as a board, respects robots.txt and says why an empty page failed', async () => {
+    expect(ATS_LIST).not.toContain('site');
+    expect(boardUrl({ ats: 'site', board: 'www.hosted.ai/careers' })).toBe('https://www.hosted.ai/careers');
+    const read = await readBoard({ ats: 'site', board: 'www.hosted.ai/careers' }, fakeWeb({ 'https://www.hosted.ai/careers': sitePage }).get);
+    expect(read.roles).toHaveLength(3);
+    const blocked = fakeWeb({ 'https://shy.example/robots.txt': 'User-agent: *\nDisallow: /careers', 'https://shy.example/careers': sitePage });
+    await expect(readBoard({ ats: 'site', board: 'shy.example/careers' }, blocked.get)).rejects.toThrow('disallows automated reading');
+    expect(blocked.calls).not.toContain('https://shy.example/careers');
+    await expect(readBoard({ ats: 'site', board: 'empty.example/careers' }, fakeWeb({ 'https://empty.example/careers': '<p>No openings</p>' }).get)).rejects.toThrow('The careers page (18 characters) linked to no role pages under /careers');
+  });
+
+  it('uses the careers page as the board only when it links to no hosted board', async () => {
+    const hosted: StartupCompany = { id: 'hostedai', name: 'hosted·ai', focus: '', location: 'Global', careersUrl: 'https://www.hosted.ai/careers', noGuess: true };
+    const result = await resolveCompany(hosted, fakeWeb({ 'https://www.hosted.ai/careers': sitePage }).get);
+    expect(result).toMatchObject({ status: 'ok', board: { ats: 'site', board: 'www.hosted.ai/careers' }, message: "3 open roles on the company's careers page" });
+    const withBoard = sitePage.replace('</body>', '<a href="https://jobs.ashbyhq.com/hostedai">All jobs</a></body>');
+    const web = fakeWeb({ 'https://www.hosted.ai/careers': withBoard, [boardUrl({ ats: 'ashby', board: 'hostedai' })]: JSON.stringify({ jobs: [] }) });
+    expect(await resolveCompany(hosted, web.get)).toMatchObject({ status: 'ok', board: { ats: 'ashby', board: 'hostedai' } });
   });
 });
 
