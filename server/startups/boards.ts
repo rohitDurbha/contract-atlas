@@ -570,6 +570,8 @@ async function readComeetBoard(board: string, get: Get): Promise<BoardRead> {
 
 const BUTTON_WORDS = /^(apply( now| here| today)?|read more|learn more|view( role| job| position| details)?|see (more|role|details)|details|more|open|join us|→|>)$/i;
 const NOT_ROLE_SLUGS = new Set(['apply', 'jobs', 'job', 'openings', 'open-positions', 'positions', 'roles', 'all', 'life', 'culture', 'benefits', 'team', 'faq', 'internships', 'general-application', 'page', 'search', 'feed', 'category', 'tag', 'values', 'our-values', 'perks', 'diversity', 'students', 'university', 'open-roles', 'interview-process', 'hiring-process', 'how-we-hire', 'life-at-work', 'privacy', 'privacy-policy']);
+// Index pages such as /careers/job-openings list roles rather than being one.
+const INDEX_SLUG = /^(job|current|open|all|see|view)[-_]?(openings|positions|roles|jobs|opportunities|vacancies)$/i;
 const TYPE_WORDS = /^(full[- ]?time|part[- ]?time|contract(or)?|temporary|intern(ship)?|freelance)$/i;
 const PLACE_WORDS = /\bremote\b|\bhybrid\b|on[- ]?site|,|\b(us|usa|uk|eu|emea|apac|india|europe|africa|americas|canada|germany|london|new york|san francisco|bay area|bengaluru|bangalore|toronto|berlin|paris|tel aviv|singapore|sydney|austin|seattle|boston|nyc|sf)\b/i;
 
@@ -599,7 +601,7 @@ export function readSiteHtml(html: string, board: string): BoardRead {
     const path = url.pathname.replace(/\/+$/, '');
     if (!base || !path.startsWith(`${base}/`)) return;
     const rest = path.slice(base.length + 1);
-    if (!rest || rest.includes('/') || rest.length < 4 || NOT_ROLE_SLUGS.has(rest.toLowerCase()) || /\.(pdf|png|jpe?g|svg|webp)$/i.test(rest)) return;
+    if (!rest || rest.includes('/') || rest.length < 4 || NOT_ROLE_SLUGS.has(rest.toLowerCase()) || INDEX_SLUG.test(rest) || /\.(pdf|png|jpe?g|svg|webp)$/i.test(rest)) return;
     matches.push({ url: `${url.origin}${path}`, slug: rest, el });
   });
   const roleUrls = new Set(matches.map(m => m.url));
@@ -616,8 +618,16 @@ export function readSiteHtml(html: string, board: string): BoardRead {
       if (others) break;
       card = parent;
     }
-    const heading = squash(card.find('h1, h2, h3, h4, h5, h6').first().text())
-      || squash(card.find('[class*="title" i], [class*="name" i], strong').first().text());
+    // A heading block can wrap the team line too (hosted·ai's cards do), so
+    // only its first line is the title.
+    const firstLine = (node: any): string => {
+      const n = $(node);
+      if (!n.length) return '';
+      const parts = n.find('*').toArray().filter(x => !$(x).children().length).map(x => squash($(x).text())).filter(Boolean);
+      return parts[0] ?? squash(n.text());
+    };
+    const heading = firstLine(card.find('h1, h2, h3, h4, h5, h6').first())
+      || firstLine(card.find('[class*="title" i], [class*="name" i], strong').first());
     // A link made of several spans is split into its lines, so "Remote" and
     // "Apply Now" never run together into a title.
     const anchor = $(el);
@@ -632,8 +642,10 @@ export function readSiteHtml(html: string, board: string): BoardRead {
     card.find('*').each((_, node) => {
       const n = $(node);
       if (n.children().length) return;
-      const text = squash(n.text());
-      if (text && text !== title && !BUTTON_WORDS.test(text) && text.length <= 80 && !leaves.includes(text)) leaves.push(text);
+      // "Customers · full-time" holds two facts, so it is split.
+      for (const text of squash(n.text()).split(/\s+[·|•]\s+/).map(squash)) {
+        if (text && text !== title && !BUTTON_WORDS.test(text) && text.length <= 80 && !leaves.includes(text)) leaves.push(text);
+      }
     });
     const typeLine = leaves.find(t => TYPE_WORDS.test(t)) ?? null;
     const placeLine = leaves.find(t => t !== typeLine && PLACE_WORDS.test(t)) ?? '';
