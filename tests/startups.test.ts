@@ -263,6 +263,22 @@ describe('careers pages on the company site', () => {
     ]);
   });
 
+  it('keeps the team out of the title, splits dotted lines and skips index pages, as the live pages showed', () => {
+    const hosted = `<div class="w-dyn-item"><div class="job-name"><div>Director, GPUaaS Sales (Europe &amp; Africa)</div><div>Sales</div></div><div>Europe &amp; Africa</div><div>Full-Time</div><a href="/careers/director-gpuaas-sales-europe-africa">Apply Now</a></div>
+      <div class="w-dyn-item"><div class="job-name"><div>Digital Marketing Manager</div><div>Marketing</div></div><div>Bengaluru, India</div><a href="/careers/digital-marketing-manager">Apply Now</a></div>`;
+    expect(readSiteHtml(hosted, 'www.hosted.ai/careers').roles).toEqual([
+      expect.objectContaining({ title: 'Director, GPUaaS Sales (Europe & Africa)', team: 'Sales', location: 'Europe & Africa', employmentType: 'Full-time' }),
+      expect.objectContaining({ title: 'Digital Marketing Manager', team: 'Marketing', location: 'Bengaluru, India' }),
+    ]);
+    const vurvey = `<a href="/careers/growth-operative"><h3>Growth Operative</h3><p>Customers · full-time</p><p>Cincinnati, OH</p></a><a href="/careers/sales-product-marketer"><h3>Sales &amp; Product Marketer</h3><p>Members · full-time</p></a>`;
+    expect(readSiteHtml(vurvey, 'vurvey.com/careers/').roles).toEqual([
+      expect.objectContaining({ title: 'Growth Operative', team: 'Customers', employmentType: 'Full-time', location: 'Cincinnati, OH' }),
+      expect.objectContaining({ title: 'Sales & Product Marketer', team: 'Members', location: 'Not listed' }),
+    ]);
+    const novisto = `<section><h2>Driven by purpose?</h2><p>Careers</p><a href="/company/careers/job-openings">See our job openings</a><a href="/company/careers/open-positions">Open positions</a></section>`;
+    expect(readSiteHtml(novisto, 'novisto.com/company/careers').roles).toEqual([]);
+  });
+
   it('ignores pages with no role links and never counts other sections of the site', () => {
     expect(readSiteHtml('<a href="/careers">Careers</a><a href="/about/team-member">x</a><a href="/careers/benefits">Benefits</a>', 'acme.example/careers').roles).toEqual([]);
     expect(readSiteHtml('<a href="/careers/engineer">Engineer</a>', 'acme.example/').roles).toEqual([]);
@@ -390,6 +406,24 @@ describe('resolving and collecting', () => {
       expect((await startupCompanies(db)).find(c => c.id === 'amca')).toMatchObject({ status: 'error', roleCount: 1, message: 'The greenhouse board did not answer this time (HTTP 503); earlier roles are kept for now.' });
       await collectStartups(db, { get: down, now: new Date(now.getTime() + 2 * 86_400_000), companies: [amca] });
       expect((await startupCompanies(db)).find(c => c.id === 'amca')).toMatchObject({ status: 'no-board', roleCount: 0, message: 'No careers page or public job board is known yet. The greenhouse board amca found earlier did not answer (HTTP 503).' });
+    } finally {
+      close();
+    }
+  });
+
+  it('drops careers page roles at once when the page answers with no role links', async () => {
+    const { db, close } = openSQLite(':memory:');
+    try {
+      const novisto: StartupCompany = { id: 'novisto', name: 'Novisto', focus: '', location: 'Montreal', careersUrl: 'https://novisto.example/careers' };
+      const first = fakeWeb({ 'https://novisto.example/careers': '<a href="/careers/esg-analyst"><h3>ESG Analyst</h3></a>' });
+      expect(await collectStartups(db, { get: first.get, now, companies: [novisto] })).toMatchObject({ roles: 1, withBoards: 1 });
+      const empty = fakeWeb({ 'https://novisto.example/careers': '<p>No openings right now</p>' });
+      expect(await collectStartups(db, { get: empty.get, now: new Date(now.getTime() + 3_600_000), companies: [novisto] })).toMatchObject({ roles: 0, withBoards: 0 });
+      // A page that cannot be reached at all still keeps its roles for a day.
+      await collectStartups(db, { get: first.get, now: new Date(now.getTime() + 2 * 86_400_000), companies: [novisto] });
+      const down = async (): Promise<string> => { throw new Error('HTTP 503'); };
+      await collectStartups(db, { get: down, now: new Date(now.getTime() + 2 * 86_400_000 + 3_600_000), companies: [novisto] });
+      expect((await startupCompanies(db)).find(c => c.id === 'novisto')).toMatchObject({ status: 'error', roleCount: 1 });
     } finally {
       close();
     }

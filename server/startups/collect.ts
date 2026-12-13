@@ -222,7 +222,9 @@ export async function collectStartups(db: Database, options: { get?: Get; now?: 
     }
     if (result.status === 'ok' && result.read && result.board) {
       await saveRoles(db, company.id, result.read.roles, at);
-    } else if (!priorBoard) {
+    } else if (!priorBoard || (priorBoard.ats === 'site' && /linked to no role pages/.test(result.storedError ?? ''))) {
+      // A careers page that answers but links no roles any more has no
+      // openings, so its old roles go now rather than after a day.
       await db.prepare('DELETE FROM startup_jobs WHERE company_id=?').bind(company.id).run();
     } else {
       // A board that answered before and fails now keeps its roles for a day.
