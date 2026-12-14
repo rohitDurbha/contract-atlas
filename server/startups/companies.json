@@ -533,7 +533,10 @@
    "name": "Fab2",
    "focus": "Semiconductor manufacturing tools and microfabs that produce chips",
    "location": "Austin",
-   "tier": "51-100"
+   "careersUrl": "https://fab2.com",
+   "tier": "51-100",
+   "ats": "ashby",
+   "board": "fab2"
   },
   {
    "id": "fal",
