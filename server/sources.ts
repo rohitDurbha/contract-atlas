@@ -16,6 +16,9 @@ export interface SourceConfig {
   /** The board system and its slug, for Board sources. */
   ats?: Ats;
   board?: string;
+  /** The Opptly portal name a Raise landing page has linked before, read when
+   * the landing page answers a bot check instead of linking it. */
+  portal?: string;
 }
 
 /** A source added through the link checker and kept in added-sources.json. */
@@ -58,9 +61,9 @@ const BUILT_IN: SourceConfig[] = [
   source('owenscorning','Owens Corning','KellyOCG','https://owenscorning.toptalents.com/','US','owenscorning'),
   source('avanos','Avanos','KellyOCG','https://avanos.toptalents.com/','US','avanos'),
   source('kellyocg','KellyOCG','KellyOCG','https://talentcontractcommunity.kellyservices.com/','Global'),
-  source('enbridge','Enbridge','Raise','https://enbridge.raise.jobs/','North America'),
-  source('epiq','Epiq','Raise','https://epiqcontingent.jobs/'),
-  source('applied','Applied Materials','Raise','https://appliedcontract.jobs/'),
+  {...source('enbridge','Enbridge','Raise','https://enbridge.raise.jobs/','North America'),portal:'enbridge-contingent-talent-community'},
+  {...source('epiq','Epiq','Raise','https://epiqcontingent.jobs/'),portal:'epiq'},
+  {...source('applied','Applied Materials','Raise','https://appliedcontract.jobs/'),portal:'applied-materials'},
   source('inspyr','INSPYR Solutions','Staffing Future','https://www.inspyrsolutions.com/job-search/','US',undefined,false),
   source('insightglobal','Insight Global','Insight Global','https://insightglobal.com/jobs/search/all/all?sortBy=mostRecent&page=1','Global',undefined,false),
   source('tundra','Tundra Technical Solutions','Matador','https://community.tundratechnical.ca/jobs/','Global',undefined,false),

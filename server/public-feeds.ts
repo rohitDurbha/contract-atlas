@@ -100,6 +100,14 @@ function redirectTarget(html:string,base:string):string|null {
   if(!target)return null;
   try{const u=new URL(target,base);return /^https?:$/.test(u.protocol)?u.href:null;}catch{return null;}
 }
+// A bot check served in place of the landing page, such as SiteGround's captcha
+// redirect or a "Just a moment" interstitial. It is never followed or answered.
+function opptlyChallenge(html:string,title:string):string|null {
+  if(/\/\.well-known\/sgcaptcha\//i.test(html))return 'SiteGround bot check';
+  if(/^just a moment/i.test(title) || /cf-(?:challenge|chl)/i.test(html))return 'bot check';
+  return null;
+}
+const withNote=(c:Collection,note:string):Collection=>note?{...c,message:c.message+note}:c;
 export async function opptlyFeed(source:SourceConfig,html:string,now:string,read:Reader,robots:Robots):Promise<Collection> {
   let landing=html,iframe=findOpptlyPortal(landing);
   const next=iframe?null:redirectTarget(landing,source.url);
@@ -108,11 +116,17 @@ export async function opptlyFeed(source:SourceConfig,html:string,now:string,read
     await robots({...source,url:next});
     landing=await read(next);iframe=findOpptlyPortal(landing);
   }
+  let note='';
   if(!iframe) {
     // Say what the page was, so a challenge page or a redesign shows in the source directory.
     const title=load(landing)('title').first().text().replace(/\s+/g,' ').trim().slice(0,80);
     if(landing.length<600)console.warn(`Opptly source ${source.id} answered a short page: ${landing.replace(/\s+/g,' ').slice(0,300)}`);
-    return {jobs:[],complete:false,status:'needs_adapter',message:`No public Opptly job portal is linked by this source. The page answered with ${title?`"${title}"`:'no title'} (${landing.length} characters).`};
+    const challenge=opptlyChallenge(landing,title);
+    if(!source.portal || !challenge)return {jobs:[],complete:false,status:'needs_adapter',message:`No public Opptly job portal is linked by this source. The page answered with ${challenge?`a ${challenge}`:title?`"${title}"`:'no title'} (${landing.length} characters).`};
+    // The landing page only names the portal, so a bot check there never stops the
+    // public listing API, which is read the same way through the portal named before.
+    iframe=`https://apply-${source.portal}.opptly.ai/`;
+    note=` The landing page answered a ${challenge}, so the portal it linked before was read.`;
   }
   const portal=new URL(iframe),name=portal.hostname.split('.')[0].replace(/^apply-/,'');
   if(!/^[a-z0-9-]+$/.test(name))throw new Error('Invalid public Opptly portal name.');
@@ -122,13 +136,13 @@ export async function opptlyFeed(source:SourceConfig,html:string,now:string,read
     for(let page=1;page<=100;page++) {
       const rows=JSON.parse(await read(`https://76pi7xyxb9.execute-api.us-east-2.amazonaws.com/api/job/getByPortalName/${name}?page=${page}`));
       if(!Array.isArray(rows))throw new Error('Unexpected Opptly public listing response.');
-      if(!rows.length)return result(jobs,!malformed,'Opptly public API');
-      if(rows.some(r=>!r.id || seen.has(String(r.id))))return result(jobs,false,'Opptly public API');
+      if(!rows.length)return withNote(result(jobs,!malformed,'Opptly public API'),note);
+      if(rows.some(r=>!r.id || seen.has(String(r.id))))return withNote(result(jobs,false,'Opptly public API'),note);
       rows.forEach(r=>seen.add(String(r.id)));
       const parsed=parseOpptly(source,rows,portal.origin,now);
       malformed ||= parsed.length!==rows.filter(r=>r.status?.statusName==='Open').length;
       jobs.push(...parsed);
     }
   } catch(error) {if(!jobs.length)throw error;}
-  return result(jobs,false,'Opptly public API');
+  return withNote(result(jobs,false,'Opptly public API'),note);
 }

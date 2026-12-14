@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { magnitFeed, opptlyFeed, parseMagnitPage } from '../server/public-feeds';
-import type { SourceConfig } from '../server/sources';
+import { SOURCES, type SourceConfig } from '../server/sources';
 const now='2026-10-08T21:00:00.000Z';
 const base:SourceConfig={id:'test',company:'Test',provider:'Magnit',country:'US',url:'https://example.willhire.co/jobs',contractOnly:true};
 const card=(id:number)=>`<div class="job-card"><a class="job-title" id="mix_title_${id}" href="/jobs/${id}-analyst">Analyst ${id}</a><span class="info-text">Boston (Hybrid)</span><span class="info-text">Posted: Today</span></div>`;
@@ -34,7 +34,27 @@ describe('complete public provider feeds',()=> {
     expect(scripted.jobs).toHaveLength(1);
     const vendorOnly=await opptlyFeed(source,'<html><head><title>Just a moment...</title></head><a href="https://www.opptly.ai/">Opptly</a></html>',now,rows,async()=>{});
     expect(vendorOnly.status).toBe('needs_adapter');
-    expect(vendorOnly.message).toBe('No public Opptly job portal is linked by this source. The page answered with "Just a moment..." (100 characters).');
+    expect(vendorOnly.message).toBe('No public Opptly job portal is linked by this source. The page answered with a bot check (100 characters).');
+  });
+  it('Opptly reads the portal named before when the landing page answers a bot check, and never follows the check',async()=> {
+    // The Dec 14 refresh got this SiteGround captcha stub from all three Raise landing pages.
+    const stub='<html><head><link rel="icon" href="data:;"><meta http-equiv="refresh" content="0;/.well-known/sgcaptcha/?r=%2F&y=ipc:1.2.3.4:1797269206.251"></meta></head></html>';
+    const source={...base,provider:'Raise' as const,url:'https://example.raise.jobs/',portal:'example-talent'};
+    const requests:string[]=[],checked:string[]=[];
+    const read=async(url:string)=>{requests.push(url);return JSON.stringify(url.endsWith('page=1')?[{id:5,title:'Analyst',status:{statusName:'Open'}}]:[]);};
+    const r=await opptlyFeed(source,stub,now,read,async s=>{checked.push(s.url);});
+    expect(r.status).toBe('healthy');expect(r.complete).toBe(true);
+    expect(r.jobs[0].applyUrl).toBe('https://apply-example-talent.opptly.ai/job?id=5');
+    expect(r.message).toBe('Opptly public API: collected 1 active contract roles. All listing pages verified. The landing page answered a SiteGround bot check, so the portal it linked before was read.');
+    expect(requests.every(u=>u.includes('/getByPortalName/example-talent?'))).toBe(true);
+    expect(checked).toEqual(['https://apply-example-talent.opptly.ai/']);
+    // Without a known portal the check is reported, and a page that is not a bot check never uses the known portal.
+    const unknown=await opptlyFeed({...source,portal:undefined},stub,now,read,async()=>{});
+    expect(unknown.status).toBe('needs_adapter');expect(unknown.message).toContain('answered with a SiteGround bot check');
+    const redesign=await opptlyFeed(source,'<html><head><title>New careers site</title></head><body>Welcome</body></html>',now,read,async()=>{});
+    expect(redesign.status).toBe('needs_adapter');expect(redesign.message).toContain('"New careers site"');
+    // Each Raise source names the portal its landing page linked when it last read.
+    expect(Object.fromEntries(SOURCES.filter(s=>s.provider==='Raise').map(s=>[s.id,s.portal]))).toEqual({enbridge:'enbridge-contingent-talent-community',epiq:'epiq',applied:'applied-materials'});
   });
   it('Opptly follows one redirect stub to the page that links the portal, within robots rules',async()=> {
     const source={...base,provider:'Raise' as const,url:'https://example.raise.jobs/'};
