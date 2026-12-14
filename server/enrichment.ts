@@ -42,15 +42,18 @@ export const PROMPT_DESCRIPTION_CHARS = 2000;
 const PAY_EXCERPT_CHARS = 400;
 
 // Free tier limits, from the Groq rate limits page for openai/gpt-oss-20b
-// (30 requests and 8,000 tokens a minute, 1,000 requests and 200,000 tokens a
-// day) and the usual Gemini Flash Lite free tier (15 requests a minute and a
-// large token allowance). tokensPerMinute is kept under the real limit, and
-// tokensPerRun spreads the Groq daily allowance over about 14 refreshes a day,
-// counting the two hourly schedule and code pushes. A provider whose run
-// budget is spent is skipped for the rest of that run.
-export const PROVIDER_LIMITS: Record<ProviderName, { tokensPerMinute: number; tokensPerRun: number }> = {
-  groq: { tokensPerMinute: 6500, tokensPerRun: 12_000 },
-  gemini: { tokensPerMinute: 200_000, tokensPerRun: 60_000 },
+// (10 requests and 8,000 tokens a minute, 100 requests and 200,000 tokens a
+// day, read Dec 14, 2026) and conservative figures for Gemini Flash Lite,
+// whose free tier is shown only in the account's AI Studio dashboard. The
+// per minute figures are kept under the real limits. The per run figures share
+// the daily allowance over about 14 refreshes a day, counting the two hourly
+// schedule and code pushes, so Groq gets 6 requests a run (84 a day, leaving
+// room for the weekly market note) and Gemini answers the rest. A provider
+// whose run share is spent is skipped for the rest of that run.
+export interface ProviderLimit { tokensPerMinute: number; tokensPerRun: number; requestsPerMinute?: number; requestsPerRun?: number }
+export const PROVIDER_LIMITS: Record<ProviderName, ProviderLimit> = {
+  groq: { tokensPerMinute: 6500, tokensPerRun: 12_000, requestsPerMinute: 8, requestsPerRun: 6 },
+  gemini: { tokensPerMinute: 200_000, tokensPerRun: 60_000, requestsPerMinute: 10, requestsPerRun: 40 },
 };
 // Upper bound on the tokens a call writes, reasoning included. Groq is held to
 // it with max_completion_tokens and low reasoning effort, and Gemini with
@@ -313,14 +316,16 @@ export function estimateTokens(input: string, task: Pick<JsonTask, 'system' | 'm
   return Math.ceil((task.system.length + input.length) / 4) + task.maxTokens;
 }
 
-// Keeps each provider inside its tokens per minute and its share of the daily
-// allowance for one run. Calls are recorded with the tokens the provider
-// reports, or the estimate when it reports none.
+// Keeps each provider inside its tokens and requests per minute and its share
+// of the daily allowance for one run. Calls are recorded with the tokens the
+// provider reports, or the estimate when it reports none, and a refused call
+// still counts as a request, since providers count it.
 export class TokenBudget {
   private readonly calls = new Map<ProviderName, { at: number; tokens: number }[]>();
   readonly used: Partial<Record<ProviderName, number>> = {};
+  readonly requests: Partial<Record<ProviderName, number>> = {};
   constructor(
-    private readonly limits = PROVIDER_LIMITS,
+    private readonly limits: Record<ProviderName, ProviderLimit> = PROVIDER_LIMITS,
     private readonly clock: () => number = Date.now,
     private readonly sleep: (ms: number) => Promise<void> = ms => new Promise(resolve => setTimeout(resolve, ms)),
   ) {}
@@ -330,15 +335,23 @@ export class TokenBudget {
   async reserve(provider: ProviderName, estimate: number): Promise<boolean> {
     const limit = this.limits[provider];
     if ((this.used[provider] ?? 0) + estimate > limit.tokensPerRun) return false;
+    if (limit.requestsPerRun != null && (this.requests[provider] ?? 0) >= limit.requestsPerRun) return false;
     const calls = this.calls.get(provider) ?? [];
     this.calls.set(provider, calls);
     for (;;) {
       const now = this.clock();
       while (calls.length && calls[0].at <= now - 60_000) calls.shift();
       const recent = calls.reduce((sum, c) => sum + c.tokens, 0);
-      if (!calls.length || recent + estimate <= limit.tokensPerMinute) return true;
+      const roomForRequest = limit.requestsPerMinute == null || calls.length < limit.requestsPerMinute;
+      if (!calls.length || (recent + estimate <= limit.tokensPerMinute && roomForRequest)) return true;
       await this.sleep(calls[0].at + 60_000 - now + 50);
     }
+  }
+
+  // True once a provider has made every request its run share allows.
+  requestShareSpent(provider: ProviderName): boolean {
+    const cap = this.limits[provider].requestsPerRun;
+    return cap != null && (this.requests[provider] ?? 0) >= cap;
   }
 
   record(provider: ProviderName, tokens: number): void {
@@ -346,6 +359,7 @@ export class TokenBudget {
     calls.push({ at: this.clock(), tokens });
     this.calls.set(provider, calls);
     this.used[provider] = (this.used[provider] ?? 0) + tokens;
+    this.requests[provider] = (this.requests[provider] ?? 0) + 1;
   }
 }
 
@@ -377,7 +391,7 @@ export async function requestJson<T>(providers: EnrichmentProvider[], task: Json
   for (const provider of providers) {
     for (let attempt = 0; attempt < 2; attempt++) {
       if (options.budget && !(await options.budget.reserve(provider.name, estimate))) {
-        options.onFailure?.(`${provider.name}: run token budget used`);
+        options.onFailure?.(`${provider.name}: run ${options.budget.requestShareSpent(provider.name) ? 'request' : 'token'} budget used`);
         break;
       }
       try {

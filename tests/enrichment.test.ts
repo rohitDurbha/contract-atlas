@@ -5,7 +5,7 @@ import { makeJob } from '../server/normalize';
 import { pruneSnapshot } from '../server/prune';
 import { SOURCES } from '../server/sources';
 import {
-  ENRICH_DEFAULT_DELAY_MS, ENRICH_DEFAULT_LIMIT, ENRICHMENT_MODELS, MAX_COMPLETION_TOKENS, PROMPT_DESCRIPTION_CHARS, TokenBudget, enrichPending, enrichmentInput,
+  ENRICH_DEFAULT_DELAY_MS, ENRICH_DEFAULT_LIMIT, ENRICHMENT_MODELS, MAX_COMPLETION_TOKENS, PROMPT_DESCRIPTION_CHARS, PROVIDER_LIMITS, TokenBudget, enrichPending, enrichmentInput,
   enrichmentPrompt, enrichmentProblems, estimateTokens, inputHash, loadEnrichment, parseEnrichment, pendingEnrichment, promptDescription, providersFromEnv,
   requestEnrichment, runOptionsFromEnv, saveEnrichment,
 } from '../server/enrichment';
@@ -98,6 +98,37 @@ describe('keeping prompts inside free tier limits', () => {
     expect(await budget.reserve('groq', 600)).toBe(false);
     expect(await budget.reserve('groq', 300)).toBe(true);
     expect(budget.used).toEqual({ groq: 2100 });
+  });
+
+  it('keeps each provider inside its requests a minute and its requests a run', async () => {
+    let now = 0;
+    const waits: number[] = [];
+    const budget = new TokenBudget(
+      { groq: { tokensPerMinute: 100_000, tokensPerRun: 100_000, requestsPerMinute: 2, requestsPerRun: 3 }, gemini: { tokensPerMinute: 100_000, tokensPerRun: 100_000 } },
+      () => now,
+      async ms => { waits.push(ms); now += ms; },
+    );
+    for (const at of [0, 1000]) { now = at; expect(await budget.reserve('groq', 10)).toBe(true); budget.record('groq', 10); }
+    // Two requests in the last minute fill the minute, so the third waits for the first to age out.
+    now = 2000;
+    expect(await budget.reserve('groq', 10)).toBe(true);
+    expect(waits).toEqual([58_050]);
+    budget.record('groq', 10);
+    // Three requests use the run share, however few tokens they took, and the reason says so.
+    expect(await budget.reserve('groq', 10)).toBe(false);
+    expect(budget.requestShareSpent('groq')).toBe(true);
+    expect(budget.requests).toEqual({ groq: 3 });
+    // A provider without request limits is paced by tokens alone.
+    for (let i = 0; i < 5; i++) { expect(await budget.reserve('gemini', 10)).toBe(true); budget.record('gemini', 10); }
+    expect(budget.requestShareSpent('gemini')).toBe(false);
+  });
+
+  it('holds Groq under its free tier of 10 requests a minute and 100 a day', () => {
+    expect(PROVIDER_LIMITS.groq.requestsPerMinute).toBeLessThan(10);
+    // About 14 refreshes a day, with room left for the weekly market note.
+    expect(14 * PROVIDER_LIMITS.groq.requestsPerRun!).toBeLessThan(100);
+    expect(PROVIDER_LIMITS.groq.tokensPerMinute).toBeLessThan(8000);
+    expect(14 * PROVIDER_LIMITS.groq.tokensPerRun).toBeLessThan(200_000);
   });
 });
 

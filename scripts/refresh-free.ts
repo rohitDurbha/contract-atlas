@@ -45,5 +45,5 @@ try {
   const payModel=await trainPayModel(db);
   await writeFile('data/pay-model.json',JSON.stringify(payModel)+'\n');
   const payRoles=Object.fromEntries(Object.entries(payModel.currencies).map(([currency,m])=>[currency,m.roles]));
-  console.log(JSON.stringify({...run,pruned,duplicates,payRoles,marketSummary,enrichment,embeddings,startups,tokens:budget.used}));
+  console.log(JSON.stringify({...run,pruned,duplicates,payRoles,marketSummary,enrichment,embeddings,startups,tokens:budget.used,requests:budget.requests}));
 }finally{close();}
