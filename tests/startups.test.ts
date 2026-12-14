@@ -472,6 +472,7 @@ describe('the company list', () => {
     expect(STARTUP_COMPANIES.find(c => c.id === 'radiant')).toMatchObject({ ats: 'ashby', board: 'radiant-industries', noGuess: true });
     expect(STARTUP_COMPANIES.find(c => c.id === 'stoke-space')).toMatchObject({ ats: 'greenhouse', board: 'stokespacetechnologies' });
     expect(STARTUP_COMPANIES.find(c => c.id === 'bitwise')).toMatchObject({ ats: 'rippling', board: 'bitwise-asset-management-inc' });
+    expect(STARTUP_COMPANIES.find(c => c.id === 'fab2')).toMatchObject({ ats: 'ashby', board: 'fab2' });
     expect(STARTUP_COMPANIES.find(c => c.id === 'pluto-security')).toMatchObject({ ats: 'comeet', board: 'pluto.security/careers/' });
   });
 });
