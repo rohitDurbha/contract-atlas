@@ -8,9 +8,21 @@ type Row = Record<string, any>;
 type Reader = (url:string, headers?:Record<string,string>)=>Promise<string>;
 type Robots = (source:SourceConfig)=>Promise<void>;
 const unique = (jobs:Job[])=>[...new Map(jobs.map(j=>[j.id,j])).values()];
-function result(jobs:Job[],complete:boolean,label:string,advertisedCount?:number,retrievedCount?:number):Collection {
+function result(jobs:Job[],complete:boolean,label:string,advertisedCount?:number,retrievedCount?:number,why?:string):Collection {
   jobs=unique(jobs);
-  return {jobs,complete,status:'healthy',advertisedCount,retrievedCount,message:`${label}: collected ${jobs.length} active contract roles${advertisedCount===undefined?'':`; ${advertisedCount} records advertised`}. ${complete?'All listing pages verified.':'Full coverage could not be verified; previous listings retained.'}`};
+  return {jobs,complete,status:'healthy',advertisedCount,retrievedCount,message:`${label}: collected ${jobs.length} active contract roles${advertisedCount===undefined?'':`; ${advertisedCount} records advertised`}. ${complete?'All listing pages verified.':`Full coverage could not be verified${why?` (${why})`:''}; recent listings retained.`}`};
+}
+
+const cardText=(text:string)=>text.replace(/\s+/g,' ').trim().slice(0,160);
+const counted=(n:number,one:string,many:string)=>n===1?`1 ${one}`:`${n} ${many}`;
+// Says where the listings a board advertises but the reader lacks have gone.
+function shortfall(total:number,unique:number,repeated:number,unread:number):string|undefined {
+  const missing=Math.max(0,total-unique-repeated-unread);
+  return [
+    unread?counted(unread,'listing card could not be read','listing cards could not be read'):'',
+    repeated?counted(repeated,'listing was repeated','listings were repeated'):'',
+    missing?counted(missing,'advertised listing was not found','advertised listings were not found'):'',
+  ].filter(Boolean).join(', ') || undefined;
 }
 
 // Magnit/WillHire renders listing cards with a count, including cards whose
@@ -20,10 +32,13 @@ export function parseMagnitPage(source:SourceConfig,html:string,now:string) {
   const countText=$('.count-label').text().replace(/\s+/g,' ');
   const count=countText.match(/Found\s+([\d,]+)\s+(?:Jobs|Assignments)/i);
   const advertisedCount=count?Number(count[1].replace(/,/g,'')):undefined;
+  // Cards that give no usable role, kept as short text so the refresh log can
+  // show what a board counts but the reader cannot place.
+  const unread:string[]=[];
   let malformed=0,cards=0;
   $('.job-card').each((_,el)=> {
     const card=$(el),a=card.find('a.job-title').first();
-    if(!a.length)return;
+    if(!a.length){unread.push(cardText(card.text()));return;}
     cards++;
     const href=safeUrl(a.attr('href'),source.url),id=a.attr('id')?.match(/mix_title_(\d+)/)?.[1] || href?.match(/\/jobs\/(\d+)/)?.[1];
     const info=card.find('span.info-text').map((_,s)=>$(s).text().replace(/\s+/g,' ').trim()).get();
@@ -36,9 +51,9 @@ export function parseMagnitPage(source:SourceConfig,html:string,now:string) {
       duration:info.find(s=>/(?:week|month|day|year)\(s\)/i.test(s)),
       skills:card.find('.common-skill-chip').map((_,s)=>$(s).text().trim()).get(),
     },now);
-    if(job)jobs.push(job);else malformed++;
+    if(job)jobs.push(job);else {malformed++;unread.push(cardText(card.text()));}
   });
-  return {jobs,advertisedCount,cards,malformed};
+  return {jobs,advertisedCount,cards,malformed,unread};
 }
 export async function magnitFeed(source:SourceConfig,html:string,now:string,read:Reader):Promise<Collection> {
   if(source.id==='applemarcom' && /applecontingentworkforce\.willhire\.co/.test(html) && !/applemarcom\.willhire\.co\/jobs\//.test(html)) {
@@ -48,6 +63,13 @@ export async function magnitFeed(source:SourceConfig,html:string,now:string,read
   if(page.advertisedCount===undefined) return {jobs:[],complete:false,status:'needs_adapter',message:'Magnit listing count or cards were not found; the board may have moved. Existing listings retained.'};
   const total=page.advertisedCount;
   let jobs:Job[]=[],seen=new Set<string>(),malformed=0;
+  const unread:string[]=[];
+  const partial=():Collection=> {
+    const distinct=new Set(jobs.map(j=>j.id)).size,repeats=jobs.length-distinct;
+    const why=shortfall(total,distinct,repeats,unread.length);
+    if(why)console.warn(`Magnit source ${source.id} read ${distinct} of ${total} advertised listings: ${why}.${unread.length?` Unread cards: ${JSON.stringify(unread.slice(0,3))}`:''}`);
+    return result(jobs,false,'Magnit public board',total,distinct,why);
+  };
   const maxPages=Math.max(1,Math.ceil(total/100));
   if(maxPages>100)return result(page.jobs,false,'Magnit public board',total);
   try {
@@ -56,16 +78,17 @@ export async function magnitFeed(source:SourceConfig,html:string,now:string,read
         const u=new URL(source.url);u.searchParams.set('page',String(number));u.searchParams.set('size','100');
         page=parseMagnitPage(source,await read(u.href),now);
       }
-      if(page.advertisedCount!==total || (number>1 && page.jobs.some(j=>seen.has(j.id))))return result([...jobs,...page.jobs],false,'Magnit public board',total);
-      malformed+=page.malformed;
-      page.jobs.forEach(j=>seen.add(j.id));jobs.push(...page.jobs);
+      const overlaps=number>1 && page.jobs.some(j=>seen.has(j.id));
+      jobs.push(...page.jobs);unread.push(...page.unread);malformed+=page.malformed;
+      if(page.advertisedCount!==total || overlaps)return partial();
+      page.jobs.forEach(j=>seen.add(j.id));
       if(seen.size>=total)break;
     }
   } catch(error) {
     if(!jobs.length)throw error;
-    return result(jobs,false,'Magnit public board',total);
+    return result(jobs,false,'Magnit public board',total,seen.size);
   }
-  return result(jobs,malformed===0 && seen.size===total,'Magnit public board',total);
+  return malformed===0 && seen.size===total?result(jobs,true,'Magnit public board',total,seen.size):partial();
 }
 
 export function parseOpptly(source:SourceConfig,rows:Row[],portal:string,now:string):Job[] {

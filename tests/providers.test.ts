@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { magnitFeed, opptlyFeed, parseMagnitPage } from '../server/public-feeds';
 import { SOURCES, type SourceConfig } from '../server/sources';
 const now='2026-10-08T21:00:00.000Z';
@@ -12,6 +12,20 @@ describe('complete public provider feeds',()=> {
     expect(r.complete).toBe(true);expect(r.jobs).toHaveLength(101);
     expect(requests.map(u=>new URL(u).searchParams.get('page'))).toEqual(['1','2']);
     expect(r.jobs[0]).toMatchObject({id:'test:1',postedAt:null,workMode:'Hybrid'});
+  });
+  it('Magnit says why a board comes up short and passes on how much of it was read',async()=> {
+    const log=vi.spyOn(console,'warn').mockImplementation(()=>{});
+    try {
+      const unreadable=board(3,[1,2,3]).replace('id="mix_title_3"','').replace('/jobs/3','/openings/three');
+      const short=await magnitFeed(base,unreadable,now,async()=>unreadable);
+      expect(short).toMatchObject({complete:false,advertisedCount:3,retrievedCount:2});
+      expect(short.message).toContain('1 listing card could not be read');
+      expect(log).toHaveBeenCalledWith(expect.stringContaining('Magnit source test'));
+      const repeated=await magnitFeed(base,board(3,[1,2,2]),now,async()=>board(3,[1,2,2]));
+      expect(repeated.message).toContain('1 listing was repeated');
+      const missing=await magnitFeed(base,board(3,[1,2]),now,async()=>board(3,[1,2]));
+      expect(missing.message).toContain('1 advertised listing was not found');
+    } finally {log.mockRestore();}
   });
   it('Magnit verifies empty boards but fails closed for repeated or changed pages',async()=> {
     expect((await magnitFeed(base,board(0,[]),now,async()=>{throw Error('unexpected request');})).complete).toBe(true);

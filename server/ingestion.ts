@@ -1,6 +1,7 @@
 import { SOURCES } from './sources.js';
 import { collectSource, type Collection } from './adapters.js';
 import { hydrate, jobStatement, markDuplicates } from './db.js';
+import { nearlyComplete, unseenCutoff } from './policy.js';
 import type { Job, Run } from '../src/types.js';
 import type { Database } from './database.js';
 
@@ -82,6 +83,8 @@ export async function stepRun(db:Database,id:string):Promise<Run & {processed:nu
         if(result.complete && result.status==='healthy') {
           const cutoff=new Date(Date.now()-48*3_600_000).toISOString();
           writes.push(db.prepare('UPDATE jobs SET active=0 WHERE source_id=? AND last_seen_at<?').bind(source.id,cutoff));
+        } else if(result.status==='healthy' && result.jobs.length && nearlyComplete(result.retrievedCount,result.advertisedCount)) {
+          writes.push(db.prepare('UPDATE jobs SET active=0 WHERE source_id=? AND last_seen_at<?').bind(source.id,unseenCutoff().toISOString()));
         }
         // Atomic per-source writes: a rejected record must not erase its old feed.
         if(writes.length)await db.batch(writes);

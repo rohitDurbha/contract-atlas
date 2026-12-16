@@ -9,7 +9,21 @@ export const FEED_WINDOW_DAYS = 90;
 // The extra month keeps first-seen dates stable for roles near the edge.
 export const RETENTION_DAYS = FEED_WINDOW_DAYS + 30;
 
+// Some boards advertise a few more listings than they show, so a collection can
+// stay short of complete forever. When nearly the whole board was read, a role
+// it has not listed for this many days is treated as closed.
+export const NEARLY_COMPLETE_SHARE = 0.95;
+export const UNSEEN_DAYS = 7;
+
 const DAY_MS = 86_400_000;
+
+export function nearlyComplete(retrieved: number | undefined, advertised: number | undefined): boolean {
+  return !!advertised && retrieved !== undefined && retrieved / advertised >= NEARLY_COMPLETE_SHARE;
+}
+
+export function unseenCutoff(now: Date | string = new Date()): Date {
+  return new Date(new Date(now).getTime() - UNSEEN_DAYS * DAY_MS);
+}
 
 export function feedCutoff(now: Date | string = new Date()): Date {
   return new Date(new Date(now).getTime() - FEED_WINDOW_DAYS * DAY_MS);
