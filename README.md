@@ -266,7 +266,7 @@ To check a link from a laptop, run `npm run add-source -- https://jobs.ashbyhq.c
 - Stable source IDs keep the original discovery date when a role is seen again.
 - Posting dates and pay come straight from the source and stay empty when the source leaves them out.
 - A blocked or failing source keeps its earlier listings until it recovers.
-- Only a complete collection can retire listings, and only after they have been missing for 48 hours.
+- A complete collection retires listings that have been missing for 48 hours. When a board advertises a few more listings than it shows, a collection that read at least 95 percent of them retires listings missing for seven days. Any other partial collection retires nothing.
 - Closed listings are deleted after two weeks, and rows older than 120 days are removed from the snapshot.
 
 ## Limits

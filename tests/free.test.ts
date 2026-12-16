@@ -124,6 +124,29 @@ describe('feed safety guards',()=>{
       expect((await db.prepare("SELECT count(*) n FROM jobs WHERE source_id='meta' AND active=1").first<any>()).n).toBe(0);
     }finally{close();}
   });
+  it.each([
+    {name:'nearly whole board',retrievedCount:248,advertisedCount:251,daysUnseen:8,retired:true},
+    {name:'nearly whole board missing a role for only a few days',retrievedCount:248,advertisedCount:251,daysUnseen:5,retired:false},
+    {name:'board cut short',retrievedCount:200,advertisedCount:251,daysUnseen:60,retired:false},
+    {name:'partial read without an advertised count',retrievedCount:248,advertisedCount:undefined,daysUnseen:60,retired:false},
+  ])('decides on long unseen roles for a $name',async({retrievedCount,advertisedCount,daysUnseen,retired})=>{
+    const {db,close}=openSQLite(':memory:');
+    try {
+      await ensureDB(db);
+      const seen=new Date(Date.now()-daysUnseen*86_400_000).toISOString(),now=new Date().toISOString();
+      await db.prepare("UPDATE jobs SET last_seen_at=? WHERE source_id='meta'").bind(seen).run();
+      const listed=hydrate(await db.prepare("SELECT * FROM jobs WHERE source_id='meta' AND active=1 LIMIT 1").first());
+      const before=await db.prepare("SELECT count(*) n FROM jobs WHERE source_id='meta' AND active=1").first<any>();
+      vi.mocked(collectSource).mockResolvedValueOnce({jobs:[{...listed,lastSeenAt:now}],advertisedCount,retrievedCount,status:'healthy',complete:false,message:'partial'});
+      const run=await startRun(db);
+      await db.prepare('UPDATE runs SET cursor=? WHERE id=?').bind(SOURCES.findIndex(s=>s.id==='meta'),run.id).run();
+      await stepRun(db,run.id);
+      const after=await db.prepare("SELECT count(*) n FROM jobs WHERE source_id='meta' AND active=1").first<any>();
+      expect(before.n).toBeGreaterThan(1);
+      expect(after.n).toBe(retired?1:before.n);
+      expect((await db.prepare("SELECT complete FROM source_coverage WHERE source_id='meta'").first<any>()).complete).toBe(0);
+    }finally{close();}
+  });
   it('continues after a collector throws unexpectedly',async()=>{
     const {db,close}=openSQLite(':memory:');
     try {
