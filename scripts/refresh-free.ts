@@ -2,6 +2,7 @@ import { openSQLite } from '../server/sqlite';
 import { ensureDB, markDuplicates } from '../server/db';
 import { runScheduled } from '../server/ingestion';
 import { pruneSnapshot } from '../server/prune';
+import { tidyStoredJobs } from '../server/tidy';
 import { writeFile } from 'node:fs/promises';
 import { trainPayModel } from '../server/pay-model';
 import { PROVIDER_LIMITS, TokenBudget, enrichPending, providersFromEnv, runOptionsFromEnv } from '../server/enrichment';
@@ -16,6 +17,7 @@ try {
   if(run.status==='failed')throw new Error('No source connected; previous snapshot remains available.');
   if(process.env.GITHUB_ACTIONS==='true')await db.prepare("INSERT INTO settings(key,value) VALUES('schedule_enabled','true') ON CONFLICT(key) DO UPDATE SET value=excluded.value").run();
   const pruned=await pruneSnapshot(db);
+  const tidied=await tidyStoredJobs(db);
   // Pruning can remove a role that kept a repost hidden, so flags are
   // recomputed on the rows that actually ship.
   const duplicates=await markDuplicates(db);
@@ -45,5 +47,5 @@ try {
   const payModel=await trainPayModel(db);
   await writeFile('data/pay-model.json',JSON.stringify(payModel)+'\n');
   const payRoles=Object.fromEntries(Object.entries(payModel.currencies).map(([currency,m])=>[currency,m.roles]));
-  console.log(JSON.stringify({...run,pruned,duplicates,payRoles,marketSummary,enrichment,embeddings,startups,tokens:budget.used,requests:budget.requests}));
+  console.log(JSON.stringify({...run,pruned,tidied,duplicates,payRoles,marketSummary,enrichment,embeddings,startups,tokens:budget.used,requests:budget.requests}));
 }finally{close();}
