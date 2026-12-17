@@ -1,6 +1,7 @@
 import { load } from 'cheerio/slim';
 import type { Job } from '../src/types.js';
 import type { SourceConfig } from './sources.js';
+import { jobCountry } from './country.js';
 import { payTerms } from './pay-terms.js';
 
 export function plainText(value: unknown): string {
@@ -19,12 +20,12 @@ export function descriptionText(value: unknown): string {
 export function classify(title: string, sourceCategory = ''): string {
   const t = `${title} ${sourceCategory}`.toLowerCase();
   if (/data|analytics|business intelligence|machine learning|statistic/.test(t)) return 'Data & Analytics';
-  if (/software|developer|engineer|cyber|cloud|devops|technical|systems/.test(t)) return 'Engineering & IT';
-  if (/design|ux|ui |creative|artist/.test(t)) return 'Design & Creative';
-  if (/product|program|project/.test(t)) return 'Product & Operations';
+  if (/software|developer|engineer|programmer|\bsdet\b|\bqa\b|\blinux\b|cyber|cloud|devops|technical|systems/.test(t)) return 'Engineering & IT';
+  if (/design|\bux\b|\bui\b|creative|artist/.test(t)) return 'Design & Creative';
+  if (/\b(product|program|programme|project)s?\b/.test(t)) return 'Product & Operations';
   if (/market|content|communication|brand|sales/.test(t)) return 'Marketing & Sales';
   if (/finance|account|financial|audit|bank/.test(t)) return 'Finance & Accounting';
-  if (/clinical|lab|scient|medical|health|pharma|research/.test(t)) return 'Science & Healthcare';
+  if (/clinical|\blabs?\b|\blaborator|scient|medical|health|pharma|research/.test(t)) return 'Science & Healthcare';
   return 'Business & Operations';
 }
 export function safeUrl(value: unknown, base: string): string | null {
@@ -64,7 +65,7 @@ export function makeJob(source: SourceConfig, input: Partial<Job> & { sourceJobI
     company: source.company,
     title,
     location: input.location?.trim() || 'Location not specified',
-    country: input.country || source.country,
+    country: jobCountry(input.country, input.location ?? '', source.country),
     workMode: input.workMode || 'Unspecified',
     employmentType: plainText(input.employmentType) || 'Contract',
     category: classify(title, input.category),

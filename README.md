@@ -265,6 +265,7 @@ To check a link from a laptop, run `npm run add-source -- https://jobs.ashbyhq.c
 
 - Stable source IDs keep the original discovery date when a role is seen again.
 - Posting dates and pay come straight from the source and stay empty when the source leaves them out.
+- Each role is stored with one country code, read from the country the source states, then from the location, then from the source's own default. The `country` filter takes a code or a name.
 - Pay periods get one name each (hour, day, week, month or year). For dollar, euro, pound and franc pay, a period is corrected only when the figures leave no doubt, such as $23 "per year" or $142,857 "per hour". Pay that cannot be read either way, such as $702 "per hour", is shown as not listed. The limits are in `server/pay-terms.ts`.
 - A blocked or failing source keeps its earlier listings until it recovers.
 - A complete collection retires listings that have been missing for 48 hours. When a board advertises a few more listings than it shows, a collection that read at least 95 percent of them retires listings missing for seven days. Any other partial collection retires nothing.
