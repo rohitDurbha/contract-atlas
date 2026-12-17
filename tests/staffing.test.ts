@@ -17,7 +17,7 @@ describe('staffing board completeness',()=>{
  });
  it('walks WordPress headers and preserves country, type and UTC publication date',async()=>{
   const r=await tundraFeed(tundra,now,async url=>url.includes('/country?')?env([{id:504,name:'Canada'}]):env([row(new URL(url).searchParams.get('page')==='1'?1:2)],2,2));
-  expect(r.complete).toBe(true);expect(r.jobs).toHaveLength(2);expect(r.jobs[0]).toMatchObject({employmentType:'Permanent',country:'Canada',title:'IT – Developer',postedAt:'2026-10-08T20:28:13.000Z'});
+  expect(r.complete).toBe(true);expect(r.jobs).toHaveLength(2);expect(r.jobs[0]).toMatchObject({employmentType:'Permanent',country:'CA',title:'IT – Developer',postedAt:'2026-10-08T20:28:13.000Z'});
  });
  it('retains partial data when a later Tundra page fails; rejects repeated pages',async()=>{
   let r=await tundraFeed(tundra,now,async url=>{if(url.includes('/country?'))return env([]);if(url.includes('page=2&'))throw Error('503');return env([row(1)],2,2);});expect(r.complete).toBe(false);expect(r.jobs).toHaveLength(1);

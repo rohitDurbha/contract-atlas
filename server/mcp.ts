@@ -22,7 +22,7 @@ export const searchJobsInput = z.object({
   company: list.describe('Exact company names, for example ["Meta","Microsoft"].'),
   category: list.describe('Exact role categories as returned in the facets.'),
   workMode: z.array(z.enum(['Remote', 'Hybrid', 'On-site', 'Unspecified'])).max(4).optional(),
-  country: list.describe('Exact country labels as returned in the facets.'),
+  country: list.describe('Country codes or names, such as "US" or "Canada".'),
   postedWithin: z.enum(['24h', '7d', '30d']).optional().describe('Only roles posted within this window.'),
   payListed: z.boolean().optional().describe('Only roles that list a pay rate.'),
   sort: z.enum(['newest', 'discovered', 'company', 'pay']).optional().describe('"pay" keeps only USD hourly roles and sorts by the top of the range.'),

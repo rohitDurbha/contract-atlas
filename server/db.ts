@@ -1,3 +1,4 @@
+import { countryCode } from './country.js';
 import { drizzle } from 'drizzle-orm/sqlite-proxy';
 import { and, eq, like, or, sql, desc, inArray, type SQL } from 'drizzle-orm';
 import * as schema from './schema.js';
@@ -201,7 +202,7 @@ export async function feedFilters(db: Database, p: URLSearchParams, options: { t
   if (query) { const term=`%${query.replace(/[\\%_]/g,'\\$&')}%`; filters.push(sql`(${j.title} LIKE ${term} ESCAPE '\\' OR ${j.company} LIKE ${term} ESCAPE '\\' OR ${j.location} LIKE ${term} ESCAPE '\\' OR ${j.data} LIKE ${term} ESCAPE '\\')`); }
   if (p.get('location')) filters.push(like(j.location,`%${p.get('location')!.slice(0,100)}%`));
   for (const [key,column] of [['company',j.company],['category',j.category],['country',j.country]] as const) {
-    const values=p.getAll(key).filter(Boolean); if(values.length) filters.push(inArray(column,values.slice(0,60)));
+    const asked=p.getAll(key).filter(Boolean); const values=key==='country'?asked.map(v=>countryCode(v)??v):asked; if(values.length) filters.push(inArray(column,values.slice(0,60)));
   }
   const modes=p.getAll('mode').filter(Boolean);
   if (modes.length) filters.push(inArray(sql.raw(await workModeSql(db)),modes.slice(0,60)));
