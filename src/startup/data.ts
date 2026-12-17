@@ -85,7 +85,7 @@ export function relative(iso: string | null, now = Date.now()): string {
 }
 
 function short(n: number): string {
-  return n >= 1000 ? `${Math.round(n / 100) / 10}k`.replace('.0k', 'k') : String(Math.round(n));
+  return n >= 1000 ? `${Math.round(n / 100) / 10}k`.replace('.0k', 'k') : n % 1 ? n.toFixed(2) : String(n);
 }
 export function payLabel(j: Pick<StartupJob, 'payMin' | 'payMax' | 'currency' | 'payInterval'>): string {
   if (j.payMin == null && j.payMax == null) return '—';

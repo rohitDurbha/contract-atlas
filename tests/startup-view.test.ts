@@ -49,6 +49,7 @@ describe('StartupAtlas view helpers', () => {
   it('formats pay and age compactly', () => {
     expect(payLabel(jobs[1])).toBe('$180k–240k/yr');
     expect(payLabel({ payMin: 55, payMax: null, currency: 'EUR', payInterval: 'hour' })).toBe('€55/hr');
+    expect(payLabel({ payMin: 39.25, payMax: 52.5, currency: 'USD', payInterval: 'hour' })).toBe('$39.25–52.50/hr');
     expect(payLabel(jobs[0])).toBe('—');
     const now = Date.parse('2026-11-23T00:00:00Z');
     expect(relative('2026-11-20T00:00:00Z', now)).toBe('3d');
