@@ -1,6 +1,7 @@
 import { load } from 'cheerio/slim';
 import type { Job } from '../src/types.js';
 import type { SourceConfig } from './sources.js';
+import { payTerms } from './pay-terms.js';
 
 export function plainText(value: unknown): string {
   if (typeof value !== 'string') return '';
@@ -55,6 +56,7 @@ export function makeJob(source: SourceConfig, input: Partial<Job> & { sourceJobI
   const title = plainText(input.title).slice(0,240);
   if (!title || !applyUrl || !input.sourceJobId) return null;
   const description = descriptionText(input.description).slice(0,18000);
+  const pay = payTerms(money(input.payMin), money(input.payMax), input.payPeriod, input.currency);
   return {
     id: `${source.id}:${input.sourceJobId}`,
     sourceId: source.id,
@@ -69,9 +71,9 @@ export function makeJob(source: SourceConfig, input: Partial<Job> & { sourceJobI
     description,
     skills: input.skills?.length ? input.skills.slice(0,10) : deriveSkills(description),
     duration: input.duration || null,
-    payMin: money(input.payMin),
-    payMax: money(input.payMax),
-    payPeriod: input.payPeriod || null,
+    payMin: pay.min,
+    payMax: pay.max,
+    payPeriod: pay.period,
     currency: input.currency || null,
     postedAt: date(input.postedAt),
     firstSeenAt: now,

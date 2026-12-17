@@ -234,7 +234,7 @@ export async function jobFeed(db: Database, p: URLSearchParams): Promise<Feed> {
   const count=await orm.select({count:sql<number>`count(*)`}).from(j).where(where);
   const total=Number(count[0]?.count||0), pages=Math.max(1,Math.ceil(total/limit));
   const page=Math.min(pages,Math.max(1,Math.floor(Number(p.get('page'))||1)));
-  const order=p.get('sort')==='company'?[j.company,desc(j.postedAt)]:p.get('sort')==='pay'?[desc(j.payMax),desc(j.payMin)]:p.get('sort')==='discovered'?[desc(j.firstSeenAt)]:[desc(j.postedAt),desc(j.firstSeenAt)];
+  const order=p.get('sort')==='company'?[j.company,desc(j.postedAt)]:p.get('sort')==='pay'?[desc(sql`coalesce(${j.payMax},${j.payMin})`),desc(j.payMin)]:p.get('sort')==='discovered'?[desc(j.firstSeenAt)]:[desc(j.postedAt),desc(j.firstSeenAt)];
   const rows=await orm.select().from(j).where(where).orderBy(...order).limit(limit).offset((page-1)*limit);
   return {jobs:await withEnrichment(db,rows.map(hydrate)),total,page,pages,facets:await feedFacets(db,active)};
 }

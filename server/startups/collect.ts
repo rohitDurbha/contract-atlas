@@ -3,6 +3,7 @@
 // StartupAtlas lists every open role at a curated set of fast-growing
 // startups. It lives in its own tables beside the contract feed, so the
 // contract feed, its counts and its MCP tools never see these roles.
+import { payTerms } from '../pay-terms.js';
 import seed from './companies.json' with { type: 'json' };
 import { ATS_LIST, boardsInHtml, comeetConfig, hasComeetLinks, readBoard, readSiteHtml, type Ats, type Board, type BoardRead, type Get, type StartupRole } from './boards.js';
 import { describeError, robotsAllowed } from '../adapters.js';
@@ -184,13 +185,26 @@ async function pool<T>(items: T[], size: number, work: (item: T) => Promise<void
   }));
 }
 
+// Boards spell the same employment type in different ways.
+export function employmentTypeName(type: string | null): string | null {
+  const t = (type ?? '').trim();
+  if (!t) return null;
+  if (/^full[- ]?time\b/i.test(t)) return 'Full-time';
+  if (/^part[- ]?time\b/i.test(t)) return 'Part-time';
+  if (/^intern(ship)?$/i.test(t)) return 'Intern';
+  return t;
+}
+
 export async function saveRoles(db: Database, companyId: string, roles: StartupRole[], now: string): Promise<void> {
   const existing = new Map((await db.prepare('SELECT id,first_seen_at FROM startup_jobs WHERE company_id=?').bind(companyId).all<{ id: string; first_seen_at: string }>()).results.map(r => [r.id, r.first_seen_at]));
   const unique = [...new Map(roles.map(r => [r.id, r])).values()];
   const statements = [db.prepare('DELETE FROM startup_jobs WHERE company_id=?').bind(companyId)];
   for (const r of unique) {
+    const pay = payTerms(r.payMin, r.payMax, r.payInterval, r.currency);
+    // Some careers pages put a count after the team, as in "Recruiting (1)".
+    const team = r.team?.replace(/\s*\(\d+\)$/, '') || null;
     statements.push(db.prepare(`INSERT INTO startup_jobs(id,company_id,title,team,location,remote,employment_type,posted_at,url,pay_min,pay_max,currency,pay_interval,summary,first_seen_at,last_seen_at)
-      VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`).bind(r.id, companyId, r.title, r.team, r.location, r.remote ? 1 : 0, r.employmentType, r.postedAt, r.url, r.payMin, r.payMax, r.currency, r.payInterval, r.summary, existing.get(r.id) ?? now, now));
+      VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`).bind(r.id, companyId, r.title, team, r.location, r.remote ? 1 : 0, employmentTypeName(r.employmentType), r.postedAt, r.url, pay.min, pay.max, r.currency, pay.period, r.summary, existing.get(r.id) ?? now, now));
   }
   await db.batch(statements);
 }

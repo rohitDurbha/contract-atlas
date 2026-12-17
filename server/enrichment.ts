@@ -449,6 +449,10 @@ export async function loadEnrichment(db: Database, jobId: string): Promise<(Enri
 // the shorter text actually sent.
 export interface PendingEnrichment { jobId: string; input: string; prompt: string; hash: string }
 
+// Pay periods used to be stored as each provider spelled them. An answer whose
+// hash differs only by that spelling is still current, so it is not asked again.
+const OLD_PERIOD_NAMES: Record<string, string> = { hour: 'hourly', year: 'annually' };
+
 // Feed roles with no stored answer, or whose prompt text changed since they
 // were enriched. Newest postings come first, so a capped run spends its calls
 // on the roles visitors see at the top of the feed.
@@ -462,7 +466,10 @@ export async function pendingEnrichment(db: Database, now = new Date()): Promise
     const job = hydrate(row);
     const input = enrichmentInput(job);
     const hash = inputHash(input);
-    if (stored.get(row.id) !== hash) out.push({ jobId: row.id, input, prompt: enrichmentPrompt(job), hash });
+    const known = stored.get(row.id);
+    const oldPeriod = OLD_PERIOD_NAMES[job.payPeriod ?? ''];
+    const oldHash = oldPeriod && known !== hash ? inputHash(enrichmentInput({ ...job, payPeriod: oldPeriod })) : null;
+    if (known !== hash && known !== oldHash) out.push({ jobId: row.id, input, prompt: enrichmentPrompt(job), hash });
   }
   return out;
 }
