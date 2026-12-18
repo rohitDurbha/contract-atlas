@@ -279,6 +279,19 @@ describe('careers pages on the company site', () => {
     expect(readSiteHtml(novisto, 'novisto.com/company/careers').roles).toEqual([]);
   });
 
+  it('reads roles a careers page links under its own jobs section, as Netris does', () => {
+    const netris = `<main><h1>Careers at Netris</h1>
+      <div class="job"><h3>Senior Software Engineer</h3><p>Remote</p><a href="https://netris.io/jobs/senior-software-engineer/">Learn more</a></div>
+      <div class="job"><h3>Sales Director, US</h3><p>Remote, US</p><a href="/jobs/sales-director-us/">Learn more</a></div>
+      <a href="/jobs/">All jobs</a><a href="/blog/why-netris/">Blog</a><a href="/jobs/senior-software-engineer/apply/">Apply</a></main>`;
+    expect(readSiteHtml(netris, 'netris.io/careers/').roles).toEqual([
+      expect.objectContaining({ id: 'site:netris.io:senior-software-engineer', title: 'Senior Software Engineer', location: 'Remote', remote: true, url: 'https://netris.io/jobs/senior-software-engineer' }),
+      expect.objectContaining({ id: 'site:netris.io:sales-director-us', title: 'Sales Director, US', location: 'Remote, US', url: 'https://netris.io/jobs/sales-director-us' }),
+    ]);
+    // A jobs section on another site, or a section that is not about jobs, never counts.
+    expect(readSiteHtml('<a href="https://other.example/jobs/engineer">Engineer</a><a href="/news/launch-day">Launch</a>', 'acme.example/careers').roles).toEqual([]);
+  });
+
   it('ignores pages with no role links and never counts other sections of the site', () => {
     expect(readSiteHtml('<a href="/careers">Careers</a><a href="/about/team-member">x</a><a href="/careers/benefits">Benefits</a>', 'acme.example/careers').roles).toEqual([]);
     expect(readSiteHtml('<a href="/careers/engineer">Engineer</a>', 'acme.example/').roles).toEqual([]);

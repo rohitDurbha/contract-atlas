@@ -571,6 +571,8 @@ async function readComeetBoard(board: string, get: Get): Promise<BoardRead> {
 const BUTTON_WORDS = /^(apply( now| here| today)?|read more|learn more|view( role| job| position| details)?|see (more|role|details)|details|more|open|join us|→|>)$/i;
 const NOT_ROLE_SLUGS = new Set(['apply', 'jobs', 'job', 'openings', 'open-positions', 'positions', 'roles', 'all', 'life', 'culture', 'benefits', 'team', 'faq', 'internships', 'general-application', 'page', 'search', 'feed', 'category', 'tag', 'values', 'our-values', 'perks', 'diversity', 'students', 'university', 'open-roles', 'interview-process', 'hiring-process', 'how-we-hire', 'life-at-work', 'privacy', 'privacy-policy']);
 // Index pages such as /careers/job-openings list roles rather than being one.
+// A section of a company site that holds one page per opening.
+const JOB_SECTION = /^(\/(?:jobs?|positions|openings|roles|vacancies|opportunities|careers))\/[^/]+$/i;
 const INDEX_SLUG = /^(job|current|open|all|see|view)[-_]?(openings|positions|roles|jobs|opportunities|vacancies)$/i;
 const TYPE_WORDS = /^(full[- ]?time|part[- ]?time|contract(or)?|temporary|intern(ship)?|freelance)$/i;
 const PLACE_WORDS = /\bremote\b|\bhybrid\b|on[- ]?site|,|\b(us|usa|uk|eu|emea|apac|india|europe|africa|americas|canada|germany|london|new york|san francisco|bay area|bengaluru|bangalore|toronto|berlin|paris|tel aviv|singapore|sydney|austin|seattle|boston|nyc|sf)\b/i;
@@ -599,8 +601,12 @@ export function readSiteHtml(html: string, board: string): BoardRead {
     try { url = new URL($(el).attr('href') ?? '', page); } catch { return; }
     if (url.protocol !== 'https:' || url.hostname.replace(/^www\./, '') !== host) return;
     const path = url.pathname.replace(/\/+$/, '');
-    if (!base || !path.startsWith(`${base}/`)) return;
-    const rest = path.slice(base.length + 1);
+    if (!base) return;
+    // Some careers pages (Netris) link each opening under a jobs section of
+    // the same site, such as /careers linking /jobs/<role>.
+    const section = path.startsWith(`${base}/`) ? base : path.match(JOB_SECTION)?.[1];
+    if (!section) return;
+    const rest = path.slice(section.length + 1);
     if (!rest || rest.includes('/') || rest.length < 4 || NOT_ROLE_SLUGS.has(rest.toLowerCase()) || INDEX_SLUG.test(rest) || /\.(pdf|png|jpe?g|svg|webp)$/i.test(rest)) return;
     matches.push({ url: `${url.origin}${path}`, slug: rest, el });
   });
