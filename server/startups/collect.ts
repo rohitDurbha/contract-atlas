@@ -107,7 +107,14 @@ export async function resolveCompany(company: StartupCompany, get: Get, stored?:
     const key = `${board.ats}:${board.board.toLowerCase()}`;
     if (tried.has(key)) return null;
     tried.add(key);
-    try { return await readBoard(board, get); } catch (error) {
+    try {
+      const read = await readBoard(board, get);
+      // A directory page names the company's website, which has to be the
+      // site the seed knows, so a namesake's page is never listed.
+      const host = (url: string) => { try { return new URL(url).hostname.replace(/^www\./, '').toLowerCase(); } catch { return null; } };
+      if (read.website && company.careersUrl && host(read.website) && host(read.website) !== host(company.careersUrl)) throw new Error(`The page belongs to ${host(read.website)}, not ${host(company.careersUrl)}.`);
+      return read;
+    } catch (error) {
       errors.set(key, describeError(error));
       return null;
     }
@@ -288,6 +295,7 @@ function publicBoardUrl(ats: Ats | null, board: string | null): string | null {
     manatal: `https://www.careers-page.com/${b}`,
     comeet: `https://${board}`,
     site: `https://${board}`,
+    yc: `https://www.ycombinator.com/companies/${b}/jobs`,
   }[ats];
 }
 

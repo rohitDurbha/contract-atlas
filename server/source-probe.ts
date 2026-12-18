@@ -42,10 +42,10 @@ export interface ProbeDeps {
   collect?: (source: SourceConfig, now: string) => Promise<Collection>;
 }
 
-const ATS_NAMES: Record<Ats, string> = { ashby: 'Ashby', greenhouse: 'Greenhouse', lever: 'Lever', workable: 'Workable', gem: 'Gem', teamtailor: 'Teamtailor', rippling: 'Rippling', recruitee: 'Recruitee', manatal: 'Manatal', comeet: 'Comeet', site: 'Careers site' };
+const ATS_NAMES: Record<Ats, string> = { ashby: 'Ashby', greenhouse: 'Greenhouse', lever: 'Lever', workable: 'Workable', gem: 'Gem', teamtailor: 'Teamtailor', rippling: 'Rippling', recruitee: 'Recruitee', manatal: 'Manatal', comeet: 'Comeet', site: 'Careers site', yc: 'Y Combinator' };
 // These boards list roles without their descriptions, so a missing
 // description there is expected rather than a parsing failure.
-const NO_DESCRIPTIONS = new Set<Ats>(['workable', 'rippling', 'comeet', 'site']);
+const NO_DESCRIPTIONS = new Set<Ats>(['workable', 'rippling', 'comeet', 'site', 'yc']);
 // Shorter text is a stub such as "See the posting", not a description.
 const MIN_DESCRIPTION = 40;
 
