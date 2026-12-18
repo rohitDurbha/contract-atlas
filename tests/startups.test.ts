@@ -536,8 +536,9 @@ describe('the company list', () => {
     expect(STARTUP_COMPANIES.find(c => c.id === 'amca')).toMatchObject({ ats: 'ashby', board: 'Amca' });
     expect(STARTUP_COMPANIES.find(c => c.id === 'beacon-software')).toMatchObject({ ats: 'ashby', board: 'beaconholdings' });
     expect(STARTUP_COMPANIES.find(c => c.id === 'pluto-security')).toMatchObject({ ats: 'comeet', board: 'pluto.security/careers/' });
-    // Both list their openings only on their YC company pages.
-    expect(STARTUP_COMPANIES.find(c => c.id === 'instinct')).toMatchObject({ ats: 'yc', board: 'instinct' });
-    expect(STARTUP_COMPANIES.find(c => c.id === 'normal')).toMatchObject({ ats: 'yc', board: 'normal' });
+    // The YC pages named instinct and normal belong to other companies
+    // (instinct-space.com and normal.ai), so neither is named.
+    expect(STARTUP_COMPANIES.find(c => c.id === 'instinct')?.ats).toBeUndefined();
+    expect(STARTUP_COMPANIES.find(c => c.id === 'normal')?.ats).toBeUndefined();
   });
 });
