@@ -313,9 +313,7 @@
    "focus": "Hardware engineering and machining data for training AI",
    "location": "SF",
    "careersUrl": "https://www.normalfactory.com/",
-   "tier": "1-10",
-   "ats": "yc",
-   "board": "normal"
+   "tier": "1-10"
   },
   {
    "id": "standard-intelligence",
@@ -372,9 +370,7 @@
    "focus": "Personal AI assistant that operates a computer for you",
    "location": "SF",
    "careersUrl": "https://instinct.com/",
-   "tier": "11-25",
-   "ats": "yc",
-   "board": "instinct"
+   "tier": "11-25"
   },
   {
    "id": "keenable",
