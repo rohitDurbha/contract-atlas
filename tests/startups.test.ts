@@ -1,6 +1,6 @@
 import { describe, it, expect, vi } from 'vitest';
 import { openSQLite } from '../server/sqlite';
-import { ATS_LIST, boardsInHtml, boardUrl, comeetApiUrl, comeetConfig, comeetMentions, hasComeetLinks, readBoard, readComeetApi, readComeetHtml, readAshby, readGreenhouse, readLever, readManatal, readRecruitee, readRippling, readSiteHtml, readTeamtailor, readWorkable } from '../server/startups/boards';
+import { ATS_LIST, boardsInHtml, boardUrl, comeetApiUrl, comeetConfig, comeetMentions, hasComeetLinks, readBoard, readComeetApi, readComeetHtml, readAshby, readGreenhouse, readLever, readManatal, readRecruitee, readRippling, readSiteHtml, readTeamtailor, readWorkable, readYcHtml, ycPay } from '../server/startups/boards';
 import { boardMatches, collectStartups, guessSlugs, resolveCompany, startupCompanies, startupJobs, startupOverview, STARTUP_COMPANIES, type StartupCompany } from '../server/startups/collect';
 import { freeFetch } from '../server/free-runtime';
 
@@ -318,6 +318,52 @@ describe('careers pages on the company site', () => {
   });
 });
 
+describe('Y Combinator company pages', () => {
+  const page = (props: unknown) => `<html><body><div id="app" data-page="${JSON.stringify({ component: 'CompanyJobsPage', props }).replace(/&/g, '&amp;').replace(/"/g, '&quot;')}"></div></body></html>`;
+  const ycInstinct = page({
+    company: { name: 'Instinct', website: 'https://instinct.com' },
+    jobPostings: [
+      { id: 101, title: 'Founding Engineer', url: '/companies/instinct/jobs/AbC12-founding-engineer', location: 'San Francisco, CA, US', type: 'Full-time', salaryRange: '$180K - $250K', role: 'Engineering', createdAt: '2026-12-01T00:00:00Z' },
+      { id: 102, title: 'Product Designer', url: 'https://www.ycombinator.com/companies/instinct/jobs/XyZ9-product-designer', location: 'Remote (US)', type: 'fulltime', salaryRange: '' },
+      { id: 103, title: 'Elsewhere', url: '/companies/other/jobs/Q1-elsewhere' },
+    ],
+  });
+
+  it('reads openings, pay and the company website from the page data', () => {
+    const read = readYcHtml(ycInstinct, 'instinct');
+    expect(read).toMatchObject({ boardName: 'Instinct', website: 'https://instinct.com' });
+    expect(read.roles).toEqual([
+      expect.objectContaining({ id: 'yc:instinct:AbC12', title: 'Founding Engineer', team: 'Engineering', location: 'San Francisco, CA, US', remote: false, employmentType: 'Full-time', payMin: 180000, payMax: 250000, currency: 'USD', payInterval: 'year', postedAt: '2026-12-01T00:00:00.000Z', url: 'https://www.ycombinator.com/companies/instinct/jobs/AbC12-founding-engineer' }),
+      expect.objectContaining({ id: 'yc:instinct:XyZ9', title: 'Product Designer', remote: true, employmentType: 'Full-time', payMin: null }),
+    ]);
+  });
+
+  it('falls back to role links when the page carries no data', () => {
+    const html = '<a href="/companies/normal/jobs/Ab1-machinist">Machinist</a><a href="/companies/normal/jobs/Ab1-machinist">Apply</a><a href="/companies/normal">Normal</a>';
+    expect(readYcHtml(html, 'normal').roles).toEqual([expect.objectContaining({ id: 'yc:normal:Ab1', title: 'Machinist', url: 'https://www.ycombinator.com/companies/normal/jobs/Ab1-machinist' })]);
+  });
+
+  it('reads pay written as hourly or thousands and drops pay it cannot place', () => {
+    expect(ycPay('$90/hr - $120/hr')).toEqual({ payMin: 90, payMax: 120, currency: 'USD', payInterval: 'hour' });
+    expect(ycPay('€60K – €80K')).toMatchObject({ payMin: 60000, payMax: 80000, currency: 'EUR', payInterval: 'year' });
+    expect(ycPay('$500 - $900')).toMatchObject({ payMin: null });
+    expect(ycPay('0.5% - 1.0%')).toMatchObject({ payMin: null });
+  });
+
+  it('reads a named YC page only when it belongs to the company the seed knows', async () => {
+    const instinct: StartupCompany = { id: 'instinct', name: 'Instinct', focus: '', location: 'SF', careersUrl: 'https://instinct.com/', ats: 'yc', board: 'instinct', noGuess: true };
+    const web = fakeWeb({ 'https://www.ycombinator.com/robots.txt': 'User-agent: *\nDisallow: /search', 'https://www.ycombinator.com/companies/instinct/jobs': ycInstinct, 'https://instinct.com/': '<p>Hi</p>' });
+    const ok = await resolveCompany(instinct, web.get);
+    expect(ok).toMatchObject({ status: 'ok', board: { ats: 'yc', board: 'instinct' }, message: '2 open roles on yc' });
+    const namesake = await resolveCompany({ ...instinct, careersUrl: 'https://instinct.example/' }, fakeWeb({ 'https://www.ycombinator.com/companies/instinct/jobs': ycInstinct }).get);
+    expect(namesake.status).toBe('no-board');
+    expect(namesake.message).toContain('The page belongs to instinct.com, not instinct.example.');
+    const blocked = fakeWeb({ 'https://www.ycombinator.com/robots.txt': 'User-agent: *\nDisallow: /companies', 'https://www.ycombinator.com/companies/instinct/jobs': ycInstinct });
+    expect((await resolveCompany({ ...instinct, careersUrl: undefined }, blocked.get)).message).toContain('disallows automated reading');
+    expect(blocked.calls).not.toContain('https://www.ycombinator.com/companies/instinct/jobs');
+  });
+});
+
 describe('matching a company to a board', () => {
   const acme: StartupCompany = { id: 'acme', name: 'Acme Robotics', focus: 'Rockets', location: 'SF', careersUrl: 'https://www.acmerockets.com/careers' };
 
@@ -481,7 +527,7 @@ describe('the company list', () => {
 
   it('names a supported board system and a slug for every seeded board', () => {
     const seeded = STARTUP_COMPANIES.filter(c => c.ats || c.board);
-    expect(seeded.every(c => c.ats && ATS_LIST.includes(c.ats) && c.board && c.board.trim() === c.board)).toBe(true);
+    expect(seeded.every(c => c.ats && (ATS_LIST.includes(c.ats) || c.ats === 'yc') && c.board && c.board.trim() === c.board)).toBe(true);
     expect(STARTUP_COMPANIES.find(c => c.id === 'radiant')).toMatchObject({ ats: 'ashby', board: 'radiant-industries', noGuess: true });
     expect(STARTUP_COMPANIES.find(c => c.id === 'stoke-space')).toMatchObject({ ats: 'greenhouse', board: 'stokespacetechnologies' });
     expect(STARTUP_COMPANIES.find(c => c.id === 'bitwise')).toMatchObject({ ats: 'rippling', board: 'bitwise-asset-management-inc' });
@@ -490,5 +536,8 @@ describe('the company list', () => {
     expect(STARTUP_COMPANIES.find(c => c.id === 'amca')).toMatchObject({ ats: 'ashby', board: 'Amca' });
     expect(STARTUP_COMPANIES.find(c => c.id === 'beacon-software')).toMatchObject({ ats: 'ashby', board: 'beaconholdings' });
     expect(STARTUP_COMPANIES.find(c => c.id === 'pluto-security')).toMatchObject({ ats: 'comeet', board: 'pluto.security/careers/' });
+    // Both list their openings only on their YC company pages.
+    expect(STARTUP_COMPANIES.find(c => c.id === 'instinct')).toMatchObject({ ats: 'yc', board: 'instinct' });
+    expect(STARTUP_COMPANIES.find(c => c.id === 'normal')).toMatchObject({ ats: 'yc', board: 'normal' });
   });
 });

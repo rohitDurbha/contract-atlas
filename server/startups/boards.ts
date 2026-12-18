@@ -10,7 +10,9 @@ import { describeError, robotsAllowed } from '../adapters.js';
 // 'site' is a company's own careers page that lists each opening as a link
 // to its own page there. It is only found by reading a careers page, so it
 // stays out of ATS_LIST and can never be named for an added contract source.
-export type Ats = 'ashby' | 'greenhouse' | 'lever' | 'workable' | 'gem' | 'teamtailor' | 'rippling' | 'recruitee' | 'manatal' | 'comeet' | 'site';
+// 'yc' is a company's jobs page on Y Combinator's company directory, which
+// only startups list, so it stays out of ATS_LIST for the same reason.
+export type Ats = 'ashby' | 'greenhouse' | 'lever' | 'workable' | 'gem' | 'teamtailor' | 'rippling' | 'recruitee' | 'manatal' | 'comeet' | 'site' | 'yc';
 export const ATS_LIST: Ats[] =['ashby', 'greenhouse', 'lever', 'workable', 'gem', 'teamtailor', 'rippling', 'recruitee', 'manatal', 'comeet'];
 
 export interface StartupRole {
@@ -34,7 +36,12 @@ export interface StartupRole {
 }
 
 export interface Board { ats: Ats; board: string }
-export interface BoardRead { roles: StartupRole[]; boardName: string | null; text: string }
+export interface BoardRead {
+  roles: StartupRole[]; boardName: string | null; text: string;
+  /** The company website a directory page names, so a page that belongs to a
+   * different company with the same name can be turned down. */
+  website?: string | null;
+}
 export type Get = (url: string) => Promise<string>;
 
 // The site links every role to its original posting, so only a short
@@ -678,6 +685,98 @@ async function readSiteBoard(board: string, get: Get): Promise<BoardRead> {
   return read;
 }
 
+// ---- Y Combinator company jobs pages ----
+// Some YC startups have no hosted board and list their openings only on
+// their YC company page. The page carries its data as JSON in a data-page
+// attribute, and every opening also has a link of the form
+// /companies/<slug>/jobs/<id>-<title>, which is the fallback.
+const YC_ORIGIN = 'https://www.ycombinator.com';
+export function ycPage(board: string): string {
+  return `${YC_ORIGIN}/companies/${enc(board)}/jobs`;
+}
+function findKey(value: unknown, key: string, depth = 0): unknown {
+  if (!value || typeof value !== 'object' || depth > 8) return undefined;
+  if (!Array.isArray(value) && key in (value as Row)) return (value as Row)[key];
+  for (const child of Object.values(value as Row)) {
+    const found = findKey(child, key, depth + 1);
+    if (found !== undefined) return found;
+  }
+  return undefined;
+}
+// "$140K - $200K", "$90/hr" or "€60K – €80K". Thousands mean a yearly salary.
+export function ycPay(text: unknown): Pick<StartupRole, 'payMin' | 'payMax' | 'currency' | 'payInterval'> {
+  const none = { payMin: null, payMax: null, currency: null, payInterval: null };
+  const t = String(text ?? '');
+  const figures = [...t.matchAll(/([$€£])\s?(\d+(?:\.\d+)?)\s?([kKmM])?/g)];
+  if (!figures.length) return none;
+  const value = (m: RegExpMatchArray) => Number(m[2]) * (/k/i.test(m[3] ?? '') ? 1_000 : /m/i.test(m[3] ?? '') ? 1_000_000 : 1);
+  const min = value(figures[0]), max = figures[1] ? value(figures[1]) : min;
+  if (!(min > 0) || max < min) return none;
+  const currency = { $: 'USD', '€': 'EUR', '£': 'GBP' }[figures[0][1]] ?? null;
+  const payInterval = /\/\s?(hr|hour)|hourly/i.test(t) ? 'hour' : /month/i.test(t) ? 'month' : min >= 20_000 ? 'year' : null;
+  return payInterval ? { payMin: min, payMax: max, currency, payInterval } : none;
+}
+function ycType(value: unknown): string | null {
+  const v = String(value ?? '').toLowerCase().replace(/[^a-z]/g, '');
+  return { fulltime: 'Full-time', parttime: 'Part-time', contract: 'Contract', internship: 'Internship', intern: 'Internship' }[v] ?? null;
+}
+export function readYcHtml(html: string, board: string): BoardRead {
+  const $ = load(html);
+  let data: unknown;
+  $('[data-page]').each((_, el) => {
+    if (data) return;
+    try { data = JSON.parse($(el).attr('data-page') ?? ''); } catch { /* not the page data */ }
+  });
+  const company = findKey(data, 'company') as Row | undefined;
+  const website = typeof company?.website === 'string' ? company.website : null;
+  const boardName = typeof company?.name === 'string' ? company.name : $('meta[property="og:title"]').attr('content')?.replace(/\s*[|:-].*$/, '').trim() || null;
+  const slugPath = `/companies/${board.toLowerCase()}/jobs/`;
+  const roleUrl = (href: unknown): string | null => {
+    try {
+      const u = new URL(String(href ?? ''), YC_ORIGIN);
+      return u.hostname.endsWith('ycombinator.com') && u.pathname.toLowerCase().startsWith(slugPath) && u.pathname.length > slugPath.length ? `${YC_ORIGIN}${u.pathname}` : null;
+    } catch { return null; }
+  };
+  const roles: StartupRole[] = [];
+  const add = (role: Omit<StartupRole, 'id'>) => {
+    const id = `yc:${board.toLowerCase()}:${role.url.slice(YC_ORIGIN.length + slugPath.length).split('-')[0]}`;
+    if (role.title && !roles.some(r => r.id === id)) roles.push({ id, ...role });
+  };
+  const postings = findKey(data, 'jobPostings');
+  if (Array.isArray(postings)) {
+    for (const p of postings as Row[]) {
+      const url = roleUrl(p.url ?? p.jobUrl ?? p.path);
+      if (!url) continue;
+      const location = String(p.location ?? p.locations ?? '').trim() || 'Not listed';
+      add({
+        title: plain(String(p.title ?? '')), team: typeof p.role === 'string' ? p.role : null, location,
+        remote: REMOTE_WORDS.test(location) || /remote/i.test(String(p.remote ?? '')), employmentType: ycType(p.type ?? p.jobType),
+        postedAt: iso(p.createdAt ?? p.postedAt ?? p.lastActive), url, summary: clip(plain(String(p.description ?? ''))),
+        ...ycPay(p.salaryRange ?? p.salary),
+      });
+    }
+  }
+  if (!roles.length) {
+    $('a[href]').each((_, el) => {
+      const url = roleUrl($(el).attr('href'));
+      const title = url ? squash($(el).text()) : '';
+      if (url && title && !BUTTON_WORDS.test(title) && title.length <= 120) add({ title, team: null, location: 'Not listed', remote: false, employmentType: null, postedAt: null, url, payMin: null, payMax: null, currency: null, payInterval: null, summary: '' });
+    });
+  }
+  return { roles, boardName, text: '', website };
+}
+async function readYcBoard(board: string, get: Get): Promise<BoardRead> {
+  let robots: string | null = null;
+  try { robots = await get(`${YC_ORIGIN}/robots.txt`); } catch { /* no robots file */ }
+  const page = ycPage(board);
+  if (robots && !robots.includes('<html') && !robotsAllowed(robots, new URL(page).pathname)) throw new Error('The YC company page disallows automated reading.');
+  const html = await get(page);
+  const read = readYcHtml(html, board);
+  // An empty list is a real answer only when the page carried its data.
+  if (!read.roles.length && !/data-page/.test(html)) throw new Error(`The YC company page (${html.length} characters) listed no openings and carried no page data.`);
+  return read;
+}
+
 // Keeps the network cause Node's fetch hides behind a bare "fetch failed".
 function describe(error: unknown): string {
   return error instanceof Error ? describeError(error) : String(error);
@@ -698,6 +797,7 @@ export function boardUrl({ ats, board }: Board): string {
     case 'manatal': return `https://api.manatal.com/open/v3/career-page/${b}/jobs/?page_size=100`;
     case 'comeet': return comeetPage(board);
     case 'site': return sitePage(board);
+    case 'yc': return ycPage(board);
   }
 }
 
@@ -721,6 +821,7 @@ export async function readBoard(target: Board, get: Get): Promise<BoardRead> {
   if (target.ats === 'manatal') return readManatalBoard(target.board, get);
   if (target.ats === 'comeet') return readComeetBoard(target.board, get);
   if (target.ats === 'site') return readSiteBoard(target.board, get);
+  if (target.ats === 'yc') return readYcBoard(target.board, get);
   const body = await get(boardUrl(target));
   if (target.ats === 'teamtailor') {
     if (!/<rss|<channel/i.test(body)) throw new Error('Not a Teamtailor feed.');
