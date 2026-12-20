@@ -535,6 +535,8 @@ describe('the company list', () => {
     // Both moved to Ashby after their Greenhouse boards went away.
     expect(STARTUP_COMPANIES.find(c => c.id === 'amca')).toMatchObject({ ats: 'ashby', board: 'Amca' });
     expect(STARTUP_COMPANIES.find(c => c.id === 'beacon-software')).toMatchObject({ ats: 'ashby', board: 'beaconholdings' });
+    // Lumaril's postings apply through jobs.lever.co/lumaril-corporation.
+    expect(STARTUP_COMPANIES.find(c => c.id === 'lumaril')).toMatchObject({ ats: 'lever', board: 'lumaril-corporation' });
     expect(STARTUP_COMPANIES.find(c => c.id === 'pluto-security')).toMatchObject({ ats: 'comeet', board: 'pluto.security/careers/' });
     // The YC pages named instinct and normal belong to other companies
     // (instinct-space.com and normal.ai), so neither is named.

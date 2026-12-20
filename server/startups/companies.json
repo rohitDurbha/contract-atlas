@@ -387,7 +387,9 @@
    "name": "Lumaril",
    "focus": "Software that optimizes factory control systems to increase yield",
    "location": "NYC",
-   "tier": "11-25"
+   "tier": "11-25",
+   "ats": "lever",
+   "board": "lumaril-corporation"
   },
   {
    "id": "neion-bio",
