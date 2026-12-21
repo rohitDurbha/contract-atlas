@@ -5,7 +5,7 @@ import * as schema from './schema.js';
 import { SOURCES, RETIRED_SOURCE_IDS } from './sources.js';
 import seed from './seed.json' with { type: 'json' };
 import type { Job, Feed, Source } from '../src/types.js';
-import { feedCutoff, PERMANENT_TYPES } from './policy.js';
+import { feedCutoff, permanentRoleSql } from './policy.js';
 import type { Database, Statement } from './database.js';
 
 const DDL = [
@@ -143,9 +143,8 @@ function baseScopeSql(prefix:string,now:Date):string {
   const title=`(' ' || lower(replace(replace(replace(replace(${prefix}title,'-',' '),'/',' '),'(',' '),')',' ')) || ' ')`;
   const terms=['software','developer','programmer','frontend','front end','backend','back end','full stack','fullstack','devops','devsecops','site reliability','sre','data','analytics','business intelligence','database','machine learning','deep learning','artificial intelligence','ai','ml','llm','nlp','computer vision','research','researcher','applied scientist','qa engineer','sdet','test automation','cloud engineer','platform engineer','bioinformatics','computational','statistician'];
   const related=terms.map(term=>`${title} LIKE '% ${term} %'`).join(' OR ');
-  const permanent=PERMANENT_TYPES.map(t=>`'${t}'`).join(',');
   // Datacenter facilities and data-entry clerical work are outside this technical feed.
-  return `${prefix}active=1 AND julianday(${prefix}posted_at)>=julianday('${feedCutoff(now).toISOString()}') AND julianday(${prefix}posted_at)<=julianday('${now.toISOString()}') AND (${related}) AND ${title} NOT LIKE '% data center %' AND ${title} NOT LIKE '% datacenter %' AND ${title} NOT LIKE '% data entry %' AND lower(trim(coalesce(json_extract(${prefix}data,'$.employmentType'),''))) NOT IN (${permanent})`;
+  return `${prefix}active=1 AND julianday(${prefix}posted_at)>=julianday('${feedCutoff(now).toISOString()}') AND julianday(${prefix}posted_at)<=julianday('${now.toISOString()}') AND (${related}) AND ${title} NOT LIKE '% data center %' AND ${title} NOT LIKE '% datacenter %' AND ${title} NOT LIKE '% data entry %' AND ${title} NOT LIKE '% data centre %' AND ${title} NOT LIKE '% datacentre %' AND NOT ${permanentRoleSql(prefix)}`;
 }
 // Reposted openings share a company, title and location. The newest posting
 // in scope keeps the listing and every other in-scope copy is flagged.

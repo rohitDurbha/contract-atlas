@@ -35,8 +35,32 @@ export function retentionCutoff(now: Date | string = new Date()): Date {
 
 // Mixed staffing boards also post permanent and direct-hire roles. This is a
 // contract feed, so those are dropped. Contract-to-hire style roles stay.
-export const PERMANENT_TYPES = ['perm', 'permanent', 'direct placement', 'direct hire', 'full time', 'full-time', 'permanent placement'];
+export const PERMANENT_TYPES = ['permanent placement', 'direct placement', 'direct hire', 'permanent', 'full time', 'full-time', 'perm'];
+
+// Boards also join these labels, such as "Permanent/Direct Hire" or "Full-Time,
+// Permanent". A label is permanent when nothing is left once every permanent
+// term and separator is taken out, so "Full Time/Contract" and "Contract, perm
+// possible" stay. Longer terms come first because "perm" is part of "permanent".
+const SEPARATORS = ['/', ',', '|', '&', '-', ' '];
 
 export function isPermanentRole(employmentType: string | null | undefined): boolean {
-  return PERMANENT_TYPES.includes(String(employmentType ?? '').trim().toLowerCase());
+  const label = String(employmentType ?? '').trim().toLowerCase();
+  return label !== '' && [...PERMANENT_TYPES, ...SEPARATORS].reduce((rest, term) => rest.replaceAll(term, ''), label) === '';
+}
+
+/** The same rule as SQL, for a jobs table prefix such as 'j.' or ''. */
+export function permanentRoleSql(prefix = ''): string {
+  const label = `lower(trim(coalesce(json_extract(${prefix}data,'$.employmentType'),'')))`;
+  const rest = [...PERMANENT_TYPES, ...SEPARATORS].reduce((sql, term) => `replace(${sql},'${term}','')`, label);
+  return `(${label}<>'' AND ${rest}='')`;
+}
+
+// Tundra files fixed-term openings under "Permanent/Direct Hire" and gives the
+// length only in the title or the text, as in "12-month term" or "Contract for
+// 1 year". Lengths of commercial agreements, such as a three-year term, are
+// not matched.
+const FIXED_TERM = /\b\d{1,2}[- ]months?[- ](?:fixed[- ])?(?:term|contract)\b|\bcontract for \d{1,2} (?:months?|years?)\b/i;
+
+export function statesFixedTerm(...texts: string[]): boolean {
+  return texts.some(text => FIXED_TERM.test(text));
 }

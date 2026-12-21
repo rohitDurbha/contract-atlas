@@ -19,6 +19,12 @@ describe('staffing board completeness',()=>{
   const r=await tundraFeed(tundra,now,async url=>url.includes('/country?')?env([{id:504,name:'Canada'}]):env([row(new URL(url).searchParams.get('page')==='1'?1:2)],2,2));
   expect(r.complete).toBe(true);expect(r.jobs).toHaveLength(2);expect(r.jobs[0]).toMatchObject({employmentType:'Permanent',country:'CA',title:'IT – Developer',postedAt:'2026-10-08T20:28:13.000Z'});
  });
+ it('reads a fixed term from the text of a Tundra role filed as permanent',async()=>{
+  const post=(id:number,title:string,text:string)=>({...row(id),title:{rendered:title},content:{rendered:`<div class="job-info"><div><i class="ph-suitcase"></i><span>Permanent/Direct Hire</span></div></div><p>${text}</p>`}});
+  const rows=[post(1,'Software Developer (12-month term)','Employment Type: 12-month term, full-time'),post(2,'Head of Operations','Temporary full-time position, Contract for 1 year'),post(3,'Sales Director','Net revenue over a three-year term'),post(4,'Data Engineer','Permanent, Full Time')];
+  const r=await tundraFeed(tundra,now,async url=>url.includes('/country?')?env([]):env(rows));
+  expect(r.jobs.map(j=>j.employmentType)).toEqual(['Fixed-term contract','Fixed-term contract','Permanent/Direct Hire','Permanent/Direct Hire']);
+ });
  it('retains partial data when a later Tundra page fails; rejects repeated pages',async()=>{
   let r=await tundraFeed(tundra,now,async url=>{if(url.includes('/country?'))return env([]);if(url.includes('page=2&'))throw Error('503');return env([row(1)],2,2);});expect(r.complete).toBe(false);expect(r.jobs).toHaveLength(1);
   r=await tundraFeed(tundra,now,async url=>url.includes('/country?')?env([]):env([row(1)],2,2));expect(r.complete).toBe(false);

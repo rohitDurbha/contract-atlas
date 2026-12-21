@@ -3,7 +3,7 @@ import type { Job } from '../src/types.js';
 import type { SourceConfig } from './sources.js';
 import type { Collection } from './adapters.js';
 import { makeJob, safeUrl, workMode } from './normalize.js';
-import { feedCutoff, isPermanentRole, FEED_WINDOW_DAYS } from './policy.js';
+import { feedCutoff, isPermanentRole, statesFixedTerm, FEED_WINDOW_DAYS } from './policy.js';
 type Reader=(url:string)=>Promise<string>;
 function finish(jobs:Job[],total:number,complete:boolean,label:string):Collection {
   const unique=[...new Map(jobs.map(j=>[j.id,j])).values()];
@@ -75,6 +75,7 @@ export async function tundraFeed(source:SourceConfig,now:string,read:Reader):Pro
         const job=makeJob(source,{sourceJobId:String(row.meta?._matador_source_id || row.id || ''),title:row.title?.rendered || '',applyUrl:row.link || '',
           description:$.html(),location,country,employmentType:type || 'Not specified',workMode:workMode(location),
           postedAt:row.date_gmt && !row.date_gmt.startsWith('0000')?row.date_gmt+'Z':null},now);
+        if(job && isPermanentRole(job.employmentType) && statesFixedTerm(job.title,job.description))job.employmentType='Fixed-term contract';
         if(job)jobs.push(job);else valid=false;
       }
     }
