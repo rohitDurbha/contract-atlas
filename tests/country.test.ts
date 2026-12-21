@@ -68,6 +68,8 @@ describe('country filter', () => {
 describe('role categories', () => {
   it('does not read a word inside another word', () => {
     expect(['Senior PLC Programmer', 'Senior SDET', 'Linux Administrator', 'QA Tester'].map(t => classify(t))).toEqual(Array(4).fill('Engineering & IT'));
+    expect(['AI Red Teamer III', 'AI Pen Tester', 'Senior Full-Stack Lead', 'Développeur Full stack', 'Solution Architect – II – AWS / Agentic AI'].map(t => classify(t))).toEqual(Array(5).fill('Engineering & IT'));
+    expect(['AI Coach', 'Data Architect', 'Architectural Drafter'].map(t => classify(t))).toEqual(['Business & Operations', 'Data & Analytics', 'Business & Operations']);
     expect(classify('Integrated Production Writer')).toBe('Business & Operations');
     expect(classify('AI Product Manager')).toBe('Product & Operations');
     expect(classify('Programs Lead')).toBe('Product & Operations');

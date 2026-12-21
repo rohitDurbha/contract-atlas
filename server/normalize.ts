@@ -26,6 +26,9 @@ export function classify(title: string, sourceCategory = ''): string {
   if (/market|content|communication|brand|sales/.test(t)) return 'Marketing & Sales';
   if (/finance|account|financial|audit|bank/.test(t)) return 'Finance & Accounting';
   if (/clinical|\blabs?\b|\blaborator|scient|medical|health|pharma|research/.test(t)) return 'Science & Healthcare';
+  // Technical titles with none of the words above, checked last so that an
+  // AI product manager or a bank's data role keeps its own category.
+  if (/\bfull[- ]?stack\b|\bd[ée]veloppeu(r|se)s?\b|\barchitects?\b|\bred team(er|ing)?s?\b|\bpen(etration)? test(er|ing)?s?\b|\bopenshift\b|\bkubernetes\b/.test(t)) return 'Engineering & IT';
   return 'Business & Operations';
 }
 export function safeUrl(value: unknown, base: string): string | null {
