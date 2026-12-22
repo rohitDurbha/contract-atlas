@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { countryCode, jobCountry, placeCountry } from '../server/country';
+import { countryCode, jobCountry, placeCountry, titleCountry } from '../server/country';
 import { openSQLite } from '../server/sqlite';
 import { ensureDB, jobFeed, jobStatement } from '../server/db';
 import { classify, makeJob } from '../server/normalize';
@@ -34,6 +34,26 @@ describe('country names', () => {
     expect(jobCountry('Not specified', 'Somewhere', 'US')).toBe('Not specified');
     expect(jobCountry('- None Specified -', 'Somewhere', 'US')).toBe('Not specified');
     expect(jobCountry('Worldwide', 'Worldwide', 'US')).toBe('Worldwide');
+  });
+
+  it('reads an offshore country a title tags, since some boards list the recruiting office as the location', () => {
+    // Titles from the Dec 22 snapshot, where each sat under the United States.
+    const cases: Record<string, string | null> = {
+      'Cognos Developer – INTL India': 'IN', 'Front End Web Developer - INTL INDIA': 'IN', 'SSRS Developer - INTL Brazil': 'BR',
+      'Data Work Package Lead - INTL Brazil': 'BR', 'India - C++ / SQL Developer': 'IN', 'Data Scientist III- India': 'IN',
+      'Sr Data Engineer- INDIA': 'IN', 'Full Stack Software Engineer (India)': 'IN', 'COPY - Data Loss Prevention Engineer (DLP) – INTL India': 'IN',
+      'Full Stack Developer (.NET/React) – Security Remediation & Modernization- INTL Colombia/Brazil': 'CO',
+      'Java Engineer, AI-Assisted Development (Bangalore, India)*': 'IN',
+      // No country named, a US state, or a country that is not set off as a tag.
+      '.Net Developer - INTL': null, 'Contract Data Analyst - INTL LATAM': null, 'Field Engineer - New Mexico': null,
+      'INTL Field Engineer - New Mexico': null, 'Indiana Data Analyst': null, 'Brazilian Portuguese Linguist': null,
+      'Mexico City Program Coordinator': null, 'Software Engineer': null,
+    };
+    for (const [title, code] of Object.entries(cases)) expect([title, titleCountry(title)]).toEqual([title, code]);
+    expect(jobCountry(undefined, 'Orlando, FL', 'US', 'Cognos Developer – INTL India')).toBe('IN');
+    expect(jobCountry('US', 'Phoenix, AZ', 'US', 'SSRS Developer - INTL Brazil')).toBe('BR');
+    expect(jobCountry(undefined, 'Seattle, WA', 'US', '.Net Developer - INTL')).toBe('US');
+    expect(jobCountry(undefined, 'Hyderabad, TG', 'US', 'Power BI Developer')).toBe('IN');
   });
 });
 

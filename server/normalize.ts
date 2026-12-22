@@ -68,7 +68,7 @@ export function makeJob(source: SourceConfig, input: Partial<Job> & { sourceJobI
     company: source.company,
     title,
     location: input.location?.trim() || 'Location not specified',
-    country: jobCountry(input.country, input.location ?? '', source.country),
+    country: jobCountry(input.country, input.location ?? '', source.country, title),
     workMode: input.workMode || 'Unspecified',
     employmentType: plainText(input.employmentType) || 'Contract',
     category: classify(title, input.category),

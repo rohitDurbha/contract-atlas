@@ -73,10 +73,36 @@ export function placeCountry(location: string): string | null {
   return CODE_REGIONS.get(last) ?? REGIONS.get(key(last)) ?? (/^(US|UK|GB)$/.test(last) || last.length > 2 ? countryCode(last) : null);
 }
 
-/** The country stored for a role. The source's own country is used only when
- * the listing says nothing about where it is. */
-export function jobCountry(stated: string | null | undefined, location: string, fallback: string): string {
-  const found = countryCode(stated) ?? placeCountry(location);
+// Countries that staffing boards tag in a title when they hire offshore, such
+// as Insight Global's "Cognos Developer - INTL India", whose location is the
+// US office that recruits for it. Only these are read, so a title naming a US
+// state or a common word that is also a country is never moved.
+const OFFSHORE = ['India', 'Brazil', 'Colombia', 'Mexico', 'Philippines', 'Poland', 'Argentina', 'Costa Rica', 'Chile', 'Peru', 'Guatemala', 'Romania', 'Ukraine', 'Vietnam', 'Malaysia', 'Pakistan', 'Portugal', 'Uruguay'];
+const OFFSHORE_WORD = new RegExp(`(?<!new )\\b(${OFFSHORE.join('|')})\\b`, 'gi');
+const INTL = /\bINTL\b|\bintl\.|\binternational\b/i;
+
+/** The offshore country a title tags, or null. A country counts when the title
+ * also says INTL, or when the country is set off at the start ("India - C++
+ * Developer") or the end ("Data Engineer - INDIA", "(Bangalore, India)"). The
+ * first country named wins, so "INTL Colombia/Brazil" is Colombia. */
+export function titleCountry(title: string | null | undefined): string | null {
+  const text = String(title ?? '').replace(/[*\s]+$/, '');
+  const intl = INTL.test(text);
+  for (const match of text.matchAll(OFFSHORE_WORD)) {
+    const before = text.slice(0, match.index).trimEnd();
+    const after = text.slice(match.index! + match[0].length).trimStart();
+    const leads = !before && /^[-\u2013\u2014:|]/.test(after);
+    const ends = /[-\u2013\u2014(,/]$/.test(before) && /^\)?$/.test(after);
+    if (intl || leads || ends) return countryCode(match[1]);
+  }
+  return null;
+}
+
+/** The country stored for a role. An offshore country tagged in the title comes
+ * first, then the country the listing states, then its location, and the
+ * source's own country only when the listing says nothing about where it is. */
+export function jobCountry(stated: string | null | undefined, location: string, fallback: string, title?: string | null): string {
+  const found = titleCountry(title) ?? countryCode(stated) ?? placeCountry(location);
   if (found) return found;
   if (!stated) return countryCode(fallback) ?? fallback;
   return /specified|unknown/i.test(stated) ? 'Not specified' : stated;

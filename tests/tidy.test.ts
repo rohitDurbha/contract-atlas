@@ -17,12 +17,15 @@ describe('roles saved by an earlier refresh', () => {
       await jobStatement(db, { ...job('typo'), payMin: 700, country: 'Not specified' }).run();
       await jobStatement(db, { ...job('weekly'), payMin: 20, payMax: 27.5, payPeriod: 'weekly', country: 'United States' }).run();
       await jobStatement(db, job('clean')).run();
-      expect(await tidyStoredJobs(db)).toBe(2);
+      await jobStatement(db, { ...job('offshore'), title: 'Cognos Developer - INTL India', payMin: 11, location: 'Orlando, FL', country: 'US' }).run();
+      expect(await tidyStoredJobs(db)).toBe(3);
       expect(await tidyStoredJobs(db)).toBe(0);
       const feed = await jobFeed(db, new URLSearchParams('country=US'));
       expect(Object.fromEntries(feed.jobs.map(j => [j.sourceJobId, [j.payMin, j.payMax, j.payPeriod, j.lastSeenAt]]))).toEqual({
         typo: [null, null, null, now], weekly: [20, 27.5, 'hour', now], clean: [60, null, 'hour', now],
       });
+      const india = await jobFeed(db, new URLSearchParams('country=IN'));
+      expect(india.jobs.map(j => [j.sourceJobId, j.country])).toEqual([['offshore', 'IN']]);
     } finally { close(); }
   });
 });
