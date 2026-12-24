@@ -4,6 +4,7 @@ import { ensureDB, jobStatement, markDuplicates } from '../server/db';
 import { makeJob } from '../server/normalize';
 import { SOURCES } from '../server/sources';
 import { marketTrends, MAX_TREND_WEEKS } from '../server/trends';
+import { skillMomentum } from '../server/momentum';
 
 const DAY = 86_400_000;
 // A Friday, so week buckets start on the Mondays before it.
@@ -37,7 +38,7 @@ describe('market trends', () => {
   it('counts only roles the site lists inside the window', async () => {
     const t = await marketTrends(sqlite.db, { weeks: 8, now });
     expect(t.window.weeks).toBe(8);
-    expect(t.totals).toEqual({ roles: 6, companies: 2, withHourlyPay: 4 });
+    expect(t.totals).toEqual({ roles: 6, companies: 2, withHourlyPay: 4, withSkills: 6 });
     expect(t.categories).toEqual([
       { name: 'Engineering & IT', roles: 4, share: 0.667 },
       { name: 'Data & Analytics', roles: 2, share: 0.333 },
@@ -84,5 +85,34 @@ describe('market trends', () => {
     const empty = await marketTrends(sqlite.db, { company: 'Nobody', now });
     expect(empty.totals.roles).toBe(0);
     expect(empty.pay.overall).toEqual([]);
+  });
+});
+
+describe('skill shares when some sources list no skills', () => {
+  const sqlite = openSQLite(':memory:');
+
+  beforeAll(async () => {
+    await ensureDB(sqlite.db);
+    await sqlite.db.prepare('DELETE FROM jobs').run();
+    const add = (id: string, posted: number, skills: string[]) =>
+      jobStatement(sqlite.db, makeJob(SOURCES[0], { sourceJobId: id, title: 'Data Engineer ' + id, applyUrl: 'https://example.com/jobs/' + id, postedAt: daysAgo(posted), description: 'Contract role.', skills }, now.toISOString())!).run();
+    // The prior window has two roles and both list SQL. The recent window has
+    // two roles that list SQL as well, plus six from a board that lists no
+    // skills at all. SQL is just as common among roles that name skills.
+    await add('p1', 35, ['SQL']);
+    await add('p2', 40, ['SQL', 'Python']);
+    await add('r1', 2, ['SQL']);
+    await add('r2', 3, ['SQL', 'Spark']);
+    for (let i = 0; i < 6; i++) await add('blank' + i, 4 + i, []);
+    await markDuplicates(sqlite.db, now);
+  });
+  afterAll(() => sqlite.close());
+
+  it('reads shares over roles that list skills, so a board without skills does not look like falling demand', async () => {
+    const t = await marketTrends(sqlite.db, { weeks: 8, now });
+    expect(t.totals).toMatchObject({ roles: 10, withSkills: 4 });
+    expect(t.skillWindows).toEqual({ recent: 2, prior: 2 });
+    expect(t.topSkills[0]).toEqual({ name: 'SQL', roles: 4, share: 1, recent: 2, prior: 2 });
+    expect(skillMomentum(2, 2, t.skillWindows.recent, t.skillWindows.prior)).toBe('steady');
   });
 });

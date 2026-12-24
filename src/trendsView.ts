@@ -41,6 +41,15 @@ export function skillSeries(trends: MarketTrends): SkillPoint[] {
   }));
 }
 
+// Some boards list no skills, so shares are read over the roles that list at
+// least one. The sentence says how many roles that is, so readers can judge it.
+export function skillBasis(trends: MarketTrends): string {
+  const { roles, withSkills } = trends.totals;
+  if (!roles) return 'No roles were posted in this window.';
+  if (withSkills === roles) return 'Share of roles that mention each skill.';
+  return `Share of the ${withSkills.toLocaleString('en-US')} roles that list skills (out of ${roles.toLocaleString('en-US')} posted) that mention each skill. The other roles come from boards that list no skills.`;
+}
+
 export interface PayPoint { category: string; roles: number; band: [number, number]; median: number; min: number; max: number }
 // Hourly pay per category in one currency, as the middle half of listed rates
 // (the 25th to 75th percentile) with the median, highest median first.

@@ -6,7 +6,7 @@ import { Bar, BarChart, CartesianGrid, Line, LineChart, ResponsiveContainer, Too
 import { ArrowDownRight, ArrowUpRight, Minus, Sparkles } from 'lucide-react';
 import type { MarketTrends } from '../server/trends';
 import type { StoredSummary } from '../server/market-summary';
-import { DEFAULT_TREND_WEEKS, MOMENTUM_MIN_WEEKS, TREND_WEEK_OPTIONS, mainPay, money, payByCategory, skillSeries, trendsQuery, volumeSeries, weekLabel, type Momentum } from './trendsView';
+import { DEFAULT_TREND_WEEKS, MOMENTUM_MIN_WEEKS, TREND_WEEK_OPTIONS, mainPay, money, payByCategory, skillBasis, skillSeries, trendsQuery, volumeSeries, weekLabel, type Momentum } from './trendsView';
 
 const INK = '#234e3e', SOFT = '#9fbf86', GRID = '#e8ece2', AXIS = { fontSize: 10, fill: '#7d8a70' };
 const tooltipStyle = { fontSize: 11, borderRadius: 6, border: '1px solid #dfe6d4' };
@@ -90,7 +90,7 @@ export default function Trends() {
 
       <section className="trend-panel" aria-labelledby="trend-skills">
         <h2 id="trend-skills">Skills in demand</h2>
-        <p>Share of roles that mention each skill.{t.window.weeks >= MOMENTUM_MIN_WEEKS ? ' The label compares its share of roles in the last four weeks with the four before.' : ' Pick eight weeks or more to see which skills are rising or cooling.'}</p>
+        <p>{skillBasis(t)}{t.window.weeks >= MOMENTUM_MIN_WEEKS ? ' The label compares its share of roles in the last four weeks with the four before.' : ' Pick eight weeks or more to see which skills are rising or cooling.'}</p>
         <ol className="skill-list">{skills.map(s => { const m = s.momentum ? MOMENTUM[s.momentum] : null, Icon = m?.icon; return <li key={s.name} className={m ? '' : 'no-momentum'}>
           <span className="skill-name">{s.name}</span>
           <span className="skill-bar" aria-hidden="true"><span style={{ width: `${s.barPct}%` }} /></span>

@@ -46,10 +46,10 @@ export function summaryFigures(t: MarketTrends): string {
   const lines = [
     `Window: the ${t.window.weeks} weeks to ${t.window.to.slice(0, 10)}.`,
     `Roles posted: ${t.totals.roles} at ${t.totals.companies} companies. ${t.totals.withHourlyPay} list an hourly rate.`,
-    `Roles posted in the last 4 weeks: ${t.skillWindows.recent}. In the 4 weeks before: ${t.skillWindows.prior}.`,
+    `Roles that list skills: ${t.skillWindows.recent} in the last 4 weeks and ${t.skillWindows.prior} in the 4 weeks before. Skill shares are read over these roles only.`,
     `New roles by week (week starting): ${t.volume.map(v => `${v.weekStart} ${v.roles}`).join(', ')}.`,
     `Categories: ${t.categories.slice(0, 6).map(c => `${c.name} ${c.roles} (${pct(c.roles, t.totals.roles)}%)`).join(', ')}.`,
-    `Skills, share of roles in the last 4 weeks against the 4 weeks before: ${t.topSkills.slice(0, 10).map(s => {
+    `Skills, share of roles that list skills in the last 4 weeks against the 4 weeks before: ${t.topSkills.slice(0, 10).map(s => {
       const m = skillMomentum(s.recent, s.prior, t.skillWindows.recent, t.skillWindows.prior);
       return `${s.name} ${pct(s.recent, t.skillWindows.recent)}% vs ${pct(s.prior, t.skillWindows.prior)}% (${m === 'falling' ? 'cooling' : m})`;
     }).join(', ')}.`,

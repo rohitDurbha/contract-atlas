@@ -102,7 +102,7 @@ describe('MCP server on a controlled database', () => {
   it('summarizes market trends over the same feed', async () => {
     const trends = (await callTool(handler.fetch, 'market_trends', { skillLimit: 3 })).structuredContent;
     expect(trends.window.weeks).toBe(12);
-    expect(trends.totals).toEqual({ roles: 3, companies: 2, withHourlyPay: 1 });
+    expect(trends.totals).toEqual({ roles: 3, companies: 2, withHourlyPay: 1, withSkills: 3 });
     expect(trends.volume.reduce((sum: number, week: any) => sum + week.roles, 0)).toBe(3);
     expect(trends.topSkills.length).toBeLessThanOrEqual(3);
     expect(trends.pay.overall).toEqual([{ currency: 'USD', roles: 1, min: 80, p25: 80, median: 80, p75: 80, max: 80 }]);

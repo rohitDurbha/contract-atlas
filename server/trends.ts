@@ -28,8 +28,10 @@ export interface TrendOptions {
 export interface PayRange { currency: string; roles: number; min: number; p25: number; median: number; p75: number; max: number }
 export interface MarketTrends {
   window: { from: string; to: string; weeks: number; category: string | null; company: string | null };
-  totals: { roles: number; companies: number; withHourlyPay: number };
-  // Roles posted in the two skill comparison windows, so skill counts can be read as shares.
+  // withSkills counts roles that list at least one skill. Some boards list
+  // none, so skill shares are read over these roles only.
+  totals: { roles: number; companies: number; withHourlyPay: number; withSkills: number };
+  // Roles that list skills in the two comparison windows, so skill counts can be read as shares.
   skillWindows: { recent: number; prior: number };
   volume: { weekStart: string; roles: number; withHourlyPay: number; avgHourlyUsd: number | null }[];
   categories: { name: string; roles: number; share: number }[];
@@ -61,6 +63,7 @@ export async function marketTrends(db: Database, options: TrendOptions = {}): Pr
     SELECT j.id, j.company, j.category, j.posted_at, j.data,
       date(j.posted_at,'-6 days','weekday 1') AS week,
       json_extract(j.data,'$.currency') AS currency,
+      CASE WHEN json_type(j.data,'$.skills')='array' AND EXISTS (SELECT 1 FROM json_each(json_extract(j.data,'$.skills')) k WHERE trim(k.value)<>'') THEN 1 ELSE 0 END AS listed,
       CASE WHEN lower(json_extract(j.data,'$.payPeriod')) IN ${HOURLY_PERIODS} AND ${mid} BETWEEN ${HOURLY_FLOOR} AND ${HOURLY_CEILING} THEN ${mid} END AS hourly
     FROM jobs j WHERE ${filters.join(' AND ')}
   )`;
@@ -84,9 +87,9 @@ export async function marketTrends(db: Database, options: TrendOptions = {}): Pr
   const priorFrom = new Date(now.getTime() - 2 * SKILL_WINDOW_DAYS * DAY_MS).toISOString();
 
   const [totals, volume, categories, skills, overall, byCategory] = await Promise.all([
-    all<any>(`SELECT count(*) AS roles, count(DISTINCT company) AS companies, count(hourly) AS paid,
-        count(CASE WHEN julianday(posted_at)>=julianday(?) THEN 1 END) AS recent,
-        count(CASE WHEN julianday(posted_at)>=julianday(?) AND julianday(posted_at)<julianday(?) THEN 1 END) AS prior FROM scope`, [recentFrom, priorFrom, recentFrom]),
+    all<any>(`SELECT count(*) AS roles, count(DISTINCT company) AS companies, count(hourly) AS paid, sum(listed) AS listed,
+        count(CASE WHEN listed=1 AND julianday(posted_at)>=julianday(?) THEN 1 END) AS recent,
+        count(CASE WHEN listed=1 AND julianday(posted_at)>=julianday(?) AND julianday(posted_at)<julianday(?) THEN 1 END) AS prior FROM scope`, [recentFrom, priorFrom, recentFrom]),
     all<any>(`SELECT week, count(*) AS roles, count(hourly) AS paid, avg(CASE WHEN currency='USD' THEN hourly END) AS usd FROM scope GROUP BY week ORDER BY week`),
     all<any>(`SELECT category AS name, count(*) AS roles FROM scope GROUP BY category ORDER BY roles DESC, name`),
     all<any>(`SELECT s.value AS name, count(DISTINCT scope.id) AS roles,
@@ -99,21 +102,22 @@ export async function marketTrends(db: Database, options: TrendOptions = {}): Pr
   ]);
 
   const roles = Number(totals[0]?.roles ?? 0);
-  const share = (count: number) => roles ? round(count / roles, 3)! : 0;
+  const listed = Number(totals[0]?.listed ?? 0);
+  const share = (count: number, whole = roles) => whole ? round(count / whole, 3)! : 0;
   const range = (r: any): PayRange => ({ currency: r.currency, roles: Number(r.roles), min: round(r.min)!, p25: round(r.p25)!, median: round(r.median)!, p75: round(r.p75)!, max: round(r.max)! });
 
   return {
     window: { from: from.toISOString(), to: now.toISOString(), weeks, category, company },
-    totals: { roles, companies: Number(totals[0]?.companies ?? 0), withHourlyPay: Number(totals[0]?.paid ?? 0) },
+    totals: { roles, companies: Number(totals[0]?.companies ?? 0), withHourlyPay: Number(totals[0]?.paid ?? 0), withSkills: listed },
     skillWindows: { recent: Number(totals[0]?.recent ?? 0), prior: Number(totals[0]?.prior ?? 0) },
     volume: volume.map(r => ({ weekStart: r.week, roles: Number(r.roles), withHourlyPay: Number(r.paid), avgHourlyUsd: round(r.usd) })),
     categories: categories.map(r => ({ name: r.name, roles: Number(r.roles), share: share(Number(r.roles)) })),
-    topSkills: skills.map(r => ({ name: r.name, roles: Number(r.roles), share: share(Number(r.roles)), recent: Number(r.recent), prior: Number(r.prior) })),
+    topSkills: skills.map(r => ({ name: r.name, roles: Number(r.roles), share: share(Number(r.roles), listed), recent: Number(r.recent), prior: Number(r.prior) })),
     pay: { overall: overall.map(range), byCategory: byCategory.map(r => ({ category: r.category, ...range(r) })) },
     notes: [
       'Volume is grouped by the Monday that starts each posting week, so the first and last weeks can be partial.',
       `Pay figures use the midpoint of each listed hourly range, per currency. Only roles that state an hourly rate between ${HOURLY_FLOOR} and ${HOURLY_CEILING} count.`,
-      `Skill "recent" counts roles posted in the last ${SKILL_WINDOW_DAYS} days and "prior" the ${SKILL_WINDOW_DAYS} days before that.`,
+      `Skill shares are read over roles that list at least one skill, since some boards list none. Skill "recent" counts roles posted in the last ${SKILL_WINDOW_DAYS} days and "prior" the ${SKILL_WINDOW_DAYS} days before that.`,
     ],
   };
 }

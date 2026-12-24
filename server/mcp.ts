@@ -154,7 +154,7 @@ export function buildMcpServer(db: Database, options: AtlasMcpOptions = {}): Mcp
 
   server.registerTool('market_trends', {
     title: 'Contract market trends',
-    description: 'Summarize the contract market over recent weeks. Returns weekly posting volume, the category mix, the most requested skills with recent versus prior demand, and hourly pay ranges (min, quartiles, median, max) per currency, overall and by category. Optionally narrow to one category or company.',
+    description: 'Summarize the contract market over recent weeks. Returns weekly posting volume, the category mix, the most requested skills with recent versus prior demand (shares are read over roles that list at least one skill), and hourly pay ranges (min, quartiles, median, max) per currency, overall and by category. Optionally narrow to one category or company.',
     inputSchema: z.object({
       weeks: z.number().int().min(1).max(MAX_TREND_WEEKS).optional().describe(`How many weeks back to look, up to ${MAX_TREND_WEEKS}. Defaults to 12.`),
       category: z.string().trim().min(1).max(100).optional().describe('Exact category as returned in the search_jobs facets.'),
