@@ -31,6 +31,21 @@ describe('database-backed API',()=> {
     expect((await (await request(db,'/api/sources')).json() as any[]).find(s=>s.id==='meta').jobCount).toBe(4);
   });
 
+  it('keeps software, cloud and data roles named by their stack in the technical feed',async()=>{
+    const db=memoryDb();await ensureDB(db);await db.prepare('DELETE FROM jobs').run();
+    const recent=new Date(Date.now()-86400000).toISOString();
+    const kept=['Java Engineer','Python Engineer','Sr. .NET Engineer 2','.NET SQL Dev','Azure Databricks Engineer','Senior Cloud Infrastructure Engineer','AWS Architect','Power BI Visualization Specialist','Sr. Tableau Administrator','NodeJS Engineer - REMOTE','Senior iOS Build & Release Engineer','REMOTE - Sr Mobile CI/CD Engineer','UEFI Firmware Engineer IV','QA Analyst III','UAT Tester','Model Validation Quantitative Analyst','Développeur Java API – Guidewire','Engineer, Python'];
+    const left=['Sr.Network Engineer','Electrical Engineer','Laboratory QA & Sample Preparation Technician','Explosive Test Collector','Cleared Security Guard/Escort','Account Executive, Columbus, OH','Business Development Manager'];
+    const titles=[...kept,...left];
+    for(let i=0;i<titles.length;i++) await jobStatement(db,makeJob(SOURCES[0],{sourceJobId:'stack'+i,title:titles[i],applyUrl:'https://example.com/jobs/stack'+i,postedAt:recent},recent)!).run();
+    await markDuplicates(db);
+    const feed=await (await request(db,'/api/jobs?pageSize=100')).json() as any;
+    const listed=new Set<string>();
+    for(let page=1;page<=feed.pages;page++) for(const j of (await (await request(db,'/api/jobs?page='+page)).json() as any).jobs) listed.add(j.title);
+    expect([...listed].sort()).toEqual([...kept].sort());
+    expect(feed.total).toBe(kept.length);
+  });
+
   it('lists one posting per repeated role and hides permanent roles',async()=>{
     const db=memoryDb();await ensureDB(db);await db.prepare('DELETE FROM jobs').run();
     const day=(n:number)=>new Date(Date.now()-n*86400000).toISOString();

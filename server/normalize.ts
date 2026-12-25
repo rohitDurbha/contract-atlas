@@ -19,7 +19,7 @@ export function descriptionText(value: unknown): string {
 }
 export function classify(title: string, sourceCategory = ''): string {
   const t = `${title} ${sourceCategory}`.toLowerCase();
-  if (/data|analytics|business intelligence|machine learning|statistic/.test(t)) return 'Data & Analytics';
+  if (/data|analytics|business intelligence|machine learning|statistic|power bi|\btableau\b|\bsnowflake\b|\betl\b|quantitative/.test(t)) return 'Data & Analytics';
   if (/software|developer|engineer|programmer|\bsdet\b|\bqa\b|\blinux\b|cyber|cloud|devops|technical|systems/.test(t)) return 'Engineering & IT';
   if (/design|\bux\b|\bui\b|creative|artist/.test(t)) return 'Design & Creative';
   if (/\b(product|program|programme|project)s?\b/.test(t)) return 'Product & Operations';
@@ -28,7 +28,7 @@ export function classify(title: string, sourceCategory = ''): string {
   if (/clinical|\blabs?\b|\blaborator|scient|medical|health|pharma|research/.test(t)) return 'Science & Healthcare';
   // Technical titles with none of the words above, checked last so that an
   // AI product manager or a bank's data role keeps its own category.
-  if (/\bfull[- ]?stack\b|\bd[ée]veloppeu(r|se)s?\b|\barchitects?\b|\bred team(er|ing)?s?\b|\bpen(etration)? test(er|ing)?s?\b|\bopenshift\b|\bkubernetes\b/.test(t)) return 'Engineering & IT';
+  if (/\bfull[- ]?stack\b|\bd[ée]veloppeu(r|se)s?\b|\barchitects?\b|\bred team(er|ing)?s?\b|\bpen(etration)? test(er|ing)?s?\b|\bopenshift\b|\bkubernetes\b|(^|[\s(])\.net\b|\bsql\b|\buat\b/.test(t)) return 'Engineering & IT';
   return 'Business & Operations';
 }
 export function safeUrl(value: unknown, base: string): string | null {

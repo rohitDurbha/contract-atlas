@@ -96,4 +96,9 @@ describe('role categories', () => {
     expect(classify('Staff UX Researcher')).toBe('Design & Creative');
     expect(classify('Laboratory Assistant')).toBe('Science & Healthcare');
   });
+  it('files roles named by their data tool or software stack', () => {
+    expect(['Power BI Analyst-INTL India', 'Sr. Tableau Administrator', 'Model Validation Quantitative Analyst', 'Snowflake Administrator', 'ETL Specialist'].map(t => classify(t))).toEqual(Array(5).fill('Data & Analytics'));
+    expect(['.NET SQL Dev', 'UAT Tester', 'Sr. .NET Lead'].map(t => classify(t))).toEqual(Array(3).fill('Engineering & IT'));
+    expect(classify('Sr.Network Coordinator')).toBe('Business & Operations');
+  });
 });

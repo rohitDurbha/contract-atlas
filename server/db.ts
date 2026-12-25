@@ -138,11 +138,21 @@ export async function workModeSql(db: Database, prefix='jobs.'): Promise<string>
   const cases=Object.entries(ENRICHED_MODES).map(([k,v])=>`WHEN '${k}' THEN '${v}'`).join(' ');
   return `COALESCE((SELECT CASE e.remote ${cases} END FROM job_enrichment e WHERE e.job_id=${prefix}id),${prefix}work_mode)`;
 }
+// Whole words in a title that put a role in this software, data, AI and
+// research feed. Many staffing titles name only the stack or the tool, as in
+// "Java Engineer", "Azure Databricks Engineer" or "Power BI Analyst", so
+// languages, cloud platforms, data tools and software QA titles count too.
+// Network, security, ERP and administration roles stay out unless another
+// term matches, because the feed promises software and data work.
+export const TECHNICAL_TITLE_TERMS=['software','developer','programmer','frontend','front end','backend','back end','full stack','fullstack','devops','devsecops','site reliability','sre','data','analytics','business intelligence','database','machine learning','deep learning','artificial intelligence','ai','ml','llm','nlp','computer vision','research','researcher','applied scientist','qa engineer','sdet','test automation','cloud engineer','platform engineer','bioinformatics','computational','statistician',
+  'java','python','.net','c#','c++','javascript','typescript','react','angular','node.js','nodejs','golang','ruby','php','scala','kotlin','ios','android','développeur','developpeur','firmware','ci cd','release engineer',
+  'qa analyst','qa lead','qa tester','qa automation','automation qa','uat tester',
+  'cloud infrastructure','cloud architect','aws','azure','gcp','kubernetes',
+  'databricks','snowflake','power bi','tableau','etl','sql','quantitative'];
 // One policy shared by listings, facets, detail URLs, and dashboard counts.
 function baseScopeSql(prefix:string,now:Date):string {
-  const title=`(' ' || lower(replace(replace(replace(replace(${prefix}title,'-',' '),'/',' '),'(',' '),')',' ')) || ' ')`;
-  const terms=['software','developer','programmer','frontend','front end','backend','back end','full stack','fullstack','devops','devsecops','site reliability','sre','data','analytics','business intelligence','database','machine learning','deep learning','artificial intelligence','ai','ml','llm','nlp','computer vision','research','researcher','applied scientist','qa engineer','sdet','test automation','cloud engineer','platform engineer','bioinformatics','computational','statistician'];
-  const related=terms.map(term=>`${title} LIKE '% ${term} %'`).join(' OR ');
+  const title=`(' ' || lower(replace(replace(replace(replace(replace(${prefix}title,'-',' '),'/',' '),'(',' '),')',' '),',',' ')) || ' ')`;
+  const related=TECHNICAL_TITLE_TERMS.map(term=>`${title} LIKE '% ${term} %'`).join(' OR ');
   // Datacenter facilities and data-entry clerical work are outside this technical feed.
   return `${prefix}active=1 AND julianday(${prefix}posted_at)>=julianday('${feedCutoff(now).toISOString()}') AND julianday(${prefix}posted_at)<=julianday('${now.toISOString()}') AND (${related}) AND ${title} NOT LIKE '% data center %' AND ${title} NOT LIKE '% datacenter %' AND ${title} NOT LIKE '% data entry %' AND ${title} NOT LIKE '% data centre %' AND ${title} NOT LIKE '% datacentre %' AND NOT ${permanentRoleSql(prefix)}`;
 }
