@@ -1,1 +1,11 @@
-[]
+[
+  {
+    "id": "beacon-hill",
+    "company": "Beacon Hill",
+    "provider": "WordPress",
+    "url": "https://bhsg.com/jobs/job-search/?_job_type_fscet=contract",
+    "country": "US",
+    "api": "https://bhsg.com/jobs/wp-json/",
+    "addedAt": "2026-12-26T21:15:08.112Z"
+  }
+]
