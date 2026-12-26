@@ -3,10 +3,11 @@
 // refresh would, and reports whether the source can join the feed.
 import { load } from 'cheerio/slim';
 import type { Job } from '../src/types.js';
-import { collectSource, parseJSONLD, robotsAllowed, describeError, type Collection } from './adapters.js';
+import { collectSource, jobDetailLinks, parseJSONLD, robotsAllowed, describeError, type Collection } from './adapters.js';
 import { boardJobs, isContractRole, roleJob } from './board-feed.js';
 import { reservedSourceIds, type AddedSource, type SourceConfig } from './sources.js';
 import { boardUrl, boardsInHtml, readBoard, type Ats, type Board, type BoardRead, type Get } from './startups/boards.js';
+import { readWordPress, wordpressApi } from './wpjm-feed.js';
 
 export interface ProbeCheck { name: string; ok: boolean; detail: string }
 export interface ProbeSample {
@@ -109,12 +110,19 @@ async function robotsOk(url: URL, get: Get): Promise<boolean> {
   } catch { return true; }
 }
 
+const GENERIC_PART = /^(?:home|careers?|jobs?|job search|search jobs|open (?:roles|positions)|join us|work with us|current openings)$/i;
+/** The brand in a site name or title such as "Careers | Acme" or "Nationwide
+ * Staffing | Temp Placement | Beacon Hill". Long SEO names put the brand last. */
+export function brandName(text: string): string | null {
+  const parts = text.replace(/\s+/g, ' ').trim().split(/\s+[|·–—-]\s+/).map(p => p.replace(/^(?:careers|jobs)\s+(?:at|@)\s+/i, '').trim()).filter(p => p && !GENERIC_PART.test(p));
+  if (!parts.length) return null;
+  return parts.length > 2 ? parts[parts.length - 1] : parts[0];
+}
+
 function pageName(html: string): string | null {
   const $ = load(html);
   const site = $('meta[property="og:site_name"]').attr('content')?.trim();
-  if (site) return site;
-  const title = $('title').first().text().replace(/\s+/g, ' ').trim();
-  return title ? title.split(/\s+[|·–—-]\s+/)[0].replace(/^(careers|jobs)\s+(at|@)\s+/i, '').trim() || null : null;
+  return (site && brandName(site)) || brandName($('title').first().text()) || null;
 }
 
 /** Checks one link and reports whether it can be added. Never throws. */
@@ -160,9 +168,17 @@ export async function probeSource(input: ProbeInput, deps: ProbeDeps): Promise<P
       via = 'a link on the page';
     }
     if (boards.length) return await probeBoards(input, url, boards, via, html, country, deps, now, checks, report);
-    if (html) return probeWeb(input, url, html, country, deps, now, checks, report);
-    checks.push({ name: 'Job listing found', ok: false, detail: 'No public job board or JobPosting data was found.' });
-    return report({ message: 'No public job board or structured job data was found at this link.' });
+    if (html) {
+      // 4 to 6. A provider portal linked from the page, a WordPress job board
+      // API, JobPosting data on the page, or JobPosting data on its job pages.
+      const found = await detectOnPage(input, url, html, country, deps, now, checks, report);
+      if (found) return found;
+      // 7. The careers or jobs page this page links to, checked the same way.
+      const followed = await followCareerLinks(input, url, html, country, deps, now, checks, report);
+      if (followed) return followed;
+    }
+    checks.push({ name: 'Job listing found', ok: false, detail: 'Neither the page nor the careers links on it lead to a known job board, a WordPress job board, or schema.org JobPosting data.' });
+    return report({ message: 'No public job board or structured job data was found at this link or on the careers pages it links to. Try the link to the company’s job board instead.' });
   } catch (error) {
     checks.push({ name: 'Check finished', ok: false, detail: describeError(error) });
     return report({ message: `The check stopped early (${describeError(error)}).` });
@@ -238,6 +254,147 @@ async function probeBoards(input: ProbeInput, url: URL, boards: Board[], via: st
     ok: true, source, api, totalRoles: read.roles.length, contractRoles: contract.length, describedRoles: described,
     samples: [...contractSamples, ...otherSamples],
     message: `${company} can be added. Its ${ATS_NAMES[board.ats]} board lists ${read.roles.length} open ${read.roles.length === 1 ? 'role' : 'roles'}, and ${contract.length} ${contract.length === 1 ? 'is' : 'are'} contract work.`,
+  });
+}
+
+/** Looks for a readable job listing on one fetched page. Null when there is none. */
+async function detectOnPage(input: ProbeInput, url: URL, html: string, country: string, deps: ProbeDeps, now: string, checks: ProbeCheck[], report: Reporter): Promise<ProbeReport | null> {
+  // A link to a portal of a provider Contract Atlas already reads.
+  const $ = load(html);
+  for (const a of $('a[href]').toArray()) {
+    let link: URL;
+    try { link = new URL($(a).attr('href') ?? '', url); } catch { continue; }
+    if (link.protocol !== 'https:') continue;
+    const known = knownProvider(link);
+    if (known && !deps.existing.some(s => samePage(s.url, link.href))) return await probeKnown(input, link, known, country, deps, now, checks, report);
+  }
+  if (hasPostings(html)) return probeWeb(input, url, html, country, deps, now, checks, report);
+  for (const api of wordpressRoots(html, url)) {
+    const wordpress = await probeWordPress(input, url, api, html, country, deps, now, checks, report);
+    if (wordpress) return wordpress;
+  }
+  return await probeDetailPages(input, url, html, country, deps, now, checks, report);
+}
+
+/** REST roots worth trying: the one WordPress links from the page, then the
+ * site root when the page is clearly WordPress but does not link one. */
+function wordpressRoots(html: string, url: URL): string[] {
+  const linked = wordpressApi(html, url.href);
+  if (linked) return [linked];
+  return /\/wp-content\/|\/wp-includes\//.test(html) ? [`${url.origin}/wp-json/`] : [];
+}
+
+// Words in a link's address or text that point to the open roles.
+const CAREER_LINK = /\b(?:careers?|jobs?|job[- ]search|job[- ]board|openings?|open (?:roles|positions)|opportunities|vacancies|join (?:us|our team)|work (?:with|for) us|search jobs|find (?:a )?jobs?|current openings)\b/i;
+const MAX_FOLLOWED = 3;
+
+/** Same-site links that probably lead to the job listing, best first. */
+export function careerLinks(html: string, pageUrl: string): string[] {
+  const $ = load(html), page = new URL(pageUrl), site = page.hostname.replace(/^www\./, '');
+  const scored = new Map<string, number>();
+  $('a[href]').each((_, a) => {
+    let link: URL;
+    try { link = new URL($(a).attr('href') ?? '', page); } catch { return; }
+    link.hash = '';
+    if (link.protocol !== 'https:' || samePage(link.href, page.href)) return;
+    const host = link.hostname.replace(/^www\./, '');
+    // The same site, or a jobs or careers subdomain of it.
+    if (host !== site && !host.endsWith(`.${site}`) && !site.endsWith(`.${host}`)) return;
+    const text = $(a).text().replace(/\s+/g, ' ').trim();
+    const path = decodeURIComponent(link.pathname).replace(/[-_/]+/g, ' ');
+    let score = 0;
+    if (CAREER_LINK.test(text)) score += 2;
+    if (CAREER_LINK.test(path) || /^(?:jobs|careers)\./.test(link.hostname)) score += 1;
+    if (/\/(?:jobs?|job-details|opportunities)\/[^/?]{5,}/i.test(link.pathname) && !/search/i.test(link.pathname)) score -= 2;
+    if (score > 0) scored.set(link.href, Math.max(score, scored.get(link.href) ?? 0));
+  });
+  return [...scored].sort((a, b) => b[1] - a[1]).map(([href]) => href);
+}
+
+/** Follows up to three careers links on the page and checks each one. */
+async function followCareerLinks(input: ProbeInput, url: URL, html: string, country: string, deps: ProbeDeps, now: string, checks: ProbeCheck[], report: Reporter): Promise<ProbeReport | null> {
+  const links = careerLinks(html, url.href).slice(0, MAX_FOLLOWED);
+  for (const href of links) {
+    const next = new URL(href);
+    const duplicate = deps.existing.find(s => samePage(s.url, next.href));
+    if (duplicate) {
+      checks.push({ name: 'Not already a source', ok: false, detail: `${duplicate.company} already uses ${next.href}.` });
+      return report({ message: `${duplicate.company} is already in the source directory.` });
+    }
+    if (!(await robotsOk(next, deps.get))) continue;
+    let page: string;
+    try { page = await deps.get(next.href); } catch { continue; }
+    checks.push({ name: 'Followed a careers link', ok: true, detail: `The page links to ${next.href}, which was checked as well.` });
+    const boards = boardsInHtml(next.href).length ? boardsInHtml(next.href) : boardsInHtml(page);
+    if (boards.length) return await probeBoards(input, next, boards, `the careers page ${next.href}`, page, country, deps, now, checks, report);
+    const found = await detectOnPage(input, next, page, country, deps, now, checks, report);
+    if (found) return found;
+  }
+  return null;
+}
+
+/** A listing page without data whose job pages carry JobPosting data. The
+ * refresh reads those job pages the same way, up to 60 of them. */
+async function probeDetailPages(input: ProbeInput, url: URL, html: string, country: string, deps: ProbeDeps, now: string, checks: ProbeCheck[], report: Reporter): Promise<ProbeReport | null> {
+  const links = jobDetailLinks(html, url.href);
+  if (!links.length) return null;
+  const pages: string[] = [];
+  for (const link of links.slice(0, 3)) {
+    try { pages.push(await deps.get(link)); } catch { /* try the next one */ }
+  }
+  const withData = pages.filter(hasPostings);
+  if (!withData.length) return null;
+  const company = input.company?.trim() || pageName(html) || titleCase(url.hostname.replace(/^(www|careers|jobs)\./, '').split('.')[0]);
+  const id = uniqueId(slugify(company), deps.existing);
+  const config: SourceConfig = { id, company, provider: 'Web', url: url.href, country, contractOnly: true };
+  const jobs = withData.flatMap(p => parseJSONLD(config, p, now));
+  const described = jobs.filter(j => j.description.length >= MIN_DESCRIPTION).length;
+  checks.push({ name: 'Job listing found', ok: true, detail: `The page links to ${links.length} job ${links.length === 1 ? 'page' : 'pages'}, and ${withData.length} of the ${pages.length} checked carry schema.org JobPosting data.` });
+  checks.push({ name: 'Public API answered', ok: true, detail: 'There is no board API, so each refresh reads up to 60 of the linked job pages.' });
+  checks.push({ name: 'Roles parsed', ok: true, detail: `${jobs.length} of the ${withData.length} sampled job pages are contract roles with a title and an https link.` });
+  checks.push({ name: 'Descriptions parsed', ok: !jobs.length || described > 0, detail: `${described} of ${jobs.length} contract roles carry a full description.` });
+  const source: AddedSource = { id, company, provider: 'Web', url: url.href, country, addedAt: now };
+  return report({
+    ok: true, source, api: url.href, totalRoles: withData.length, contractRoles: jobs.length, describedRoles: described,
+    samples: jobs.slice(0, 4).map(j => sample(j, true)),
+    message: `${company} can be added. Its page links to ${links.length} job ${links.length === 1 ? 'page' : 'pages'} with structured data, which the refresh reads one by one.`,
+  });
+}
+
+function hasPostings(html: string): boolean {
+  return /"@type"\s*:\s*\[?\s*"JobPosting"/.test(html);
+}
+
+/** Checks a WP Job Manager site through its REST API. Returns null when the
+ * site has no such API, so the page is then judged on its own. */
+async function probeWordPress(input: ProbeInput, url: URL, api: string, html: string, country: string, deps: ProbeDeps, now: string, checks: ProbeCheck[], report: Reporter): Promise<ProbeReport | null> {
+  const existing = deps.existing.find(s => s.api === api);
+  if (existing) {
+    checks.push({ name: 'Not already a source', ok: false, detail: `${existing.company} already reads this WordPress job board.` });
+    return report({ message: `${existing.company} is already in the source directory.` });
+  }
+  const company = (input.company?.trim() || pageName(html) || titleCase(url.hostname.replace(/^(www|careers|jobs)\./, '').split('.')[0])).replace(/\s+/g, ' ');
+  const id = uniqueId(slugify(company), deps.existing);
+  const config: SourceConfig = { id, company, provider: 'WordPress', url: url.href, country, contractOnly: true, api };
+  // The check reads the first page only, which keeps it inside the site's
+  // time limit. The refresh reads every page.
+  let read;
+  try { read = await readWordPress(config, api, deps.get, now, 1); } catch { return null; }
+  const listings = `${api}wp/v2/job-listings`;
+  const typeNames = read.contract.map(t => t.name).join(', ');
+  checks.push({ name: 'Job listing found', ok: true, detail: `The site runs WP Job Manager and lists its roles through the public WordPress API at ${listings}.` });
+  checks.push({ name: 'Contract job types', ok: read.contract.length > 0, detail: read.contract.length ? `${typeNames} ${read.contract.length === 1 ? 'is' : 'are'} read as contract work. Other job types stay out of the feed.` : `None of the job types (${read.types.map(t => t.name).join(', ') || 'none'}) names contract work.` });
+  if (!read.contract.length) return report({ api: listings, message: 'The WordPress job board answered, but none of its job types is contract work.' });
+  checks.push({ name: 'Public API answered', ok: true, detail: `${listings} advertises ${read.total} contract ${read.total === 1 ? 'listing' : 'listings'}.` });
+  const described = read.jobs.filter(j => j.description.length >= MIN_DESCRIPTION).length;
+  checks.push({ name: 'Roles parsed', ok: read.jobs.length > 0 || read.total === 0, detail: `${read.jobs.length} of the first ${read.retrieved} listings are open contract roles with a title and an https link.` });
+  checks.push({ name: 'Descriptions parsed', ok: !read.jobs.length || described > 0, detail: `${described} of ${read.jobs.length} roles carry a full description.` });
+  if (read.total && !read.jobs.length) return report({ api: listings, totalRoles: read.total, message: 'The WordPress job board answered, but none of its listings could be read as an open contract role.' });
+  const source: AddedSource = { id, company, provider: 'WordPress', url: url.href, country, api, addedAt: now };
+  return report({
+    ok: true, source, api: listings, totalRoles: read.retrieved, contractRoles: read.jobs.length, describedRoles: described,
+    samples: read.jobs.slice(0, 4).map(j => sample(j, true)),
+    message: `${company} can be added. Its WP Job Manager board lists ${read.total} contract ${read.total === 1 ? 'role' : 'roles'}${read.retrieved < read.total ? `. The check read the first ${read.retrieved}, and the refresh reads them all` : ''}.`,
   });
 }
 

@@ -181,7 +181,7 @@ describe('checking a link', () => {
     expect(missing.ok).toBe(false);
     expect(missing.message).toContain('Lever board gone answered Public source returned HTTP 404.');
     const plain = await probeSource({ url: 'https://plain.com/careers' }, { get: web({ 'https://plain.com/careers': '<html><body>Email us</body></html>' }).get, now, existing: SOURCES });
-    expect(plain.message).toBe('No public job board or structured job data was found on this page. Try the link to the company’s job board instead.');
+    expect(plain.message).toBe('No public job board or structured job data was found at this link or on the careers pages it links to. Try the link to the company’s job board instead.');
     const down = await probeSource({ url: 'https://down.com/careers' }, { get: web({}).get, now, existing: SOURCES });
     expect(down.message).toBe('The page did not answer (Public source returned HTTP 404.).');
   });

@@ -3,8 +3,10 @@ import { ATS_LIST, type Ats } from './startups/boards.js';
 
 // 'Board' is a public applicant-tracking board (Ashby, Greenhouse, Lever and
 // the other readers in startups/boards.ts) and 'Web' is a page that publishes
-// schema.org JobPosting data. Both are only ever added through the link checker.
-export type Provider = 'TalentNet' | 'Magnit' | 'KellyOCG' | 'Raise' | 'Staffing Future' | 'Matador' | 'Insight Global' | 'Board' | 'Web';
+// schema.org JobPosting data. 'WordPress' is a WordPress site that runs the WP
+// Job Manager plugin, read through its public REST API. All three are only ever
+// added through the link checker.
+export type Provider = 'TalentNet' | 'Magnit' | 'KellyOCG' | 'Raise' | 'Staffing Future' | 'Matador' | 'Insight Global' | 'Board' | 'Web' | 'WordPress';
 export interface SourceConfig {
   id: string;
   company: string;
@@ -16,6 +18,8 @@ export interface SourceConfig {
   /** The board system and its slug, for Board sources. */
   ats?: Ats;
   board?: string;
+  /** The WordPress REST root, such as https://bhsg.com/jobs/wp-json/, for WordPress sources. */
+  api?: string;
   /** The Opptly portal name a Raise landing page has linked before, read when
    * the landing page answers a bot check instead of linking it. */
   portal?: string;
@@ -25,12 +29,13 @@ export interface SourceConfig {
 export interface AddedSource {
   id: string;
   company: string;
-  provider: 'TalentNet' | 'Magnit' | 'KellyOCG' | 'Raise' | 'Board' | 'Web';
+  provider: 'TalentNet' | 'Magnit' | 'KellyOCG' | 'Raise' | 'Board' | 'Web' | 'WordPress';
   url: string;
   country: string;
   domain?: string;
   ats?: Ats;
   board?: string;
+  api?: string;
   addedAt: string;
 }
 const source = (id: string, company: string, provider: Provider, url: string, country = 'US', domain?: string, contractOnly = true): SourceConfig => ({ id, company, provider, url, country, domain, contractOnly });
@@ -70,7 +75,17 @@ const BUILT_IN: SourceConfig[] = [
 ];
 export const BUILT_IN_SOURCE_IDS = new Set(BUILT_IN.map(s => s.id));
 
-const ADDED_PROVIDERS = new Set(['TalentNet', 'Magnit', 'KellyOCG', 'Raise', 'Board', 'Web']);
+const ADDED_PROVIDERS = new Set(['TalentNet', 'Magnit', 'KellyOCG', 'Raise', 'Board', 'Web', 'WordPress']);
+
+/** A WordPress source's REST root must be an https wp-json address on the
+ * same site as its page, so an entry can never point the refresh elsewhere. */
+function wordpressRoot(api: unknown, page: URL): string | null {
+  try {
+    const root = new URL(String(api));
+    const sameSite = root.hostname.replace(/^www\./, '') === page.hostname.replace(/^www\./, '');
+    return root.protocol === 'https:' && sameSite && /\/wp-json\/$/.test(root.pathname) && !root.search ? root.href : null;
+  } catch { return null; }
+}
 /** Checks one entry of added-sources.json and turns it into a source. A
  * malformed entry is skipped with a warning rather than breaking every refresh. */
 export function addedSourceConfig(entry: unknown, taken: Set<string> = reservedSourceIds()): SourceConfig | null {
@@ -82,8 +97,10 @@ export function addedSourceConfig(entry: unknown, taken: Set<string> = reservedS
   try { url = new URL(String(e.url)); } catch { return null; }
   if (url.protocol !== 'https:') return null;
   if (e.provider === 'Board' && (!e.ats || !ATS_LIST.includes(e.ats) || typeof e.board !== 'string' || !e.board)) return null;
+  const api = e.provider === 'WordPress' ? wordpressRoot(e.api, url) : null;
+  if (e.provider === 'WordPress' && !api) return null;
   // Added sources keep only contract roles, the same as every other source.
-  return { id: e.id, company: e.company.trim(), provider: e.provider as Provider, url: url.href, country: typeof e.country === 'string' && e.country ? e.country : 'US', domain: e.domain, contractOnly: true, ats: e.ats, board: e.board };
+  return { id: e.id, company: e.company.trim(), provider: e.provider as Provider, url: url.href, country: typeof e.country === 'string' && e.country ? e.country : 'US', domain: e.domain, contractOnly: true, ats: e.ats, board: e.board, ...(api ? { api } : {}) };
 }
 
 /** Every id an added source may not use. */

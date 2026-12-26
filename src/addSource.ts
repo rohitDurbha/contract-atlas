@@ -34,6 +34,7 @@ export function sourceLabel(r: ProbeReport): string {
   if (!s) return '';
   if (s.provider === 'Board' && s.ats && s.board) return `${s.ats[0].toUpperCase()}${s.ats.slice(1)} board “${s.board}”`;
   if (s.provider === 'Web') return 'Structured job data on the page';
+  if (s.provider === 'WordPress') return 'WP Job Manager board';
   return `${s.provider} portal`;
 }
 

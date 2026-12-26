@@ -4,6 +4,7 @@ import type { Job, Source } from '../src/types.js';
 import type { SourceConfig } from './sources.js';
 import { magnitFeed, opptlyFeed } from './public-feeds.js';
 import { boardFeed } from './board-feed.js';
+import { wordpressFeed } from './wpjm-feed.js';
 import { date, makeJob, money, plainText, safeUrl, workMode } from './normalize.js';
 
 type RecordData = Record<string, any>;
@@ -233,19 +234,24 @@ export function parseJSONLD(source: SourceConfig, html: string, now: string): Jo
     },now);
   }).filter((x):x is Job=>!!x);
 }
+/** Links on the same host that look like single job pages, such as
+ * /jobs/1234-data-engineer. The link checker and the refresh share this rule. */
+export function jobDetailLinks(html: string, pageUrl: string): string[] {
+  const $=load(html); const urls=new Set<string>(); const base=new URL(pageUrl);
+  $('a[href]').each((_,a)=> {
+    const href=safeUrl($(a).attr('href'),pageUrl);
+    if (!href) return;
+    const u=new URL(href);
+    if (u.hostname===base.hostname && /\/(?:jobs?|job-details|opportunities)\/(?!search|categories|apply)[^/?]{5,}/i.test(u.pathname)) urls.add(href);
+  });
+  return [...urls];
+}
 function unique(jobs:Job[]):Job[] {return [...new Map(jobs.map(j=>[j.id,j])).values()];}
 async function generic(source: SourceConfig, html: string, now: string): Promise<Collection> {
   let jobs=parseJSONLD(source,html,now);
   if (jobs.length) return {jobs,complete:false,status:'healthy',message:`Collected ${jobs.length} structured job records; completeness is not guaranteed.`};
-  const $=load(html); const urls=new Set<string>();
-  $('a[href]').each((_,a)=> {
-    const href=safeUrl($(a).attr('href'),source.url);
-    if (!href) return;
-    const u=new URL(href),base=new URL(source.url);
-    if (u.hostname===base.hostname && /\/(?:jobs?|job-details|opportunities)\/(?!search|categories|apply)[^/?]{5,}/i.test(u.pathname)) urls.add(href);
-  });
   // Public detail pages may expose JobPosting even when the listing page is a JS shell.
-  const detailUrls=[...urls].slice(0,60);
+  const detailUrls=jobDetailLinks(html,source.url).slice(0,60);
   for (let offset=0;offset<detailUrls.length;offset+=4) {
     const results=await Promise.allSettled(detailUrls.slice(offset,offset+4).map(async url=>parseJSONLD(source,await fetchPublic(url),now)));
     for (const result of results) if(result.status==='fulfilled') jobs.push(...result.value);
@@ -276,6 +282,10 @@ export async function collectSource(source: SourceConfig, now = new Date().toISO
     if (source.id==='tundra') {
       await checkRobots({...source,url:new URL('/wp-json/wp/v2/matador-job-listings',source.url).href});
       return await tundraFeed(source,now,fetchPublic);
+    }
+    if (source.provider==='WordPress' && source.api) {
+      await checkRobots({...source,url:`${source.api}wp/v2/job-listings`});
+      return await wordpressFeed(source,now,fetchPublic);
     }
     const html=await fetchPublic(source.id==='inspyr'?`${source.url}?_paged=1`:source.url);
     if (source.id==='inspyr') return await inspyrFeed(source,html,now,fetchPublic);
