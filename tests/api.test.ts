@@ -46,6 +46,21 @@ describe('database-backed API',()=> {
     expect(feed.total).toBe(kept.length);
   });
 
+  it('leaves out support work that only names research in its title',async()=>{
+    const db=memoryDb();await ensureDB(db);await db.prepare('DELETE FROM jobs').run();
+    const recent=new Date(Date.now()-86400000).toISOString();
+    const kept=['Research Scientist','Research Collaborator V','UX Researcher','FPGA Research Engineer','Research Associate – Oncology Translational Research','Security Researcher','Billing Data Analyst','Nurse Informatics Data Analyst','Research Billing Data Engineer'];
+    const left=['Research Billing Specialist','Clinical Research Nurse (Phase 1 Team)','Photo Research Producer (On-site)','Parts Research & Quality','Research Security Specialist','Research Security Manager'];
+    const titles=[...kept,...left];
+    for(let i=0;i<titles.length;i++) await jobStatement(db,makeJob(SOURCES[0],{sourceJobId:'research'+i,title:titles[i],applyUrl:'https://example.com/jobs/research'+i,postedAt:recent},recent)!).run();
+    await markDuplicates(db);
+    const listed=new Set<string>();
+    const first=await (await request(db,'/api/jobs')).json() as any;
+    for(let page=1;page<=first.pages;page++) for(const j of (await (await request(db,'/api/jobs?page='+page)).json() as any).jobs) listed.add(j.title);
+    expect([...listed].sort()).toEqual([...kept].sort());
+    expect(first.total).toBe(kept.length);
+  });
+
   it('lists one posting per repeated role and hides permanent roles',async()=>{
     const db=memoryDb();await ensureDB(db);await db.prepare('DELETE FROM jobs').run();
     const day=(n:number)=>new Date(Date.now()-n*86400000).toISOString();

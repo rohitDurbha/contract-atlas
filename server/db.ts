@@ -149,10 +149,20 @@ export const TECHNICAL_TITLE_TERMS=['software','developer','programmer','fronten
   'qa analyst','qa lead','qa tester','qa automation','automation qa','uat tester',
   'cloud infrastructure','cloud architect','aws','azure','gcp','kubernetes',
   'databricks','snowflake','power bi','tableau','etl','sql','quantitative'];
+// The word research also names support work around research, as in "Research
+// Billing Specialist", "Clinical Research Nurse", "Photo Research Producer",
+// "Parts Research & Quality" and "Research Security Manager". A title whose
+// only scope word is research or researcher is left out when it names one of
+// these, while "Billing Data Analyst" or "Security Researcher" stay in.
+export const RESEARCH_SUPPORT_TERMS=['billing','nurse','nursing','photo research','parts research','research security'];
+const RESEARCH_TERMS=new Set(['research','researcher']);
 // One policy shared by listings, facets, detail URLs, and dashboard counts.
 function baseScopeSql(prefix:string,now:Date):string {
   const title=`(' ' || lower(replace(replace(replace(replace(replace(${prefix}title,'-',' '),'/',' '),'(',' '),')',' '),',',' ')) || ' ')`;
-  const related=TECHNICAL_TITLE_TERMS.map(term=>`${title} LIKE '% ${term} %'`).join(' OR ');
+  const matches=(terms:string[])=>terms.map(term=>`${title} LIKE '% ${term} %'`).join(' OR ');
+  const support=matches(RESEARCH_SUPPORT_TERMS);
+  const technical=matches(TECHNICAL_TITLE_TERMS.filter(term=>!RESEARCH_TERMS.has(term)));
+  const related=`(${technical}) OR ((${matches([...RESEARCH_TERMS])}) AND NOT (${support}))`;
   // Datacenter facilities and data-entry clerical work are outside this technical feed.
   return `${prefix}active=1 AND julianday(${prefix}posted_at)>=julianday('${feedCutoff(now).toISOString()}') AND julianday(${prefix}posted_at)<=julianday('${now.toISOString()}') AND (${related}) AND ${title} NOT LIKE '% data center %' AND ${title} NOT LIKE '% datacenter %' AND ${title} NOT LIKE '% data entry %' AND ${title} NOT LIKE '% data centre %' AND ${title} NOT LIKE '% datacentre %' AND NOT ${permanentRoleSql(prefix)}`;
 }
