@@ -1,0 +1,190 @@
+{
+ "updatedAt": "2026-12-27T21:47:51.685Z",
+ "discoveredAt": null,
+ "boards": [
+  {
+   "ats": "ashby",
+   "slug": "amca",
+   "company": "Amca"
+  },
+  {
+   "ats": "ashby",
+   "slug": "american terawatt",
+   "company": "American Terawatt"
+  },
+  {
+   "ats": "ashby",
+   "slug": "aven",
+   "company": "Aven"
+  },
+  {
+   "ats": "ashby",
+   "slug": "base-power",
+   "company": "Base"
+  },
+  {
+   "ats": "ashby",
+   "slug": "beaconholdings",
+   "company": "Beacon Software"
+  },
+  {
+   "ats": "ashby",
+   "slug": "concoursetech",
+   "company": "Concourse"
+  },
+  {
+   "ats": "ashby",
+   "slug": "conduitintelligence",
+   "company": "Conduit"
+  },
+  {
+   "ats": "ashby",
+   "slug": "engram",
+   "company": "Engram"
+  },
+  {
+   "ats": "ashby",
+   "slug": "enter-ai",
+   "company": "Enter"
+  },
+  {
+   "ats": "ashby",
+   "slug": "fab2",
+   "company": "Fab2"
+  },
+  {
+   "ats": "ashby",
+   "slug": "fal-ai",
+   "company": "fal"
+  },
+  {
+   "ats": "ashby",
+   "slug": "hone",
+   "company": "Hone"
+  },
+  {
+   "ats": "ashby",
+   "slug": "keenable",
+   "company": "Keenable"
+  },
+  {
+   "ats": "ashby",
+   "slug": "lightfield",
+   "company": "Lightfield"
+  },
+  {
+   "ats": "ashby",
+   "slug": "medraai",
+   "company": "Medra"
+  },
+  {
+   "ats": "ashby",
+   "slug": "olix",
+   "company": "OLIX"
+  },
+  {
+   "ats": "ashby",
+   "slug": "omni",
+   "company": "Omni"
+  },
+  {
+   "ats": "ashby",
+   "slug": "pangramlabs",
+   "company": "Pangram Labs"
+  },
+  {
+   "ats": "ashby",
+   "slug": "radiant-industries",
+   "company": "Radiant"
+  },
+  {
+   "ats": "ashby",
+   "slug": "ricursive intelligence",
+   "company": "Ricursive"
+  },
+  {
+   "ats": "ashby",
+   "slug": "sygaldry-technologies",
+   "company": "Sygaldry Technologies"
+  },
+  {
+   "ats": "ashby",
+   "slug": "telli",
+   "company": "telli"
+  },
+  {
+   "ats": "ashby",
+   "slug": "trajectory",
+   "company": "Trajectory"
+  },
+  {
+   "ats": "ashby",
+   "slug": "watney",
+   "company": "Watney Robotics"
+  },
+  {
+   "ats": "ashby",
+   "slug": "xdof",
+   "company": "XDOF"
+  },
+  {
+   "ats": "greenhouse",
+   "slug": "arcanaanalytics",
+   "company": "Arcana"
+  },
+  {
+   "ats": "greenhouse",
+   "slug": "stokespacetechnologies",
+   "company": "Stoke Space"
+  },
+  {
+   "ats": "greenhouse",
+   "slug": "translucent",
+   "company": "Translucent AI"
+  },
+  {
+   "ats": "lever",
+   "slug": "lumaril-corporation",
+   "company": "Lumaril"
+  },
+  {
+   "ats": "greenhouse",
+   "slug": "stripe",
+   "company": "Stripe"
+  },
+  {
+   "ats": "greenhouse",
+   "slug": "databricks",
+   "company": "Databricks"
+  },
+  {
+   "ats": "greenhouse",
+   "slug": "anthropic",
+   "company": "Anthropic"
+  },
+  {
+   "ats": "ashby",
+   "slug": "openai",
+   "company": "OpenAI"
+  },
+  {
+   "ats": "ashby",
+   "slug": "ramp",
+   "company": "Ramp"
+  },
+  {
+   "ats": "ashby",
+   "slug": "notion",
+   "company": "Notion"
+  },
+  {
+   "ats": "lever",
+   "slug": "palantir",
+   "company": "Palantir Technologies"
+  },
+  {
+   "ats": "lever",
+   "slug": "plaid"
+  }
+ ]
+}

@@ -1,0 +1,73 @@
+name: Full-time roles
+# Reads Ashby, Greenhouse and Lever company boards through their public APIs
+# and writes public/fulltime.json for the Full-time tab. The board list is
+# rebuilt from Common Crawl's public URL index once a month, or on demand.
+on:
+  schedule:
+    # Every eight hours, at a minute few other jobs use.
+    - cron: '41 1,9,17 * * *'
+  workflow_dispatch:
+    inputs:
+      discover:
+        description: Rebuild the board list from Common Crawl before reading boards
+        required: false
+        default: false
+        type: boolean
+permissions:
+  contents: write
+  # Needed to start the refresh, which deploys the new snapshot.
+  actions: write
+concurrency:
+  group: contract-atlas-fulltime
+  cancel-in-progress: false
+jobs:
+  collect:
+    # Standard Linux runner in a PUBLIC repository; no paid/larger runners.
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          ref: main
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version: '24'
+          package-manager-cache: false
+      - run: npm ci
+      - name: Decide whether to rebuild the board list
+        id: due
+        env:
+          FORCE: ${{ inputs.discover }}
+        run: |
+          node -e '
+            const f = require("fs");
+            let at = 0;
+            try { at = Date.parse(JSON.parse(f.readFileSync("data/fulltime-boards.json", "utf8")).discoveredAt) || 0; } catch {}
+            const due = process.env.FORCE === "true" || Date.now() - at > 30 * 86400000;
+            f.appendFileSync(process.env.GITHUB_OUTPUT, `discover=${due}\n`);
+            console.log(due ? "The board list is due for a rebuild." : "The board list is fresh.");'
+      - name: Rebuild the board list from Common Crawl
+        if: steps.due.outputs.discover == 'true'
+        run: node --import tsx scripts/fulltime-discover.ts
+      - name: Read every board
+        run: node --import tsx scripts/fulltime-collect.ts
+      - name: Save the snapshot
+        id: save
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add public/fulltime.json data/fulltime-boards.json
+          if git diff --cached --quiet; then echo "changed=false" >> "$GITHUB_OUTPUT"; exit 0; fi
+          git commit -m "Refresh full-time roles"
+          # Only this workflow writes these two files, so replaying its commit
+          # on top of anything pushed meanwhile is safe.
+          for i in 1 2 3; do git pull --rebase origin main && git push && break; sleep 10; done
+          echo "changed=true" >> "$GITHUB_OUTPUT"
+      # Commits made with GITHUB_TOKEN start no workflow, so the refresh that
+      # deploys the site is started here.
+      - name: Deploy through the refresh
+        if: steps.save.outputs.changed == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh workflow run refresh.yml --ref main

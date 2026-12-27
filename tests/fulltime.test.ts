@@ -1,0 +1,128 @@
+import { describe, expect, it } from 'vitest';
+import { boardFromUrl, inUsOrRemote, mergeBoards, mergeRoles, parseAshby, parseGreenhouse, parseLever, readBoard, roleFamily, type FullTimeRole } from '../server/fulltime';
+import { ago, filterRoles, DEFAULT_FILTERS } from '../src/fulltime/data';
+
+const now = '2026-12-27T20:00:00.000Z';
+const hoursAgo = (h: number) => new Date(Date.parse(now) - h * 3_600_000).toISOString();
+
+describe('which titles belong in the Full-time tab', () => {
+  it('keeps the requested role types', () => {
+    expect(roleFamily('Data Engineer')).toBe('Data');
+    expect(roleFamily('Data Scientist, Identity')).toBe('Data');
+    expect(roleFamily('Analytics Engineer')).toBe('Data');
+    expect(roleFamily('Machine Learning Engineer, Ranking')).toBe('AI/ML');
+    expect(roleFamily('ML Engineer')).toBe('AI/ML');
+    expect(roleFamily('AI Engineer')).toBe('AI/ML');
+    expect(roleFamily('Applied Scientist')).toBe('AI/ML');
+    expect(roleFamily('Research Scientist, Interpretability')).toBe('Research');
+    expect(roleFamily('UX Researcher')).toBe('Research');
+    expect(roleFamily('Data Analyst')).toBe('Analyst');
+    expect(roleFamily('Business Analyst')).toBe('Analyst');
+    expect(roleFamily('Software Engineer, Infrastructure')).toBe('Software');
+    expect(roleFamily('Full Stack Software Engineer')).toBe('Software');
+    expect(roleFamily('Backend Engineer')).toBe('Software');
+    expect(roleFamily('Engineer, Software II')).toBe('Software');
+  });
+  it('drops seniority and non-full-time titles, and unrelated roles', () => {
+    for (const t of ['Senior Data Engineer', 'Sr. Software Engineer', 'Staff Machine Learning Engineer', 'Principal Data Scientist', 'Lead Analyst', 'Engineering Manager, Data', 'Director of Research', 'Software Engineer Intern', 'Head of Data', 'VP Engineering', 'Data Science Internship']) expect(roleFamily(t)).toBeNull();
+    for (const t of ['AI Account Executive', 'Recruiter', 'Product Designer', 'Sales Development Representative']) expect(roleFamily(t)).toBeNull();
+  });
+});
+
+describe('United States or remote', () => {
+  it('reads US places, remote roles and foreign places correctly', () => {
+    expect(inUsOrRemote('San Francisco, CA', false)).toBe(true);
+    expect(inUsOrRemote('Austin, Texas', false)).toBe(true);
+    expect(inUsOrRemote('Remote - US', true)).toBe(true);
+    expect(inUsOrRemote('Remote', true)).toBe(true);
+    expect(inUsOrRemote('New York City', false)).toBe(true);
+    expect(inUsOrRemote('London, UK', false)).toBe(false);
+    expect(inUsOrRemote('Remote - Canada', true)).toBe(false);
+    expect(inUsOrRemote('Bangalore, IN', false)).toBe(false);
+    expect(inUsOrRemote('Toronto / San Francisco, CA', false)).toBe(true);
+    expect(inUsOrRemote('Remote', true, 'United Kingdom')).toBe(false);
+    expect(inUsOrRemote('Singapore, Singapore', false, 'SG')).toBe(false);
+    expect(inUsOrRemote('Chicago, IL', false, 'US')).toBe(true);
+    expect(inUsOrRemote('Berlin', true)).toBe(false);
+  });
+});
+
+describe('reading the three job board APIs', () => {
+  it('reads Ashby with pay and skips unlisted, contract and foreign roles', () => {
+    const body = JSON.stringify({ jobs: [
+      { id: 'a1', title: 'Data Engineer', location: 'New York, NY', isRemote: false, workplaceType: 'Hybrid', publishedAt: hoursAgo(5), employmentType: 'FullTime', jobUrl: 'https://jobs.ashbyhq.com/acme/a1', team: 'Data', address: { postalAddress: { addressCountry: 'United States' } }, compensation: { scrapeableCompensationSalarySummary: '$140K - $170K' } },
+      { id: 'a2', title: 'Data Engineer', location: 'London, UK', isRemote: false, publishedAt: hoursAgo(5), employmentType: 'FullTime', jobUrl: 'https://jobs.ashbyhq.com/acme/a2', address: { postalAddress: { addressCountry: 'United Kingdom' } } },
+      { id: 'a3', title: 'Software Engineer', location: 'Remote', isRemote: true, publishedAt: hoursAgo(5), employmentType: 'Contract', jobUrl: 'https://jobs.ashbyhq.com/acme/a3' },
+      { id: 'a4', title: 'Software Engineer', location: 'Remote', isRemote: true, isListed: false, publishedAt: hoursAgo(5), jobUrl: 'https://jobs.ashbyhq.com/acme/a4' },
+    ] });
+    const roles = parseAshby({ ats: 'ashby', slug: 'acme', company: 'Acme' }, body, now);
+    expect(roles).toHaveLength(1);
+    expect(roles[0]).toMatchObject({ id: 'ashby:acme:a1', company: 'Acme', family: 'Data', pay: '$140K - $170K', team: 'Data', remote: false });
+  });
+
+  it('reads Greenhouse from first_published, not the edit date', () => {
+    const body = JSON.stringify({ jobs: [{ id: 9, title: 'Machine Learning Engineer', location: { name: 'Remote - US' }, first_published: hoursAgo(30), updated_at: hoursAgo(1), absolute_url: 'https://stripe.com/jobs/search?gh_jid=9', company_name: 'Stripe' }] });
+    const [r] = parseGreenhouse({ ats: 'greenhouse', slug: 'stripe' }, body, now);
+    expect(r).toMatchObject({ company: 'Stripe', family: 'AI/ML', remote: true, postedAt: hoursAgo(30) });
+  });
+
+  it('reads Lever with its country code and commitment', () => {
+    const body = JSON.stringify([
+      { id: 'l1', text: 'Data Analyst', createdAt: Date.parse(hoursAgo(3)), country: 'US', workplaceType: 'onsite', categories: { location: 'Denver, CO', commitment: 'Full-time', team: 'Analytics' }, hostedUrl: 'https://jobs.lever.co/plaid/l1' },
+      { id: 'l2', text: 'Data Analyst', createdAt: Date.parse(hoursAgo(3)), country: 'SG', categories: { location: 'Singapore', commitment: 'Full-time' }, hostedUrl: 'https://jobs.lever.co/plaid/l2' },
+      { id: 'l3', text: 'Data Analyst', createdAt: Date.parse(hoursAgo(3)), country: 'US', categories: { location: 'Denver, CO', commitment: 'Part-time' }, hostedUrl: 'https://jobs.lever.co/plaid/l3' },
+    ]);
+    const roles = parseLever({ ats: 'lever', slug: 'plaid' }, body, now);
+    expect(roles.map(r => r.id)).toEqual(['lever:plaid:l1']);
+    expect(roles[0]).toMatchObject({ company: 'Plaid', family: 'Analyst', team: 'Analytics' });
+  });
+
+  it('reports a board that no longer exists as null', async () => {
+    expect(await readBoard({ ats: 'greenhouse', slug: 'gone' }, async () => { throw new Error('HTTP 404'); }, now)).toBeNull();
+    await expect(readBoard({ ats: 'greenhouse', slug: 'busy' }, async () => { throw new Error('HTTP 503'); }, now)).rejects.toThrow('503');
+  });
+});
+
+describe('board list and snapshot upkeep', () => {
+  it('takes board names from job board addresses', () => {
+    expect(boardFromUrl('https://jobs.ashbyhq.com/OpenAI/123')).toEqual({ ats: 'ashby', slug: 'openai' });
+    expect(boardFromUrl('https://job-boards.greenhouse.io/anthropic/jobs/1')).toEqual({ ats: 'greenhouse', slug: 'anthropic' });
+    expect(boardFromUrl('boards.greenhouse.io/stripe')).toEqual({ ats: 'greenhouse', slug: 'stripe' });
+    expect(boardFromUrl('https://jobs.lever.co/plaid/uuid')).toEqual({ ats: 'lever', slug: 'plaid' });
+    expect(boardFromUrl('https://boards.greenhouse.io/embed/job_board?for=x')).toBeNull();
+    expect(boardFromUrl('https://example.com/jobs/1')).toBeNull();
+  });
+
+  it('merges boards without losing names', () => {
+    const merged = mergeBoards([{ ats: 'ashby', slug: 'acme' }], [{ ats: 'ashby', slug: 'ACME', company: 'Acme' }, { ats: 'lever', slug: 'plaid' }]);
+    expect(merged).toEqual([{ ats: 'ashby', slug: 'acme', company: 'Acme' }, { ats: 'lever', slug: 'plaid' }]);
+  });
+
+  it('keeps first-seen times, holds roles of silent boards and drops old ones', () => {
+    const r = (id: string, board: string, posted: string, seen = now): FullTimeRole => ({ id, ats: 'ashby', board, company: 'C', title: 'Data Engineer', family: 'Data', location: 'Remote', remote: true, postedAt: posted, firstSeenAt: seen, url: 'https://x/y', team: null, pay: null });
+    const previous = [r('ashby:a:1', 'a', hoursAgo(10), hoursAgo(9)), r('ashby:b:2', 'b', hoursAgo(20)), r('ashby:a:3', 'a', hoursAgo(12)), r('ashby:c:4', 'c', hoursAgo(24 * 8))];
+    const merged = mergeRoles(previous, [r('ashby:a:1', 'a', hoursAgo(10))], new Set(['ashby:a']), now, 7);
+    expect(merged.map(x => x.id)).toEqual(['ashby:a:1', 'ashby:b:2']);
+    expect(merged[0].firstSeenAt).toBe(hoursAgo(9));
+  });
+});
+
+describe('the Full-time tab filters', () => {
+  const role = (id: string, h: number, extra: Partial<FullTimeRole> = {}): FullTimeRole => ({ id, ats: 'lever', board: 'b', company: 'Acme', title: 'Data Engineer', family: 'Data', location: 'Austin, TX', remote: false, postedAt: hoursAgo(h), firstSeenAt: now, url: 'https://x', team: null, pay: null, ...extra });
+  it('filters by window, type, remote and search words', () => {
+    const roles = [role('1', 2), role('2', 30), role('3', 5, { family: 'Software', title: 'Software Engineer', remote: true })];
+    const t = Date.parse(now);
+    expect(filterRoles(roles, DEFAULT_FILTERS, t).map(r => r.id)).toEqual(['1', '3']);
+    expect(filterRoles(roles, { ...DEFAULT_FILTERS, hours: 72 }, t)).toHaveLength(3);
+    expect(filterRoles(roles, { ...DEFAULT_FILTERS, families: ['Software'] }, t).map(r => r.id)).toEqual(['3']);
+    expect(filterRoles(roles, { ...DEFAULT_FILTERS, remote: true }, t).map(r => r.id)).toEqual(['3']);
+    expect(filterRoles(roles, { ...DEFAULT_FILTERS, query: 'data austin' }, t).map(r => r.id)).toEqual(['1']);
+  });
+  it('says how long ago a role was posted', () => {
+    const t = Date.parse(now);
+    expect(ago(hoursAgo(0.01), t)).toBe('Just now');
+    expect(ago(hoursAgo(1), t)).toBe('1 hour ago');
+    expect(ago(hoursAgo(5), t)).toBe('5 hours ago');
+    expect(ago(hoursAgo(72), t)).toBe('3 days ago');
+  });
+});

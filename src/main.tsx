@@ -7,5 +7,8 @@ import './styles.css';
 // the contract feed's bundle and styles stay as they were.
 const StartupAtlas=lazy(()=>import('./startup/StartupAtlas'));
 const startups=/^\/startups(\/|$)/.test(window.location.pathname);
+// The Full-time tab is loaded the same way, only on /fulltime.
+const FullTime=lazy(()=>import('./fulltime/FullTime'));
+const fulltime=/^\/fulltime(\/|$)/.test(window.location.pathname);
 const queryClient=new QueryClient({defaultOptions:{queries:{staleTime:30_000,retry:1,refetchOnWindowFocus:true}}});
-createRoot(document.getElementById('root')!).render(<React.StrictMode><QueryClientProvider client={queryClient}>{startups?<Suspense fallback={null}><StartupAtlas/></Suspense>:<App/>}</QueryClientProvider></React.StrictMode>);
+createRoot(document.getElementById('root')!).render(<React.StrictMode><QueryClientProvider client={queryClient}>{startups?<Suspense fallback={null}><StartupAtlas/></Suspense>:fulltime?<Suspense fallback={null}><FullTime/></Suspense>:<App/>}</QueryClientProvider></React.StrictMode>);

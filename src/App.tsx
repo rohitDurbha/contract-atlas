@@ -93,6 +93,7 @@ export default function App(){
         <button className={pageView==='activity'?'nav-item active':'nav-item'} onClick={()=>changeView('activity')}><Activity size={18}/><span>Refresh activity</span></button>
         <div className="nav-divider"/>
         <a className="nav-item" href="/startups"><Rocket size={18}/><span>StartupAtlas</span><ArrowUpRight size={14}/></a>
+        <a className="nav-item" href="/fulltime"><BriefcaseBusiness size={18}/><span>Full-time roles</span><ArrowUpRight size={14}/></a>
       </nav>
       <div className="sidebar-bottom">
         <div className="sync-card"><span className="sync-symbol"><Radio size={19}/></span><strong>A fresh perspective.</strong><p>{stats?.scheduleEnabled?'Source checks are scheduled every two hours. Check times can vary.':'Browse verified roles and check source health in one place.'}</p><div className="sync-mini"><span className={stats?.scheduleEnabled?'live-dot':'neutral-dot'}/>{stats?.scheduleEnabled?'Two-hour checks scheduled':'Latest published snapshot'}</div></div>

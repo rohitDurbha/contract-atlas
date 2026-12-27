@@ -1,0 +1,202 @@
+// Full-time roles for the Full-time tab. Every few hours a workflow reads the
+// public job board APIs of Ashby, Greenhouse and Lever for a long list of
+// company boards and keeps entry and mid-level data, analyst, research, AI and
+// ML, and software engineering roles in the United States or remote. The tab
+// shows the ones posted in the last 24 hours by default. None of this touches
+// the contract feed, which stays contract-only.
+
+export type FullTimeAts = 'ashby' | 'greenhouse' | 'lever';
+export interface FullTimeBoard { ats: FullTimeAts; slug: string; company?: string; misses?: number }
+export type RoleFamily = 'Data' | 'Analyst' | 'Research' | 'AI/ML' | 'Software';
+export interface FullTimeRole {
+  id: string;
+  ats: FullTimeAts;
+  board: string;
+  company: string;
+  title: string;
+  family: RoleFamily;
+  location: string;
+  remote: boolean;
+  postedAt: string;
+  firstSeenAt: string;
+  url: string;
+  team: string | null;
+  pay: string | null;
+}
+export interface FullTimeSnapshot {
+  updatedAt: string;
+  boardsChecked: number;
+  boardsAnswered: number;
+  /** Days of roles kept in the file. The tab shows 24 hours by default. */
+  keepDays: number;
+  roles: FullTimeRole[];
+}
+type Get = (url: string) => Promise<string>;
+
+// What the tab is for, in the order a title is classified. AI and ML comes
+// before Software so "ML Engineer" lands in AI/ML, and Research before Data so
+// "Research Scientist" lands in Research.
+const FAMILY_RULES: [RoleFamily, RegExp][] = [
+  ['Research', /\bresearch(?:er|ers)?\b/i],
+  ['AI/ML', /\bmachine[- ]learning\b|\b(?:ai|ml|ai\/ml|aiml|genai|llm|nlp|computer vision|deep learning)\s*(?:\/\s*ml\s*)?(?:engineer|scientist|developer|specialist|researcher)\b|\bartificial intelligence\b|\bapplied scientist\b/i],
+  ['Data', /\bdata (?:engineer|scientist|engineering|science)\b|\banalytics engineer\b/i],
+  ['Analyst', /\banalyst\b/i],
+  ['Software', /\bsoftware (?:engineer|developer|development engineer)\b|\bswe\b|\b(?:back[- ]?end|front[- ]?end|full[- ]?stack)\s+(?:software\s+)?(?:engineer|developer)\b|\bengineer,?\s+software\b/i],
+];
+// Seniority and non-full-time words from the search, plus their common forms.
+const EXCLUDED = /\b(?:senior|sr\.?|staff|principal|lead|leader|leads|manager|mgr|director|head of|vp|vice president|chief|intern|interns|internship|co-?op|apprentice|fellowship)\b/i;
+
+export function roleFamily(title: string): RoleFamily | null {
+  if (EXCLUDED.test(title)) return null;
+  for (const [family, rule] of FAMILY_RULES) if (rule.test(title)) return family;
+  return null;
+}
+
+const US_STATES = ['alabama', 'alaska', 'arizona', 'arkansas', 'california', 'colorado', 'connecticut', 'delaware', 'florida', 'georgia', 'hawaii', 'idaho', 'illinois', 'indiana', 'iowa', 'kansas', 'kentucky', 'louisiana', 'maine', 'maryland', 'massachusetts', 'michigan', 'minnesota', 'mississippi', 'missouri', 'montana', 'nebraska', 'nevada', 'new hampshire', 'new jersey', 'new mexico', 'new york', 'north carolina', 'north dakota', 'ohio', 'oklahoma', 'oregon', 'pennsylvania', 'rhode island', 'south carolina', 'south dakota', 'tennessee', 'texas', 'utah', 'vermont', 'virginia', 'washington', 'west virginia', 'wisconsin', 'wyoming', 'district of columbia'];
+const STATE_CODES = 'AL|AK|AZ|AR|CA|CO|CT|DE|FL|GA|HI|ID|IL|IN|IA|KS|KY|LA|ME|MD|MA|MI|MN|MS|MO|MT|NE|NV|NH|NJ|NM|NY|NC|ND|OH|OK|OR|PA|RI|SC|SD|TN|TX|UT|VT|VA|WA|WV|WI|WY|DC';
+const US_CITIES = /\b(?:san francisco|new york|nyc|seattle|austin|boston|chicago|los angeles|denver|atlanta|miami|palo alto|mountain view|menlo park|sunnyvale|san jose|san diego|redwood city|south san francisco|oakland|berkeley|cambridge, ma|washington,? d\.?c|bay area|silicon valley|brooklyn|pittsburgh|philadelphia|dallas|houston|phoenix|salt lake city|minneapolis|detroit|raleigh|durham|nashville|portland, or|irvine|santa clara|santa monica|boulder)\b/i;
+const US_TEXT = new RegExp(`\\b(?:united states|usa|u\\.s\\.a?\\.?|us|america)\\b|,\\s*(?:${STATE_CODES})\\b|\\b(?:${US_STATES.join('|')})\\b`, 'i');
+// Places that mean a role is outside the United States even when it says remote.
+const ABROAD = /\b(?:canada|toronto|vancouver|montreal|ontario|united kingdom|uk|england|london|scotland|ireland|dublin|germany|berlin|munich|france|paris|spain|madrid|barcelona|portugal|lisbon|netherlands|amsterdam|poland|warsaw|india|bangalore|bengaluru|hyderabad|pune|mumbai|delhi|gurgaon|chennai|singapore|japan|tokyo|korea|seoul|china|beijing|shanghai|hong kong|taiwan|australia|sydney|melbourne|new zealand|brazil|são paulo|sao paulo|mexico|argentina|colombia|chile|israel|tel aviv|emea|apac|latam|europe|switzerland|zurich|sweden|stockholm|denmark|copenhagen|norway|finland|italy|milan|austria|vienna|czech|prague|romania|bucharest|ukraine|philippines|manila|vietnam|indonesia|malaysia|thailand|uae|dubai|saudi|egypt|nigeria|kenya|south africa|pakistan|turkey|istanbul|greece|belgium|brussels|luxembourg|hungary|budapest|estonia|serbia|croatia|costa rica)\b/i;
+
+/** True for roles in the United States, and for remote roles not tied to another country. */
+export function inUsOrRemote(location: string, remote: boolean, country?: string | null): boolean {
+  const c = (country ?? '').trim().toLowerCase();
+  if (c) {
+    if (['us', 'usa', 'united states', 'united states of america'].includes(c)) return true;
+    // An explicit foreign country wins, unless the location also names the US.
+    if (!US_TEXT.test(location)) return false;
+  }
+  // A foreign place wins unless the text plainly names the United States, so
+  // "Bangalore, IN" is not read as Indiana. With several locations, any US
+  // one is enough.
+  const parts = location.split(/\s*(?:\/|;|\||\bor\b)\s*/i).filter(Boolean);
+  for (const part of parts.length ? parts : [location]) {
+    if (/\b(?:united states|usa|u\.s\.a?\.?)\b/i.test(part)) return true;
+    if (ABROAD.test(part)) continue;
+    if (US_TEXT.test(part) || US_CITIES.test(part)) return true;
+    if (/\bremote\b|\banywhere\b/i.test(part)) return true;
+  }
+  if (ABROAD.test(location)) return false;
+  return remote && !location.trim();
+}
+
+function titleCase(slug: string): string {
+  return slug.replace(/[-_]+/g, ' ').replace(/\b\w/g, c => c.toUpperCase()).trim();
+}
+
+function role(board: FullTimeBoard, now: string, raw: { id: string; title: string; location: string; remote: boolean; country?: string | null; postedAt: string | null; url: string; team?: string | null; pay?: string | null; company?: string | null; employment?: string | null }): FullTimeRole | null {
+  const title = raw.title.replace(/\s+/g, ' ').trim();
+  const family = roleFamily(title);
+  if (!family || !raw.postedAt || !raw.url.startsWith('https://')) return null;
+  // Contract, part-time and internship listings belong elsewhere.
+  if (raw.employment && /contract|part[- ]?time|intern|temporary|temp\b|freelance/i.test(raw.employment)) return null;
+  if (!inUsOrRemote(raw.location, raw.remote, raw.country)) return null;
+  const posted = new Date(raw.postedAt);
+  if (Number.isNaN(posted.getTime())) return null;
+  return {
+    id: `${board.ats}:${board.slug}:${raw.id}`,
+    ats: board.ats,
+    board: board.slug,
+    company: raw.company?.trim() || board.company || titleCase(board.slug),
+    title,
+    family,
+    location: raw.location || (raw.remote ? 'Remote' : ''),
+    remote: raw.remote || /\bremote\b/i.test(raw.location),
+    postedAt: posted.toISOString(),
+    firstSeenAt: now,
+    url: raw.url,
+    team: raw.team?.trim() || null,
+    pay: raw.pay?.trim() || null,
+  };
+}
+
+export function parseAshby(board: FullTimeBoard, body: string, now: string): FullTimeRole[] {
+  const data = JSON.parse(body) as { jobs?: any[] };
+  return (data.jobs ?? []).filter(j => j?.isListed !== false).flatMap(j => {
+    const locations = [j.location, ...(j.secondaryLocations ?? []).map((s: any) => s?.location)].filter(Boolean).join(' / ');
+    const country = j.address?.postalAddress?.addressCountry ?? null;
+    const r = role(board, now, { id: String(j.id), title: String(j.title ?? ''), location: locations, remote: !!j.isRemote || j.workplaceType === 'Remote', country: (j.secondaryLocations?.length ? null : country), postedAt: j.publishedAt ?? null, url: String(j.jobUrl ?? ''), team: j.team ?? j.department ?? null, pay: j.compensation?.scrapeableCompensationSalarySummary ?? j.compensation?.compensationTierSummary ?? null, employment: j.employmentType ?? null });
+    return r ? [r] : [];
+  });
+}
+
+export function parseGreenhouse(board: FullTimeBoard, body: string, now: string): FullTimeRole[] {
+  const data = JSON.parse(body) as { jobs?: any[] };
+  return (data.jobs ?? []).flatMap(j => {
+    const location = String(j.location?.name ?? '');
+    const r = role(board, now, { id: String(j.id), title: String(j.title ?? ''), location, remote: /\bremote\b/i.test(location), postedAt: j.first_published ?? null, url: String(j.absolute_url ?? ''), company: j.company_name ?? null });
+    return r ? [r] : [];
+  });
+}
+
+export function parseLever(board: FullTimeBoard, body: string, now: string): FullTimeRole[] {
+  const data = JSON.parse(body);
+  return (Array.isArray(data) ? data : []).flatMap(j => {
+    const location = [j.categories?.location, ...(j.categories?.allLocations ?? [])].filter((v, i, a) => v && a.indexOf(v) === i).join(' / ');
+    const pay = j.salaryRange ? `${j.salaryRange.currency ?? ''} ${j.salaryRange.min ?? ''} – ${j.salaryRange.max ?? ''} ${j.salaryRange.interval ?? ''}`.replace(/\s+/g, ' ').trim() : null;
+    const r = role(board, now, { id: String(j.id), title: String(j.text ?? ''), location, remote: j.workplaceType === 'remote', country: j.country ?? null, postedAt: typeof j.createdAt === 'number' ? new Date(j.createdAt).toISOString() : null, url: String(j.hostedUrl ?? ''), team: j.categories?.team ?? null, pay, employment: j.categories?.commitment ?? null });
+    return r ? [r] : [];
+  });
+}
+
+export function boardApi(board: FullTimeBoard): string {
+  const slug = encodeURIComponent(board.slug);
+  if (board.ats === 'ashby') return `https://api.ashbyhq.com/posting-api/job-board/${slug}?includeCompensation=true`;
+  if (board.ats === 'greenhouse') return `https://boards-api.greenhouse.io/v1/boards/${slug}/jobs`;
+  return `https://api.lever.co/v0/postings/${slug}?mode=json`;
+}
+
+export function parseBoard(board: FullTimeBoard, body: string, now: string): FullTimeRole[] {
+  return board.ats === 'ashby' ? parseAshby(board, body, now) : board.ats === 'greenhouse' ? parseGreenhouse(board, body, now) : parseLever(board, body, now);
+}
+
+/** Board names from job board URLs, such as those in a web crawl index. */
+export function boardFromUrl(raw: string): FullTimeBoard | null {
+  let u: URL;
+  try { u = new URL(raw.startsWith('http') ? raw : `https://${raw}`); } catch { return null; }
+  const host = u.hostname.toLowerCase();
+  const first = decodeURIComponent(u.pathname.split('/')[1] ?? '').trim().toLowerCase();
+  if (!first || !/^[a-z0-9][a-z0-9._-]{0,80}$/.test(first)) return null;
+  if (['embed', 'api', 'static', 'assets', 'favicon.ico', 'robots.txt', 'sitemap.xml', 'v1', 'jobs', 'job', 'search'].includes(first)) return null;
+  if (host === 'jobs.ashbyhq.com') return { ats: 'ashby', slug: first };
+  if (host === 'jobs.lever.co' || host === 'jobs.eu.lever.co') return host === 'jobs.lever.co' ? { ats: 'lever', slug: first } : null;
+  if (host === 'boards.greenhouse.io' || host === 'job-boards.greenhouse.io') return { ats: 'greenhouse', slug: first };
+  return null;
+}
+
+export function boardKey(b: Pick<FullTimeBoard, 'ats' | 'slug'>): string { return `${b.ats}:${b.slug.toLowerCase()}`; }
+
+/** Merges new boards into the list without losing names or miss counts. */
+export function mergeBoards(current: FullTimeBoard[], found: FullTimeBoard[]): FullTimeBoard[] {
+  const map = new Map(current.map(b => [boardKey(b), b]));
+  for (const b of found) {
+    const key = boardKey(b);
+    const old = map.get(key);
+    if (!old) map.set(key, { ats: b.ats, slug: b.slug.toLowerCase(), ...(b.company ? { company: b.company } : {}) });
+    else if (!old.company && b.company) old.company = b.company;
+  }
+  return [...map.values()].sort((a, b) => boardKey(a).localeCompare(boardKey(b)));
+}
+
+/** Combines this run's roles with the last file's, keeping when each was first seen. */
+export function mergeRoles(previous: FullTimeRole[], fresh: FullTimeRole[], answered: Set<string>, now: string, keepDays: number): FullTimeRole[] {
+  const cutoff = Date.parse(now) - keepDays * 86_400_000;
+  const old = new Map(previous.map(r => [r.id, r]));
+  const out = new Map<string, FullTimeRole>();
+  for (const r of fresh) out.set(r.id, { ...r, firstSeenAt: old.get(r.id)?.firstSeenAt ?? r.firstSeenAt });
+  // A board that did not answer this time keeps its roles until it does.
+  for (const r of previous) if (!out.has(r.id) && !answered.has(`${r.ats}:${r.board}`)) out.set(r.id, r);
+  return [...out.values()].filter(r => Date.parse(r.postedAt) >= cutoff && Date.parse(r.postedAt) <= Date.parse(now) + 3_600_000).sort((a, b) => b.postedAt.localeCompare(a.postedAt) || a.company.localeCompare(b.company));
+}
+
+/** Reads one board. Returns null when the board does not exist any more. */
+export async function readBoard(board: FullTimeBoard, get: Get, now: string): Promise<FullTimeRole[] | null> {
+  let body: string;
+  try { body = await get(boardApi(board)); }
+  catch (error) {
+    if (/\b(?:404|410)\b/.test((error as Error).message)) return null;
+    throw error;
+  }
+  return parseBoard(board, body, now);
+}

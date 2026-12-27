@@ -1,0 +1,25 @@
+.ft-shell{min-height:100vh;background:#f7f8f5}
+.ft-shell .topbar{position:sticky;top:0;z-index:5}
+.ft-back{display:flex;align-items:center;gap:8px;font-size:11px;font-weight:600;color:#49613f}
+.ft-back:hover{color:var(--green)}
+.ft-main{max-width:1180px}
+.ft-summary{grid-template-columns:repeat(5,1fr)}
+.ft-toolbar{display:flex;align-items:center;justify-content:space-between;gap:16px;flex-wrap:wrap}
+.ft-search{display:flex;align-items:center;gap:10px;border:1px solid #dfe6d4;background:#fff;border-radius:6px;padding:11px 13px;width:min(380px,100%);color:#95a080}
+.ft-search input{font-size:11px;width:100%;min-width:0;border:none;outline:none;background:none;color:#4b5e3f}
+.ft-windows{display:flex;gap:7px;flex-wrap:wrap}
+.category-chips .chip small{font-size:8px;color:#a3ac97;margin-left:2px}
+.ft-list{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:12px}
+.ft-row{display:flex;justify-content:space-between;gap:20px;border:1px solid #e1e6d9;background:#fff;border-radius:9px;padding:18px 20px;transition:border-color .2s,box-shadow .2s}
+.ft-row:hover{border-color:#b8c6a8;box-shadow:0 6px 20px #47633208}
+.ft-row-main{min-width:0}
+.ft-company{font-size:10px;font-weight:650;color:#536d40;display:flex;align-items:center;gap:8px}
+.ft-company span{font-size:8px;font-weight:500;color:#a1a98f;border:1px solid #e9ede2;border-radius:3px;padding:2px 5px}
+.ft-row h3{font-family:Manrope,sans-serif;font-size:15px;font-weight:750;letter-spacing:-.3px;line-height:1.5;margin:6px 0 8px}
+.ft-row h3 a:hover{color:#70934f}
+.ft-meta{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+.ft-meta .job-location{margin-right:4px}
+.ft-row-side{display:flex;flex-direction:column;align-items:flex-end;justify-content:space-between;gap:8px;flex-shrink:0;text-align:right}
+.ft-row-side strong{font-size:11px;font-weight:650;color:#536d40;max-width:200px}
+.ft-row-side>span{font-size:9px;color:#9aa38d;display:flex;align-items:center;gap:5px}
+@media (max-width:760px){.ft-summary{grid-template-columns:repeat(2,1fr);row-gap:18px}.ft-row{flex-direction:column}.ft-row-side{align-items:flex-start;flex-direction:row;flex-wrap:wrap;align-items:center}.ft-shell .topbar{padding:0 18px}.ft-main{padding:24px 18px}}

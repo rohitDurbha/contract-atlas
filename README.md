@@ -278,3 +278,9 @@ To check a link from a laptop, run `npm run add-source -- https://jobs.ashbyhq.c
 ## Limits
 
 Free services come with quotas. If GitHub Actions or Vercel reach a limit, collection or publishing pauses until the allowance resets. Vercel Hobby is meant for personal and non-commercial projects, which fits this one.
+
+## Full-time roles
+
+The Full-time tab at `/fulltime` lists entry and mid-level data, analyst, research, AI and ML, and software engineering roles in the United States or remote. It is separate from the contract feed, which stays contract-only. Every eight hours the Full-time roles workflow reads Ashby, Greenhouse and Lever company boards through their public, key-free APIs and keeps titles that match the role types while leaving out senior, staff, principal, lead, manager, director and intern roles. The tab shows roles posted in the last 24 hours by default, with three-day and seven-day views, and each role links to its own posting.
+
+The list of boards in `data/fulltime-boards.json` is rebuilt once a month from Common Crawl's public URL index for the three job board hosts, together with the StartupAtlas companies and any board added through the Add a source form. Lever's robots.txt asks for one request a second, so Lever boards are read one at a time, and a board that answers 404 three runs in a row is dropped.
