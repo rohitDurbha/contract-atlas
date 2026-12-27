@@ -114,5 +114,14 @@
       "notes": "The page loads jobs via a POST JSON API on judge.com; the response lists hits with jobOrderId, title, location, salary, opened, type, and description, so no HTML parsing or external keys are needed."
     },
     "addedAt": "2026-12-27T03:58:55.009Z"
+  },
+  {
+    "id": "the-planet-group",
+    "company": "The Planet Group",
+    "provider": "WordPress",
+    "url": "https://careers.theplanetgroup.com/?_country=united-states",
+    "country": "US",
+    "api": "https://careers.theplanetgroup.com/wp-json/",
+    "addedAt": "2026-12-27T19:30:09.965Z"
   }
 ]
