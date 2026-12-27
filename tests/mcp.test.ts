@@ -189,7 +189,9 @@ describe('MCP server on a controlled database', () => {
   });
 });
 
-describe('MCP endpoint on the public Vercel function', () => {
+// Booting the public API reads the whole bundled snapshot, which takes about
+// 3.5 seconds locally and longer on shared CI runners.
+describe('MCP endpoint on the public Vercel function', { timeout: 30_000 }, () => {
   const url = 'https://atlas.test/api/index?__atlasRoute=mcp';
 
   it('initializes over the rewritten route and serves the bundled snapshot', async () => {
