@@ -111,6 +111,16 @@ describe('following a recipe', () => {
     await expect(readRecipe(source(mcp), mcp, fakeSend({ ...pages, 'https://acme-staffing.com/llms.txt': '# nothing here' }).send, now)).rejects.toThrow(/no longer names/);
   });
 
+  it('fills link templates from the source record and rejects shared links', async () => {
+    const r: Recipe = { format: 'json', request: { url: 'https://acme-staffing.com/api/jobs?type=contract', method: 'GET' }, items: 'hits[]', fields: { title: 'title', urlTemplate: 'https://acme-staffing.com/jobs/details/{jobOrderId}/' }, contract: 'request' };
+    const body = JSON.stringify({ hits: [{ jobOrderId: 11, title: 'A' }, { jobOrderId: 12, title: 'B' }] });
+    const read = await readRecipe(source(r), r, async () => body, now);
+    expect(read.jobs.map(j => j.applyUrl)).toEqual(['https://acme-staffing.com/jobs/details/11/', 'https://acme-staffing.com/jobs/details/12/']);
+    const broken = { ...r, fields: { ...r.fields, urlTemplate: 'https://acme-staffing.com/jobs/details/{missing}/' } };
+    const bad = await readRecipe(source(broken), broken, async () => body, now);
+    expect(outputProblems(bad).join(' ')).toMatch(/share a link/);
+  });
+
   it('finds a nested paging value and notices pages that repeat', async () => {
     const { normalizeRecipe } = await import('../server/recipe');
     const base: Recipe = { format: 'json', request: { url: 'https://acme-staffing.com/api/search', method: 'POST', body: { payload: { page: 0, type: ['Any'] } } }, paging: { param: 'page', in: 'body', kind: 'page', start: 0, size: 2, maxPages: 5 }, items: 'hits[]', fields: { id: 'id', title: 'title', urlTemplate: 'https://acme-staffing.com/jobs/{id}' }, contract: 'request' };

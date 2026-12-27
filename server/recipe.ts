@@ -74,8 +74,14 @@ function domField($: CheerioAPI, el: any, spec: string | undefined, html = false
 
 interface RawRole { id: string; title: string; url: string; location: string; postedAt: string; employmentType: string; description: string; pay: string }
 
-function fill(template: string, role: Record<string, string>): string {
-  return template.replace(/\{(\w+)\}/g, (_, k) => encodeURIComponent(role[k] ?? ''));
+// Placeholders may name the recipe's own fields, such as {id}, or any value in
+// the source's role record, such as {jobOrderId} or {location.slug}.
+function fill(template: string, role: Record<string, string>, item?: unknown): string {
+  return template.replace(/\{([\w.]+)\}/g, (_, k) => {
+    const own = role[k];
+    const value = own !== undefined && own !== '' ? own : item !== undefined ? text(readPath(item, k)) : '';
+    return encodeURIComponent(value ?? '');
+  });
 }
 
 /** Parses JSON, unwrapping data some APIs send as JSON inside a JSON string. */
@@ -98,7 +104,9 @@ export function rolesFrom(recipe: Recipe, body: string, base: string): { roles: 
     }
     for (const item of Array.isArray(items) ? items : []) {
       const get = (p?: string) => (p ? text(readPath(item, p)) : '');
-      out.push({ id: get(f.id), title: get(f.title), url: get(f.url), location: get(f.location), postedAt: get(f.postedAt), employmentType: get(f.employmentType), description: f.description ? String(readPath(item, f.description) ?? '') : '', pay: get(f.pay) });
+      const role: RawRole = { id: get(f.id), title: get(f.title), url: get(f.url), location: get(f.location), postedAt: get(f.postedAt), employmentType: get(f.employmentType), description: f.description ? String(readPath(item, f.description) ?? '') : '', pay: get(f.pay) };
+      if (!role.url && f.urlTemplate) role.url = fill(f.urlTemplate, role as unknown as Record<string, string>, item);
+      out.push(role);
     }
   } else {
     const $ = load(body, recipe.format === 'xml' ? { xml: true } : {});
@@ -175,6 +183,8 @@ export interface RecipeRead {
   /** Job types seen on the roles, for the contract filter explanation. */
   types: string[];
   dropped: { noTitle: number; badLink: number; notContract: number };
+  /** Roles whose link another role already used. */
+  sharedLinks?: number;
   /** True when a later page returned the same roles as an earlier one. */
   repeated?: boolean;
 }
@@ -225,7 +235,9 @@ export async function readRecipe(source: SourceConfig, recipe: Recipe, send: Sen
     if (job) jobs.push(job); else dropped.notContract++;
   }
   const types = [...new Set(raw.map(r => r.employmentType).filter(Boolean))].slice(0, 12);
-  return { jobs, listed: seen.size, total, complete, sample: raw.slice(0, 5), types, dropped, repeated };
+  const links = raw.map(r => r.url).filter(Boolean);
+  const sharedLinks = links.length - new Set(links).size;
+  return { jobs, listed: seen.size, total, complete, sample: raw.slice(0, 5), types, dropped, repeated, sharedLinks };
 }
 
 /** What is wrong with a recipe's output, empty when it can be saved. */
@@ -235,6 +247,7 @@ export function outputProblems(read: RecipeRead): string[] {
   const { noTitle, badLink, notContract } = read.dropped;
   if (noTitle > read.listed / 5) out.push(`${noTitle} of ${read.listed} roles had no title, so fields.title points at the wrong value.`);
   if (badLink > read.listed / 5) out.push(`${badLink} of ${read.listed} roles had no usable link on the company's site or a known job board. Fix fields.url or fields.urlTemplate.`);
+  if ((read.sharedLinks ?? 0) > read.listed / 5 || ((read.sharedLinks ?? 0) > 0 && read.listed <= 2)) out.push(`${read.sharedLinks} roles share a link with another role${read.jobs[0] ? `, such as ${read.jobs[0].applyUrl}` : ''}. Each role needs its own link, so fix fields.url or the placeholders in fields.urlTemplate.`);
   if (read.repeated) out.push(`The second page returned the same roles as the first, so paging.param does not reach the source. Point it at the exact value that moves through results, with a dotted path such as payload.page when it is nested.`);
   if (!read.jobs.length && notContract) out.push(`All ${notContract} roles were dropped as not contract work. Job types seen were: ${read.types.join(', ') || 'none'}. Map fields.employmentType to the field that names the placement type, or filter the request to contract roles and use contract "request".`);
   return out;
