@@ -1,6 +1,6 @@
 {
- "updatedAt": "2026-12-27T21:47:51.685Z",
- "discoveredAt": null,
+ "updatedAt": "2026-12-27T22:11:16.075Z",
+ "discoveredAt": "2026-12-27T22:11:15.961Z",
  "boards": [
   {
    "ats": "ashby",
@@ -79,6 +79,11 @@
   },
   {
    "ats": "ashby",
+   "slug": "notion",
+   "company": "Notion"
+  },
+  {
+   "ats": "ashby",
    "slug": "olix",
    "company": "OLIX"
   },
@@ -89,6 +94,11 @@
   },
   {
    "ats": "ashby",
+   "slug": "openai",
+   "company": "OpenAI"
+  },
+  {
+   "ats": "ashby",
    "slug": "pangramlabs",
    "company": "Pangram Labs"
   },
@@ -96,6 +106,11 @@
    "ats": "ashby",
    "slug": "radiant-industries",
    "company": "Radiant"
+  },
+  {
+   "ats": "ashby",
+   "slug": "ramp",
+   "company": "Ramp"
   },
   {
    "ats": "ashby",
@@ -129,13 +144,28 @@
   },
   {
    "ats": "greenhouse",
+   "slug": "anthropic",
+   "company": "Anthropic"
+  },
+  {
+   "ats": "greenhouse",
    "slug": "arcanaanalytics",
    "company": "Arcana"
   },
   {
    "ats": "greenhouse",
+   "slug": "databricks",
+   "company": "Databricks"
+  },
+  {
+   "ats": "greenhouse",
    "slug": "stokespacetechnologies",
    "company": "Stoke Space"
+  },
+  {
+   "ats": "greenhouse",
+   "slug": "stripe",
+   "company": "Stripe"
   },
   {
    "ats": "greenhouse",
@@ -148,43 +178,14 @@
    "company": "Lumaril"
   },
   {
-   "ats": "greenhouse",
-   "slug": "stripe",
-   "company": "Stripe"
-  },
-  {
-   "ats": "greenhouse",
-   "slug": "databricks",
-   "company": "Databricks"
-  },
-  {
-   "ats": "greenhouse",
-   "slug": "anthropic",
-   "company": "Anthropic"
-  },
-  {
-   "ats": "ashby",
-   "slug": "openai",
-   "company": "OpenAI"
-  },
-  {
-   "ats": "ashby",
-   "slug": "ramp",
-   "company": "Ramp"
-  },
-  {
-   "ats": "ashby",
-   "slug": "notion",
-   "company": "Notion"
-  },
-  {
    "ats": "lever",
    "slug": "palantir",
    "company": "Palantir Technologies"
   },
   {
    "ats": "lever",
-   "slug": "plaid"
+   "slug": "plaid",
+   "misses": 1
   }
  ]
 }
