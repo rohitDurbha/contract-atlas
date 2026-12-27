@@ -110,7 +110,9 @@ async function robotsOk(url: URL, get: Get): Promise<boolean> {
   } catch { return true; }
 }
 
-const GENERIC_PART = /^(?:home|careers?|jobs?|job search|search jobs|open (?:roles|positions)|join us|work with us|current openings)$/i;
+// Short title parts about the listing itself, such as "Explore Jobs" or
+// "Current Openings", never name the company.
+const GENERIC_PART = /^(?:(?:home|join us|work with us)|(?:(?:explore|search|find|browse|view|see|all|our|current|open|latest)\s+)?(?:jobs?|careers?|job search|job board|openings?|roles|positions|opportunities|vacancies)(?:\s+(?:search|board|list))?|search jobs)$/i;
 /** The brand in a site name or title such as "Careers | Acme" or "Nationwide
  * Staffing | Temp Placement | Beacon Hill". Long SEO names put the brand last. */
 export function brandName(text: string): string | null {

@@ -257,6 +257,28 @@ describe('the AI source investigator', () => {
   });
 });
 
+describe('investigator pacing and naming', () => {
+  const evidence: Evidence = { pageUrl: page, finalUrl: page, title: 'Explore Jobs | Acme Staffing', text: '', links: [], responses: [] };
+  it('waits out rate limits without using up rounds', async () => {
+    let calls = 0; const waits: number[] = [];
+    const ai = { json: async () => { calls++; if (calls <= 2) throw new Error('Gemini stayed rate limited after three tries.'); return { value: { impossible: 'Needs a sign-in.' }, answer: { provider: 'gemini', model: 'g' } }; } };
+    const r = await investigate({ url: page }, { capture: async () => evidence, ai, send: async () => '', now, existing: [], rounds: 1, sleep: async ms => { waits.push(ms); } });
+    expect(waits).toEqual([60_000, 60_000]);
+    expect(r.message).toMatch(/Needs a sign-in/);
+  });
+  it('names the source after the brand, not the listing words', async () => {
+    const { brandName } = await import('../server/source-probe');
+    expect(brandName('Explore Jobs | Aquent')).toBe('Aquent');
+    expect(brandName('Current Openings - Globex')).toBe('Globex');
+    expect(brandName('Jobs Done Right | Initech')).toBe('Jobs Done Right');
+  });
+  it('reads Temp to Perm and Project placements as contract work', async () => {
+    const { isContractRole } = await import('../server/board-feed');
+    expect(['TempToPerm', 'Project', 'Temp-to-Hire'].map(t => isContractRole({ title: 'Designer', employmentType: t }))).toEqual([true, true, true]);
+    expect(['Permanent', 'Project Manager', 'Full Time'].map(t => isContractRole({ title: 'Designer', employmentType: t }))).toEqual([false, false, false]);
+  });
+});
+
 describe('repairs and the form', () => {
   const entry = (id: string, extra: Record<string, string> = {}) => ({ id, company: id, provider: 'Recipe' as const, url: page, country: 'US', addedAt: '2026-12-01T00:00:00Z', ...extra });
   it('repairs failing recipe sources at most twice per refresh and once a day', () => {

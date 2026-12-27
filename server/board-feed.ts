@@ -7,7 +7,9 @@ import { readBoard, type BoardRead, type Get, type StartupRole } from './startup
 // Words that mark a role as contract work. Boards that list mostly permanent
 // roles say so in the employment type (Ashby "Contract", Lever "Contractor",
 // Workable "Temporary") or, when the board has no type field, in the title.
-const CONTRACT_TYPE = /contract|contractor|temporary|\btemp\b|freelance|fixed[- ]term|contingent|consultant|seasonal|c2h/i;
+// Placement types such as Temp to Perm, written TempToPerm by some boards, and
+// a bare Project, which staffing firms use for fixed project engagements.
+const CONTRACT_TYPE = /contract|contractor|temporary|\btemp\b|temp[- ]?to[- ]?(?:perm|hire)|^project(?:[- ]based)?$|freelance|fixed[- ]term|contingent|consultant|seasonal|c2h/i;
 const CONTRACT_TITLE = /\bcontract(?:or)?\b|\btemporary\b|\btemp\b|\bfreelance\b|\bfixed[- ]term\b|\bc2h\b|contract[- ]to[- ]hire|\(contract/i;
 const PERMANENT_TYPE = /full[- ]?time|part[- ]?time|permanent|intern/i;
 

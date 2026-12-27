@@ -24,6 +24,8 @@ export interface Evidence {
 }
 export interface AiClient { json(system: string, user: string, maxTokens?: number): Promise<{ value: any; answer: { provider: string; model: string } }> }
 export interface InvestigateDeps {
+  /** Waits between rate-limited answers. Defaults to a real pause. */
+  sleep?: (ms: number) => Promise<void>;
   capture: (url: string) => Promise<Evidence>;
   ai: AiClient;
   send: Send;
@@ -161,10 +163,21 @@ export async function investigate(input: InvestigateInput, deps: InvestigateDeps
   const brief = summarizeEvidence(evidence);
   let messages = `EVIDENCE\n${brief}`;
   const rounds = deps.rounds ?? 4;
+  const sleep = deps.sleep ?? (ms => new Promise<void>(r => setTimeout(r, ms)));
+  // Rate limits are a matter of waiting, so up to three of them do not use up
+  // a round. Each wait is a minute, the window both providers count in.
+  let waits = 0;
   for (let round = 1; round <= rounds; round++) {
     let value: any, answer;
     try { ({ value, answer } = await deps.ai.json(SYSTEM, messages, 3500)); }
     catch (error) {
+      if (/rate limited/i.test((error as Error).message) && waits < 3) {
+        waits++;
+        note(`Round ${round}: both AI providers were rate limited, so the investigator waits a minute and tries again.`);
+        await sleep(60_000);
+        round--;
+        continue;
+      }
       note(`Round ${round}: the AI could not answer (${(error as Error).message}).`);
       // A spending alarm or a missing provider ends the run. A malformed
       // answer only costs this round.
