@@ -73,7 +73,7 @@ jobs:
           SOURCE_REPAIR_ID: ${{ inputs.repair_id }}
           # Free OpenRouter models only. The investigator refuses any model
           # with a price above zero and stops if the key's usage ever rises.
-          OPENROUTER_API_KEY: ${{ secrets.OPENROUTER_API_KEY }}
+          OPENROUTER_API_KEY: ${{ secrets.OPENROUTER_API_KEY || secrets.OPEN_ROUTER_API_KEY || secrets.OPENROUTER_KEY || secrets.OPENROUTER }}
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
           INVESTIGATOR_GEMINI_MODEL: ${{ vars.INVESTIGATOR_GEMINI_MODEL }}
         run: npm run add-source --silent

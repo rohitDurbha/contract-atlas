@@ -23,7 +23,7 @@ const PREFERRED = [/deepseek.*(?:v3|r1|chat|v4)/i, /qwen3.*(?:coder|235b|max|480
 const MAX_OPENROUTER_MODELS = 4;
 export const DEFAULT_GEMINI_MODEL = 'gemini-3.1-flash-lite';
 
-export class SpendDetected extends Error {}
+export class SpendDetected extends Error { override name = 'SpendDetected'; }
 
 /** Free when every price OpenRouter lists for the model is zero. */
 export function isFreeModel(model: { id?: unknown; pricing?: Record<string, unknown> }): boolean {
@@ -161,7 +161,7 @@ export class FreeAi {
         body: JSON.stringify({
           systemInstruction: { parts: [{ text: system }] },
           contents: [{ role: 'user', parts: [{ text: user }] }],
-          generationConfig: { temperature: 0, maxOutputTokens: maxTokens, responseMimeType: 'application/json' },
+          generationConfig: { temperature: 0, maxOutputTokens: Math.max(maxTokens * 4, 16_000), responseMimeType: 'application/json' },
         }),
       });
       if (response.status === 429 || response.status >= 500) {
@@ -200,8 +200,13 @@ export class FreeAi {
       await this.sleep(3_500);
     }
     if (!this.env.GEMINI_API_KEY) throw new Error('The free OpenRouter models did not answer and there is no Gemini key to fall back to.');
-    const text = await this.callGemini(system, user, maxTokens);
-    return { value: parseJsonAnswer(text), answer: { text, provider: 'gemini', model: this.geminiModel! } };
+    let text = await this.callGemini(system, user, maxTokens);
+    try { return { value: parseJsonAnswer(text), answer: { text, provider: 'gemini', model: this.geminiModel! } }; }
+    catch {
+      // One retry with a reminder, since a cut-off answer is usually a one-off.
+      text = await this.callGemini(system, `${user}\n\nYour last answer was not complete, valid JSON. Answer again with one complete JSON object only, and keep it short.`, maxTokens);
+      return { value: parseJsonAnswer(text), answer: { text, provider: 'gemini', model: this.geminiModel! } };
+    }
   }
 
   /** Confirms at the end of a run that OpenRouter recorded no spending. */

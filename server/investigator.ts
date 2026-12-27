@@ -154,7 +154,13 @@ export async function investigate(input: InvestigateInput, deps: InvestigateDeps
   for (let round = 1; round <= rounds; round++) {
     let value: any, answer;
     try { ({ value, answer } = await deps.ai.json(SYSTEM, messages, 3500)); }
-    catch (error) { note(`Round ${round}: the AI could not answer (${(error as Error).message}).`); return { ok: false, message: `The AI investigator could not finish: ${(error as Error).message}`, steps }; }
+    catch (error) {
+      note(`Round ${round}: the AI could not answer (${(error as Error).message}).`);
+      // A spending alarm or a missing provider ends the run. A malformed
+      // answer only costs this round.
+      if ((error as Error).name === 'SpendDetected' || !/JSON/.test((error as Error).message) || round === rounds) return { ok: false, message: `The AI investigator could not finish: ${(error as Error).message}`, steps };
+      continue;
+    }
     note(`Round ${round}: ${answer.provider} model ${answer.model} answered.`);
     if (typeof value?.impossible === 'string') {
       note(`The AI concluded the roles cannot be read: ${value.impossible}`);
