@@ -7,5 +7,45 @@
     "country": "US",
     "api": "https://bhsg.com/jobs/wp-json/",
     "addedAt": "2026-12-26T21:15:08.112Z"
+  },
+  {
+    "id": "aquent",
+    "company": "Aquent",
+    "provider": "Recipe",
+    "url": "https://aquent.com/find-work",
+    "country": "US",
+    "recipe": {
+      "format": "mcp",
+      "request": {
+        "url": "https://jobs.mcp.skill.com/mcp",
+        "tool": "jobs_search_postings",
+        "arguments": {
+          "limit": 50
+        },
+        "method": "POST"
+      },
+      "endorsedBy": "https://aquent.com/llms.txt",
+      "paging": {
+        "param": "offset",
+        "in": "arguments",
+        "kind": "offset",
+        "start": 0,
+        "size": 50,
+        "totalPath": "totalCount",
+        "maxPages": 20
+      },
+      "items": "postings[]",
+      "fields": {
+        "id": "jobPostingId",
+        "title": "jobTitle|practice",
+        "url": "url",
+        "location": "location",
+        "postedAt": "postingDate",
+        "employmentType": "placementType"
+      },
+      "contract": "fields",
+      "notes": "Aquent endorses their MCP server at jobs.mcp.skill.com in their llms.txt, exposing the jobs_search_postings tool with placement types and metadata."
+    },
+    "addedAt": "2026-12-27T02:58:06.522Z"
   }
 ]
