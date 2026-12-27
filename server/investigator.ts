@@ -5,7 +5,7 @@
 // problems back to the model for up to four rounds. Only a recipe whose roles
 // check out is saved, and from then on the refresh follows it with no AI.
 import type { AddedSource, SourceConfig } from './sources.js';
-import { allowedHost, outputProblems, readRecipe, recipeProblems, type Recipe, type RecipeRead, type Send } from './recipe.js';
+import { allowedHost, normalizeRecipe, outputProblems, readRecipe, recipeProblems, type Recipe, type RecipeRead, type Send } from './recipe.js';
 import { brandName } from './source-probe.js';
 
 export interface CapturedResponse { url: string; method: string; status: number; contentType: string; postData?: string; usedAuth: boolean; body: string }
@@ -20,7 +20,7 @@ export interface Evidence {
   /** The site's llms.txt, when it has one. */
   llms?: string;
   /** Tools of MCP job servers the site's llms.txt names. */
-  mcp?: { url: string; tools: { name: string; description: string; inputSchema: unknown }[] }[];
+  mcp?: { url: string; tools: { name: string; description: string; inputSchema: unknown }[]; sample?: { tool: string; arguments: Record<string, unknown>; result: string } }[];
 }
 export interface AiClient { json(system: string, user: string, maxTokens?: number): Promise<{ value: any; answer: { provider: string; model: string } }> }
 export interface InvestigateDeps {
@@ -96,7 +96,17 @@ export function summarizeEvidence(e: Evidence): string {
   if (e.llms) parts.push(`The site's llms.txt (start):\n${clip(e.llms, 1500)}`);
   for (const server of e.mcp ?? []) {
     const read = server.tools.filter(t => !/(?:create|update|delete|apply|submit|send)/i.test(t.name)).slice(0, 10);
-    parts.push(`MCP SERVER TOOLS at ${server.url} (named in ${new URL(e.pageUrl).origin}/llms.txt):\n${read.map(t => `  ${t.name}: ${clip(t.description, 160)}\n    input: ${clip(JSON.stringify(t.inputSchema), 900)}`).join('\n')}`);
+    let sample = '';
+    if (server.sample) {
+      let shown = clip(server.sample.result, 1800);
+      try {
+        const lists = jsonLists(JSON.parse(server.sample.result)).sort((a, b) => b.length - a.length).slice(0, 2);
+        const top = JSON.parse(server.sample.result);
+        if (lists.length) shown = `${top && typeof top === 'object' && !Array.isArray(top) ? `top-level keys: ${Object.keys(top).join(', ')}\n    ` : ''}${lists.map(l => `list at "${l.path}" with keys: ${l.keys.join(', ')}\n    first entries: ${clip(JSON.stringify(l.sample), 1400)}`).join('\n    ')}`;
+      } catch { /* shown as text */ }
+      sample = `\n  Sample result of ${server.sample.tool} with ${JSON.stringify(server.sample.arguments)}:\n    ${shown}`;
+    }
+    parts.push(`MCP SERVER TOOLS at ${server.url} (named in ${new URL(e.pageUrl).origin}/llms.txt):\n${read.map(t => `  ${t.name}: ${clip(t.description, 160)}\n    input: ${clip(JSON.stringify(t.inputSchema), 900)}`).join('\n')}${sample}`);
   }
   let text = parts.join('\n\n');
   if (text.length > MAX_EVIDENCE) text = `${text.slice(0, MAX_EVIDENCE)}\n[evidence cut to fit]`;
@@ -158,7 +168,7 @@ export async function investigate(input: InvestigateInput, deps: InvestigateDeps
       note(`Round ${round}: the AI could not answer (${(error as Error).message}).`);
       // A spending alarm or a missing provider ends the run. A malformed
       // answer only costs this round.
-      if ((error as Error).name === 'SpendDetected' || !/JSON/.test((error as Error).message) || round === rounds) return { ok: false, message: `The AI investigator could not finish: ${(error as Error).message}`, steps };
+      if ((error as Error).name === 'SpendDetected' || !/JSON|timeout|aborted|rate limited/i.test((error as Error).message) || round === rounds) return { ok: false, message: `The AI investigator could not finish: ${(error as Error).message}`, steps };
       continue;
     }
     note(`Round ${round}: ${answer.provider} model ${answer.model} answered.`);
@@ -166,7 +176,7 @@ export async function investigate(input: InvestigateInput, deps: InvestigateDeps
       note(`The AI concluded the roles cannot be read: ${value.impossible}`);
       return { ok: false, message: `The roles cannot be read under Contract Atlas's rules. ${value.impossible}`, steps };
     }
-    const recipe = value?.recipe as Recipe;
+    const recipe = value?.recipe ? normalizeRecipe(value.recipe) : undefined as unknown as Recipe;
     const problems = recipe ? recipeProblems(recipe, evidence.pageUrl) : ['The answer had no recipe.'];
     let read: RecipeRead | undefined;
     if (!problems.length) {

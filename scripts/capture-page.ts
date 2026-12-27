@@ -5,7 +5,7 @@
 import { chromium } from 'playwright';
 import { fetchPublic, robotsOkFor } from '../server/adapters';
 import { assertPublicUrl } from '../server/safe-fetch';
-import { listMcpTools } from '../server/recipe';
+import { createRecipeSend, listMcpTools } from '../server/recipe';
 import type { CapturedResponse, Evidence } from '../server/investigator';
 
 const MAX_RESPONSES = 40;
@@ -53,7 +53,19 @@ export async function capturePage(url: string): Promise<Evidence> {
     // Job servers the company itself names for AI tools in its llms.txt.
     const mcp: NonNullable<Evidence['mcp']> = [];
     for (const server of [...new Set((llms ?? '').match(/https:\/\/[^\s)>\]"']*mcp[^\s)>\]"']*/gi) ?? [])].slice(0, 2)) {
-      try { mcp.push({ url: server, tools: await listMcpTools(server) }); } catch { /* not a reachable MCP server */ }
+      try {
+        const tools = await listMcpTools(server);
+        // One small call to the main search tool, so the model sees the shape
+        // of real results and not only the input schema.
+        const search = tools.find(t => /search.*(?:job|posting)|(?:job|posting).*search/i.test(t.name)) ?? tools.find(t => /search|list_(?:jobs|postings)/i.test(t.name) && !/locations|markets|industries|practices|categories/i.test(t.name));
+        let sample: { tool: string; arguments: Record<string, unknown>; result: string } | undefined;
+        if (search) {
+          const props = (search.inputSchema as any)?.properties ?? {};
+          const args: Record<string, unknown> = 'limit' in props ? { limit: 3 } : 'pageSize' in props ? { pageSize: 3 } : {};
+          try { sample = { tool: search.name, arguments: args, result: (await createRecipeSend()({ url: server, method: 'POST', mcp: { tool: search.name, arguments: args } })).slice(0, 20_000) }; } catch { /* the tools list is still useful */ }
+        }
+        mcp.push({ url: server, tools, sample });
+      } catch { /* not a reachable MCP server */ }
     }
     return { pageUrl: url, finalUrl, title, text: text.slice(0, 20_000), links, responses, llms, mcp };
   } finally {

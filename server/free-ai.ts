@@ -156,7 +156,8 @@ export class FreeAi {
     for (let attempt = 0; attempt < 3; attempt++) {
       const response = await this.doFetch(`${GEMINI}/models/${encodeURIComponent(model)}:generateContent`, {
         method: 'POST',
-        signal: AbortSignal.timeout(120_000),
+        // Gemini thinks before answering, which can take a few minutes.
+        signal: AbortSignal.timeout(240_000),
         headers: { 'Content-Type': 'application/json', 'x-goog-api-key': this.env.GEMINI_API_KEY! },
         body: JSON.stringify({
           systemInstruction: { parts: [{ text: system }] },

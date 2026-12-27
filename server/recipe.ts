@@ -93,6 +93,27 @@ function secretKeys(value: unknown, found: string[] = [], depth = 0): string[] {
   return found;
 }
 
+/** Fills values a model often leaves out but that have one safe answer, such
+ * as POST for a job server call or a modest page size. Nothing it adds can
+ * widen what the recipe may reach. */
+export function normalizeRecipe(value: any): Recipe {
+  if (!value || typeof value !== 'object') return value;
+  const recipe = structuredClone(value);
+  recipe.request = recipe.request && typeof recipe.request === 'object' ? recipe.request : {};
+  const method = String(recipe.request.method ?? '').toUpperCase();
+  recipe.request.method = recipe.format === 'mcp' ? 'POST' : method === 'POST' ? 'POST' : 'GET';
+  if (recipe.contract !== 'request') recipe.contract = 'fields';
+  if (recipe.paging && typeof recipe.paging === 'object') {
+    const p = recipe.paging;
+    p.in = p.in ?? (recipe.format === 'mcp' ? 'arguments' : 'query');
+    p.kind = p.kind === 'page' ? 'page' : 'offset';
+    p.size = Math.min(Math.max(Math.round(Number(p.size) || 50), 1), MAX_SIZE);
+    p.maxPages = Math.min(Math.max(Math.round(Number(p.maxPages) || 20), 1), MAX_PAGES);
+    p.start = Number.isInteger(p.start) && p.start >= 0 ? p.start : p.kind === 'page' ? 1 : 0;
+  } else delete recipe.paging;
+  return recipe;
+}
+
 /** True when endorsedBy is the llms.txt of the page's own site. */
 export function endorsementOk(endorsedBy: unknown, pageUrl: string): boolean {
   if (typeof endorsedBy !== 'string') return false;
