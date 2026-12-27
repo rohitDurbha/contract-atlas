@@ -111,6 +111,15 @@ describe('following a recipe', () => {
     await expect(readRecipe(source(mcp), mcp, fakeSend({ ...pages, 'https://acme-staffing.com/llms.txt': '# nothing here' }).send, now)).rejects.toThrow(/no longer names/);
   });
 
+  it('unwraps APIs that send JSON inside a JSON string', async () => {
+    const post: Recipe = { format: 'json', request: { url: 'https://acme-staffing.com/wp-admin/admin-ajax.php?action=get_jobs', method: 'POST', body: { payload: { type: ['Contract'], page: 0 } } }, items: 'hits[]', fields: { id: 'jobOrderId', title: 'title', urlTemplate: 'https://acme-staffing.com/jobs/details/{id}/', employmentType: 'type' }, contract: 'fields' };
+    const inner = JSON.stringify({ hits: [{ jobOrderId: 5, title: 'ETL Developer', type: 'Contract' }] });
+    const read = await readRecipe(source(post), post, fakeSend({ 'https://acme-staffing.com/wp-admin/admin-ajax.php?action=get_jobs': JSON.stringify(inner) }).send, now);
+    expect(read.jobs.map(j => [j.title, j.applyUrl])).toEqual([['ETL Developer', 'https://acme-staffing.com/jobs/details/5/']]);
+    const text = summarizeEvidence({ pageUrl: page, finalUrl: page, title: 'Jobs', text: '', links: [], responses: [{ url: 'https://acme-staffing.com/wp-admin/admin-ajax.php?action=get_jobs', method: 'POST', status: 200, contentType: 'application/json', usedAuth: false, body: JSON.stringify(inner) }] });
+    expect(text).toContain('list at "hits[]"');
+  });
+
   it('explains what is wrong with an empty or unfiltered result', async () => {
     const empty = await readRecipe(source(jsonRecipe), { ...jsonRecipe, paging: undefined }, fakeSend({ 'https://acme-staffing.com/api/jobs?size=2': { data: { jobs: [] } } }).send, now);
     expect(outputProblems(empty)[0]).toMatch(/no roles at all/);

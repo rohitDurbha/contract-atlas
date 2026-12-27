@@ -5,7 +5,7 @@
 // problems back to the model for up to four rounds. Only a recipe whose roles
 // check out is saved, and from then on the refresh follows it with no AI.
 import type { AddedSource, SourceConfig } from './sources.js';
-import { allowedHost, normalizeRecipe, outputProblems, readRecipe, recipeProblems, type Recipe, type RecipeRead, type Send } from './recipe.js';
+import { allowedHost, normalizeRecipe, outputProblems, parseJsonDeep, readRecipe, recipeProblems, type Recipe, type RecipeRead, type Send } from './recipe.js';
 import { brandName } from './source-probe.js';
 
 export interface CapturedResponse { url: string; method: string; status: number; contentType: string; postData?: string; usedAuth: boolean; body: string }
@@ -84,9 +84,10 @@ export function summarizeEvidence(e: Evidence): string {
     let detail = '';
     if (/json/.test(r.contentType) || /^\s*[[{]/.test(r.body)) {
       try {
-        const lists = jsonLists(JSON.parse(r.body)).sort((a, b) => b.length - a.length).slice(0, 3);
+        const top = parseJsonDeep(r.body);
+        const lists = jsonLists(top).sort((a, b) => b.length - a.length).slice(0, 3);
         detail = lists.map(l => `  list at "${l.path}" with ${l.length} entries, keys: ${l.keys.join(', ')}\n  first entries: ${clip(JSON.stringify(l.sample), 1400)}`).join('\n') || `  ${clip(r.body, 900)}`;
-        const top = JSON.parse(r.body);
+        if (typeof JSON.parse(r.body) === 'string') detail = `  (the API sends its JSON inside a JSON string, and recipes unwrap it automatically)\n${detail}`;
         if (top && typeof top === 'object' && !Array.isArray(top)) detail = `  top-level keys: ${Object.keys(top).slice(0, 25).join(', ')}\n${detail}`;
       } catch { detail = `  ${clip(r.body, 900)}`; }
     } else detail = `  ${clip(r.body.replace(/\s+/g, ' '), 1500)}`;

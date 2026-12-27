@@ -1,4 +1,4 @@
-import { recipeProblems, type Recipe } from './recipe.js';
+import { recipeProblems, type Recipe } from './recipe-rules.js';
 import added from './added-sources.json' with { type: 'json' };
 import { ATS_LIST, type Ats } from './startups/boards.js';
 
