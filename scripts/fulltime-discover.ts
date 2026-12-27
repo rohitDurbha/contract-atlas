@@ -15,7 +15,10 @@ const HOSTS = ['jobs.ashbyhq.com', 'boards.greenhouse.io', 'job-boards.greenhous
 // time with a pause, and a run stops early rather than hammering it.
 const PAUSE_MS = 1500;
 const MAX_PAGES_PER_HOST = Number(process.env.FULLTIME_MAX_PAGES ?? 60);
-const CRAWLS = Number(process.env.FULLTIME_CRAWLS ?? 2);
+const CRAWLS = Number(process.env.FULLTIME_CRAWLS ?? 1);
+// Discovery stops after this many minutes and keeps what it found, so the
+// board reading that follows always has time to run.
+const BUDGET_MS = Number(process.env.FULLTIME_DISCOVER_MINUTES ?? 40) * 60_000;
 const UA = 'ContractAtlas/1.0 (public job aggregator; board discovery)';
 
 const sleep = (ms: number) => new Promise(r => setTimeout(r, ms));
@@ -34,6 +37,7 @@ async function get(url: string, tries = 4): Promise<string> {
 }
 
 export async function crawlBoards(log = console.log): Promise<FullTimeBoard[]> {
+  const started = Date.now();
   const crawls = JSON.parse(await get(`${INDEX}/collinfo.json`)) as { id: string }[];
   const found = new Map<string, FullTimeBoard>();
   for (const crawl of crawls.slice(0, CRAWLS)) {
@@ -44,6 +48,7 @@ export async function crawlBoards(log = console.log): Promise<FullTimeBoard[]> {
       const limit = Math.min(pages, MAX_PAGES_PER_HOST);
       let before = found.size;
       for (let p = 0; p < limit; p++) {
+        if (Date.now() - started > BUDGET_MS) { log(`Stopping discovery at the time budget, with ${found.size} boards found.`); return [...found.values()]; }
         let text = '';
         try { text = await get(`${base}&page=${p}`); } catch (error) { log(`  ${host} page ${p} failed: ${(error as Error).message}`); continue; }
         for (const line of text.split('\n')) {
