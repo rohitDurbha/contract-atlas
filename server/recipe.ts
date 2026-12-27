@@ -175,6 +175,8 @@ export interface RecipeRead {
   /** Job types seen on the roles, for the contract filter explanation. */
   types: string[];
   dropped: { noTitle: number; badLink: number; notContract: number };
+  /** True when a later page returned the same roles as an earlier one. */
+  repeated?: boolean;
 }
 
 /** Follows a recipe and returns its contract roles. */
@@ -192,12 +194,19 @@ export async function readRecipe(source: SourceConfig, recipe: Recipe, send: Sen
   const raw: RawRole[] = [];
   let total: number | null = null;
   let complete = true;
+  let repeated = false;
+  const ids = new Set<string>();
   for (let n = 0; n < pages; n++) {
     const req = pageRequest(recipe, n);
     let body: string;
     try { body = await send(req); } catch (error) { if (n === 0) throw error; complete = false; break; }
     const page = rolesFrom(recipe, body, req.url);
     if (n === 0) total = page.total;
+    // A page with nothing new means the paging value is not reaching the
+    // source, so reading on would only repeat the first page.
+    const fresh = page.roles.filter(r => !ids.has(r.id || r.url));
+    if (n > 0 && page.roles.length && !fresh.length) { repeated = true; complete = false; break; }
+    for (const r of page.roles) ids.add(r.id || r.url);
     raw.push(...page.roles);
     if (!recipe.paging || page.roles.length < recipe.paging.size || (total !== null && raw.length >= total)) break;
     if (n === pages - 1) complete = false;
@@ -216,7 +225,7 @@ export async function readRecipe(source: SourceConfig, recipe: Recipe, send: Sen
     if (job) jobs.push(job); else dropped.notContract++;
   }
   const types = [...new Set(raw.map(r => r.employmentType).filter(Boolean))].slice(0, 12);
-  return { jobs, listed: seen.size, total, complete, sample: raw.slice(0, 5), types, dropped };
+  return { jobs, listed: seen.size, total, complete, sample: raw.slice(0, 5), types, dropped, repeated };
 }
 
 /** What is wrong with a recipe's output, empty when it can be saved. */
@@ -226,6 +235,7 @@ export function outputProblems(read: RecipeRead): string[] {
   const { noTitle, badLink, notContract } = read.dropped;
   if (noTitle > read.listed / 5) out.push(`${noTitle} of ${read.listed} roles had no title, so fields.title points at the wrong value.`);
   if (badLink > read.listed / 5) out.push(`${badLink} of ${read.listed} roles had no usable link on the company's site or a known job board. Fix fields.url or fields.urlTemplate.`);
+  if (read.repeated) out.push(`The second page returned the same roles as the first, so paging.param does not reach the source. Point it at the exact value that moves through results, with a dotted path such as payload.page when it is nested.`);
   if (!read.jobs.length && notContract) out.push(`All ${notContract} roles were dropped as not contract work. Job types seen were: ${read.types.join(', ') || 'none'}. Map fields.employmentType to the field that names the placement type, or filter the request to contract roles and use contract "request".`);
   return out;
 }

@@ -99,8 +99,26 @@ export function normalizeRecipe(value: any): Recipe {
     p.size = Math.min(Math.max(Math.round(Number(p.size) || 50), 1), MAX_SIZE);
     p.maxPages = Math.min(Math.max(Math.round(Number(p.maxPages) || 20), 1), MAX_PAGES);
     p.start = Number.isInteger(p.start) && p.start >= 0 ? p.start : p.kind === 'page' ? 1 : 0;
+    // A model often names the paging value as "page" when the request keeps it
+    // nested, as in payload.page. When that name appears exactly once inside
+    // the body or arguments, the full path is used.
+    const target = p.in === 'body' ? recipe.request.body : p.in === 'arguments' ? recipe.request.arguments : undefined;
+    if (target && typeof target === 'object' && typeof p.param === 'string' && !p.param.includes('.') && !(p.param in target)) {
+      const found = keyPaths(target, p.param);
+      if (found.length === 1) p.param = found[0];
+    }
   } else delete recipe.paging;
   return recipe;
+}
+
+function keyPaths(value: unknown, key: string, prefix = '', out: string[] = [], depth = 0): string[] {
+  if (depth > 5 || !value || typeof value !== 'object' || Array.isArray(value)) return out;
+  for (const [k, v] of Object.entries(value as Record<string, unknown>)) {
+    const path = prefix ? `${prefix}.${k}` : k;
+    if (k === key) out.push(path);
+    keyPaths(v, key, path, out, depth + 1);
+  }
+  return out;
 }
 
 /** True when endorsedBy is the llms.txt of the page's own site. */

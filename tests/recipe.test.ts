@@ -111,6 +111,18 @@ describe('following a recipe', () => {
     await expect(readRecipe(source(mcp), mcp, fakeSend({ ...pages, 'https://acme-staffing.com/llms.txt': '# nothing here' }).send, now)).rejects.toThrow(/no longer names/);
   });
 
+  it('finds a nested paging value and notices pages that repeat', async () => {
+    const { normalizeRecipe } = await import('../server/recipe');
+    const base: Recipe = { format: 'json', request: { url: 'https://acme-staffing.com/api/search', method: 'POST', body: { payload: { page: 0, type: ['Any'] } } }, paging: { param: 'page', in: 'body', kind: 'page', start: 0, size: 2, maxPages: 5 }, items: 'hits[]', fields: { id: 'id', title: 'title', urlTemplate: 'https://acme-staffing.com/jobs/{id}' }, contract: 'request' };
+    expect(normalizeRecipe(base).paging!.param).toBe('payload.page');
+    const same = JSON.stringify({ hits: [{ id: 1, title: 'A' }, { id: 2, title: 'B' }] });
+    const send: Send = async () => same;
+    const stuck = { ...base, paging: { ...base.paging!, param: 'nowhere' }, request: { ...base.request, url: 'https://acme-staffing.com/api/search?type=contract' } };
+    const read = await readRecipe(source(stuck), stuck, send, now);
+    expect(read).toMatchObject({ repeated: true, complete: false, listed: 2 });
+    expect(outputProblems(read).join(' ')).toMatch(/same roles as the first/);
+  });
+
   it('unwraps APIs that send JSON inside a JSON string', async () => {
     const post: Recipe = { format: 'json', request: { url: 'https://acme-staffing.com/wp-admin/admin-ajax.php?action=get_jobs', method: 'POST', body: { payload: { type: ['Contract'], page: 0 } } }, items: 'hits[]', fields: { id: 'jobOrderId', title: 'title', urlTemplate: 'https://acme-staffing.com/jobs/details/{id}/', employmentType: 'type' }, contract: 'fields' };
     const inner = JSON.stringify({ hits: [{ jobOrderId: 5, title: 'ETL Developer', type: 'Contract' }] });

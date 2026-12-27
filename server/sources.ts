@@ -1,4 +1,4 @@
-import { recipeProblems, type Recipe } from './recipe-rules.js';
+import { normalizeRecipe, recipeProblems, type Recipe } from './recipe-rules.js';
 import added from './added-sources.json' with { type: 'json' };
 import { ATS_LIST, type Ats } from './startups/boards.js';
 
@@ -106,9 +106,10 @@ export function addedSourceConfig(entry: unknown, taken: Set<string> = reservedS
   if (e.provider === 'Board' && (!e.ats || !ATS_LIST.includes(e.ats) || typeof e.board !== 'string' || !e.board)) return null;
   const api = e.provider === 'WordPress' ? wordpressRoot(e.api, url) : null;
   if (e.provider === 'WordPress' && !api) return null;
-  if (e.provider === 'Recipe' && (!e.recipe || recipeProblems(e.recipe as Recipe, url.href).length)) return null;
+  const recipe = e.provider === 'Recipe' && e.recipe ? normalizeRecipe(e.recipe) : undefined;
+  if (e.provider === 'Recipe' && (!recipe || recipeProblems(recipe, url.href).length)) return null;
   // Added sources keep only contract roles, the same as every other source.
-  return { id: e.id, company: e.company.trim(), provider: e.provider as Provider, url: url.href, country: typeof e.country === 'string' && e.country ? e.country : 'US', domain: e.domain, contractOnly: true, ats: e.ats, board: e.board, ...(api ? { api } : {}), ...(e.provider === 'Recipe' ? { recipe: e.recipe as Recipe } : {}) };
+  return { id: e.id, company: e.company.trim(), provider: e.provider as Provider, url: url.href, country: typeof e.country === 'string' && e.country ? e.country : 'US', domain: e.domain, contractOnly: true, ats: e.ats, board: e.board, ...(api ? { api } : {}), ...(recipe ? { recipe } : {}) };
 }
 
 /** Every id an added source may not use. */
