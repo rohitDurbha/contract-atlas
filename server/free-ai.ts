@@ -69,6 +69,7 @@ export class FreeAi {
   private baseline: number | null = null;
   private openRouterOff = false;
   private geminiModel: string | null = null;
+  private geminiLite: string | null = null;
   readonly calls: { provider: string; model: string; ok: boolean; note?: string }[] = [];
 
   constructor(options: FreeAiOptions) {
@@ -113,7 +114,7 @@ export class FreeAi {
     if (usage > this.baseline + 1e-9) { this.openRouterOff = true; throw new SpendDetected(`OpenRouter usage rose from ${this.baseline} to ${usage}. OpenRouter is switched off for this run.`); }
   }
 
-  private async callOpenRouter(model: OpenRouterModel, system: string, user: string, maxTokens: number): Promise<{ text?: string; retry: 'rate' | 'daily' | 'other' | null; note?: string }> {
+  private async callOpenRouter(model: OpenRouterModel, system: string, user: string, maxTokens: number): Promise<{ text?: string; retry: 'rate' | 'daily' | 'upstream' | 'other' | null; note?: string }> {
     const response = await this.doFetch(`${OPENROUTER}/chat/completions`, {
       method: 'POST',
       signal: AbortSignal.timeout(120_000),
@@ -129,7 +130,13 @@ export class FreeAi {
       }),
     });
     const raw = await response.text();
-    if (response.status === 429) return { retry: /per[- ]day|daily|free-models-per-day/i.test(raw) ? 'daily' : 'rate', note: raw.slice(0, 160) };
+    if (response.status === 429) {
+      // OpenRouter's own limits name the account allowance. Anything else is
+      // the model's upstream provider throttling free traffic, which another
+      // free model may not share.
+      const kind = /per[- ]day|daily|free-models-per-day/i.test(raw) ? 'daily' : /upstream|provider|temporarily/i.test(raw) && !/free-models-per-min|limit_rpm/i.test(raw) ? 'upstream' : 'rate';
+      return { retry: kind, note: `HTTP 429 ${raw.replace(/\s+/g, ' ').slice(0, 160)}` };
+    }
     if (!response.ok) return { retry: 'other', note: `HTTP ${response.status} ${raw.slice(0, 160)}` };
     let data: any;
     try { data = JSON.parse(raw); } catch { return { retry: 'other', note: 'The answer was not JSON.' }; }
@@ -146,15 +153,18 @@ export class FreeAi {
       const response = await this.doFetch(`${GEMINI}/models?pageSize=200`, { headers: { 'x-goog-api-key': this.env.GEMINI_API_KEY } });
       const data = response.ok ? await response.json() as { models?: any[] } : { models: [] };
       this.geminiModel = pickGeminiModel(data.models ?? []);
+      this.geminiLite = pickGeminiModel((data.models ?? []).filter((m: any) => /flash-lite$/.test(String(m.name))), DEFAULT_GEMINI_MODEL);
     } catch { this.geminiModel = DEFAULT_GEMINI_MODEL; }
     this.log(`Gemini fallback model: ${this.geminiModel}.`);
   }
 
   private async callGemini(system: string, user: string, maxTokens: number): Promise<string> {
     await this.prepareGemini();
-    const model = this.geminiModel!;
+    let model = this.geminiModel!;
     for (let attempt = 0; attempt < 3; attempt++) {
-      const response = await this.doFetch(`${GEMINI}/models/${encodeURIComponent(model)}:generateContent`, {
+      let response: Response;
+      try {
+      response = await this.doFetch(`${GEMINI}/models/${encodeURIComponent(model)}:generateContent`, {
         method: 'POST',
         // Gemini thinks before answering, which can take a few minutes.
         signal: AbortSignal.timeout(240_000),
@@ -165,6 +175,18 @@ export class FreeAi {
           generationConfig: { temperature: 0, maxOutputTokens: Math.max(maxTokens * 4, 16_000), responseMimeType: 'application/json' },
         }),
       });
+      } catch (error) {
+        // A model that thinks too long is swapped for the lighter Flash-Lite,
+        // which answers within the time limit.
+        if (!/timeout|abort/i.test((error as Error).message) && (error as Error).name !== 'TimeoutError') throw error;
+        this.calls.push({ provider: 'gemini', model, ok: false, note: 'timed out' });
+        const lite = this.geminiLite && this.geminiLite !== model ? this.geminiLite : null;
+        this.log(`Gemini ${model} took too long${lite ? `, trying ${lite}` : ''}.`);
+        if (!lite) throw error;
+        model = lite;
+        this.geminiModel = lite;
+        continue;
+      }
       if (response.status === 429 || response.status >= 500) {
         this.calls.push({ provider: 'gemini', model, ok: false, note: `HTTP ${response.status}` });
         await this.sleep(15_000 * (attempt + 1));
@@ -190,16 +212,18 @@ export class FreeAi {
       catch (error) { if (error instanceof SpendDetected) throw error; result = { retry: 'other' as const, note: (error as Error).message }; }
       await this.guardSpend();
       this.calls.push({ provider: 'openrouter', model: model.id, ok: !!result.text, note: result.note });
+      if (!result.text) this.log(`OpenRouter ${model.id} did not answer: ${result.note ?? 'no reason given'}`);
       if (result.text) {
         try { return { value: parseJsonAnswer(result.text), answer: { text: result.text, provider: 'openrouter', model: model.id } }; }
         catch { this.calls[this.calls.length - 1].note = 'The answer was not valid JSON.'; continue; }
       }
       if (result.retry === 'daily') { this.log('OpenRouter free requests for today are used up, moving to Gemini.'); break; }
-      if (result.retry === 'rate' && ++rateLimited >= 2) { this.log('OpenRouter free models are rate limited, moving to Gemini.'); break; }
+      if (result.retry === 'rate' && ++rateLimited >= 2) { this.log('The OpenRouter account allowance for free models is used up for this minute, moving to Gemini.'); break; }
       // Free models allow 20 requests a minute, so a short pause keeps the
       // next model from tripping the same limit.
       await this.sleep(3_500);
     }
+    if (!this.openRouterOff && this.models.length) this.log('No free OpenRouter model answered this round, moving to Gemini.');
     if (!this.env.GEMINI_API_KEY) throw new Error('The free OpenRouter models did not answer and there is no Gemini key to fall back to.');
     let text = await this.callGemini(system, user, maxTokens);
     try { return { value: parseJsonAnswer(text), answer: { text, provider: 'gemini', model: this.geminiModel! } }; }

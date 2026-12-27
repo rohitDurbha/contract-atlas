@@ -201,6 +201,29 @@ describe('free-only AI client', () => {
     expect(s.counts().chats).toBe(1);
   });
 
+  it('tries every free model when providers throttle upstream, and logs why', async () => {
+    const lines: string[] = [];
+    const s = server({ chat: () => new Response('{"error":{"message":"z-ai/glm is temporarily rate-limited upstream. Please retry shortly"}}', { status: 429 }) });
+    const ai = new FreeAi({ env, fetch: s.doFetch, log: l => lines.push(l), ...quiet });
+    expect((await ai.json('system', 'user')).answer.provider).toBe('gemini');
+    expect(s.counts().chats).toBe(2);
+    expect(lines.join(' ')).toMatch(/did not answer: HTTP 429 .*upstream/);
+  });
+
+  it('swaps a Gemini model that times out for Flash-Lite', async () => {
+    let geminiCalls = 0;
+    const doFetch = (async (input: RequestInfo | URL) => {
+      const url = String(input);
+      if (url.includes('/models?')) return Response.json({ models: ['gemini-3.1-flash', 'gemini-3.1-flash-lite'].map(n => ({ name: `models/${n}`, supportedGenerationMethods: ['generateContent'] })) });
+      if (url.includes('gemini-3.1-flash-lite:generateContent')) return Response.json({ candidates: [{ content: { parts: [{ text: '{"lite":true}' }] } }] });
+      if (url.includes('generateContent')) { geminiCalls++; throw Object.assign(new Error('The operation was aborted due to timeout'), { name: 'TimeoutError' }); }
+      throw new Error(`unexpected ${url}`);
+    }) as typeof fetch;
+    const ai = new FreeAi({ env: { GEMINI_API_KEY: 'g' }, fetch: doFetch, ...quiet });
+    expect(await ai.json('s', 'u')).toMatchObject({ value: { lite: true }, answer: { model: 'gemini-3.1-flash-lite' } });
+    expect(geminiCalls).toBe(1);
+  });
+
   it('skips OpenRouter when its usage cannot be read', async () => {
     const doFetch = (async (input: RequestInfo | URL) => {
       const url = String(input);
