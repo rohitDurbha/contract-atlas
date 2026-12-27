@@ -47,5 +47,13 @@
       "notes": "Aquent endorses their MCP server at jobs.mcp.skill.com in their llms.txt, exposing the jobs_search_postings tool with placement types and metadata."
     },
     "addedAt": "2026-12-27T02:58:06.522Z"
+  },
+  {
+    "id": "experis",
+    "company": "Experis",
+    "provider": "Web",
+    "url": "https://www.experis.com/en/search",
+    "country": "US",
+    "addedAt": "2026-12-27T03:30:15.548Z"
   }
 ]
