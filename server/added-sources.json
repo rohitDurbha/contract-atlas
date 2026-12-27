@@ -55,5 +55,64 @@
     "url": "https://www.experis.com/en/search",
     "country": "US",
     "addedAt": "2026-12-27T03:30:15.548Z"
+  },
+  {
+    "id": "judge-group",
+    "company": "Judge Group",
+    "provider": "Recipe",
+    "url": "https://www.judge.com/jobs/",
+    "country": "US",
+    "recipe": {
+      "format": "json",
+      "request": {
+        "url": "https://www.judge.com/wp-admin/admin-ajax.php?action=jdg_get_jobs",
+        "method": "POST",
+        "body": {
+          "payload": {
+            "categories": [],
+            "countries": "USA",
+            "geo": [
+              {
+                "distance": "",
+                "latLong": [
+                  0
+                ],
+                "location": ""
+              }
+            ],
+            "query": "",
+            "states": "",
+            "type": [
+              "Any"
+            ],
+            "page": 0,
+            "remote": false
+          }
+        }
+      },
+      "paging": {
+        "param": "page",
+        "in": "body",
+        "kind": "page",
+        "start": 0,
+        "size": 20,
+        "maxPages": 20,
+        "totalPath": "total"
+      },
+      "items": "hits[]",
+      "fields": {
+        "id": "jobOrderId",
+        "title": "title",
+        "urlTemplate": "https://www.judge.com/jobs/details/{jobOrderId}/",
+        "location": "location",
+        "postedAt": "opened",
+        "employmentType": "type",
+        "description": "description",
+        "pay": "salary"
+      },
+      "contract": "fields",
+      "notes": "The page loads jobs via a POST JSON API on judge.com; the response lists hits with jobOrderId, title, location, salary, opened, type, and description, so no HTML parsing or external keys are needed."
+    },
+    "addedAt": "2026-12-27T03:58:55.009Z"
   }
 ]
