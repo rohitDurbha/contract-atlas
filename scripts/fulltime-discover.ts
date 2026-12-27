@@ -38,9 +38,22 @@ async function get(url: string, tries = 4): Promise<string> {
 
 export async function crawlBoards(log = console.log): Promise<FullTimeBoard[]> {
   const started = Date.now();
-  const crawls = JSON.parse(await get(`${INDEX}/collinfo.json`)) as { id: string }[];
+  let crawls: { id: string }[];
+  try { crawls = JSON.parse(await get(`${INDEX}/collinfo.json`)); }
+  catch {
+    // The crawl list sometimes fails while the index itself answers, so the
+    // newest crawl is worked out from the date: crawls are named by year and
+    // week, and one appears roughly every month.
+    const d = new Date();
+    const week = Math.ceil(((+d - +new Date(d.getUTCFullYear(), 0, 1)) / 86_400_000 + 1) / 7);
+    crawls = [0, 4, 8, 12].map(back => { const w = week - back; return { id: w > 0 ? `CC-MAIN-${d.getUTCFullYear()}-${String(w).padStart(2, '0')}` : `CC-MAIN-${d.getUTCFullYear() - 1}-${String(52 + w).padStart(2, '0')}` }; });
+    log(`The crawl list did not answer, so these crawl names are tried: ${crawls.map(c => c.id).join(', ')}.`);
+  }
   const found = new Map<string, FullTimeBoard>();
-  for (const crawl of crawls.slice(0, CRAWLS)) {
+  let used = 0;
+  for (const crawl of crawls) {
+    if (used >= CRAWLS) break;
+    const sizeBefore = found.size;
     for (const host of HOSTS) {
       const base = `${INDEX}/${crawl.id}-index?url=${encodeURIComponent(`${host}/*`)}&output=json&fl=url`;
       let pages = 1;
@@ -63,6 +76,8 @@ export async function crawlBoards(log = console.log): Promise<FullTimeBoard[]> {
       log(`${crawl.id} ${host}: read ${limit} of ${pages} pages, ${found.size - before} new boards.`);
       before = found.size;
     }
+    // A crawl name that does not exist finds nothing, so it does not count.
+    if (found.size > sizeBefore) used++;
   }
   return [...found.values()];
 }
@@ -85,12 +100,18 @@ async function main() {
   try { file = JSON.parse(await readFile(FILE, 'utf8')); } catch { /* first run */ }
   const before = file.boards.length;
   let boards = mergeBoards(file.boards, await knownBoards());
+  let crawled = false;
   if (process.env.FULLTIME_SKIP_CRAWL !== 'true') {
-    try { boards = mergeBoards(boards, await crawlBoards()); }
-    catch (error) { console.log(`Common Crawl could not be read this time: ${(error as Error).message}`); }
+    try {
+      const found = await crawlBoards();
+      boards = mergeBoards(boards, found);
+      // Only a crawl that found boards counts as a rebuild, so a failed one is
+      // retried on the next run.
+      crawled = found.length > 0;
+    } catch (error) { console.log(`Common Crawl could not be read this time: ${(error as Error).message}`); }
   }
   const counts = (['ashby', 'greenhouse', 'lever'] as const).map(a => `${a} ${boards.filter(b => b.ats === a).length}`).join(', ');
-  await writeFile(FILE, JSON.stringify({ updatedAt: file.updatedAt ?? null, discoveredAt: new Date().toISOString(), boards }, null, 1) + '\n');
+  await writeFile(FILE, JSON.stringify({ updatedAt: file.updatedAt ?? null, discoveredAt: crawled ? new Date().toISOString() : file.discoveredAt ?? null, boards }, null, 1) + '\n');
   console.log(`Boards: ${before} before, ${boards.length} now (${counts}).`);
 }
 
