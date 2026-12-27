@@ -10,7 +10,8 @@ import { boardFromUrl, mergeBoards, type FullTimeAts, type FullTimeBoard } from 
 
 const FILE = 'data/fulltime-boards.json';
 const INDEX = 'https://index.commoncrawl.org';
-const HOSTS = ['jobs.ashbyhq.com', 'boards.greenhouse.io', 'job-boards.greenhouse.io', 'jobs.lever.co'];
+// Small indexes first, so the time budget never cuts a whole job board out.
+const HOSTS = ['jobs.lever.co', 'jobs.ashbyhq.com', 'boards.greenhouse.io', 'job-boards.greenhouse.io'];
 // Common Crawl asks for gentle use of its index, so pages are read one at a
 // time with a pause, and a run stops early rather than hammering it.
 const PAUSE_MS = 1500;
@@ -50,20 +51,23 @@ export async function crawlBoards(log = console.log): Promise<FullTimeBoard[]> {
     log(`The crawl list did not answer, so these crawl names are tried: ${crawls.map(c => c.id).join(', ')}.`);
   }
   const found = new Map<string, FullTimeBoard>();
-  let used = 0;
-  for (const crawl of crawls) {
-    if (used >= CRAWLS) break;
-    const sizeBefore = found.size;
-    for (const host of HOSTS) {
+  // Each host is read from the newest crawl that has it. A host whose index
+  // page fails or finds nothing is tried again in the next older crawl, up to
+  // CRAWLS + 2 crawls, so one bad page cannot leave a whole job board out.
+  for (const host of HOSTS) {
+    let tried = 0;
+    for (const crawl of crawls) {
+      if (tried >= CRAWLS + 2) break;
+      tried++;
       const base = `${INDEX}/${crawl.id}-index?url=${encodeURIComponent(`${host}/*`)}&output=json&fl=url`;
       let pages = 1;
       try { pages = Number(JSON.parse(await get(`${base}&showNumPages=true`)).pages) || 1; } catch { /* read one page */ }
       const limit = Math.min(pages, MAX_PAGES_PER_HOST);
-      let before = found.size;
+      const before = found.size;
       for (let p = 0; p < limit; p++) {
         if (Date.now() - started > BUDGET_MS) { log(`Stopping discovery at the time budget, with ${found.size} boards found.`); return [...found.values()]; }
         let text = '';
-        try { text = await get(`${base}&page=${p}`); } catch (error) { log(`  ${host} page ${p} failed: ${(error as Error).message}`); continue; }
+        try { text = await get(`${base}&page=${p}`); } catch (error) { log(`  ${crawl.id} ${host} page ${p} failed: ${(error as Error).message}`); continue; }
         for (const line of text.split('\n')) {
           if (!line.trim()) continue;
           try {
@@ -73,11 +77,10 @@ export async function crawlBoards(log = console.log): Promise<FullTimeBoard[]> {
         }
         await sleep(PAUSE_MS);
       }
-      log(`${crawl.id} ${host}: read ${limit} of ${pages} pages, ${found.size - before} new boards.`);
-      before = found.size;
+      const added = found.size - before;
+      log(`${crawl.id} ${host}: read ${limit} of ${pages} pages, ${added} new boards.`);
+      if (added > 0) break;
     }
-    // A crawl name that does not exist finds nothing, so it does not count.
-    if (found.size > sizeBefore) used++;
   }
   return [...found.values()];
 }
