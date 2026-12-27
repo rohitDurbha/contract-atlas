@@ -13,6 +13,8 @@ on:
       - '**.md'
 permissions:
   contents: write
+  # Needed to start the Add source workflow when a recipe needs repair.
+  actions: write
 concurrency:
   group: contract-atlas-refresh
   cancel-in-progress: false
@@ -87,6 +89,13 @@ jobs:
             git pull --rebase origin main
             git push
           fi
+      # Recipe sources that failed on this refresh go back to the AI source
+      # investigator. A failure here never fails the refresh.
+      - name: Ask the AI to repair broken recipes
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: node --import tsx scripts/request-repairs.ts
       - name: Bundle the query model for semantic search
         env:
           FASTEMBED_CACHE: .cache/fastembed

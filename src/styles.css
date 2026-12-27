@@ -99,6 +99,9 @@ dialog{border:none;padding:0;color:var(--deep);background:#fff}dialog::backdrop{
 .add-source-check,.add-source-confirm{background:var(--green);color:white;border:0;border-radius:6px;padding:11px 16px;font-size:11px;white-space:nowrap;cursor:pointer}
 .add-source-check:disabled,.add-source-confirm:disabled{opacity:.55;cursor:default}
 .add-source-confirm{margin-top:16px}
+.add-source-ai{margin-top:16px;padding-top:14px;border-top:1px solid var(--border)}
+.add-source-ai p{margin:0;font-size:12px;line-height:1.55;color:var(--muted)}
+.add-source-ai .add-source-confirm{margin-top:12px}
 .add-source-note{font-size:10px;line-height:1.8;color:#8a947e;margin:0 0 14px}
 .add-source-note a,.add-source-done a,.probe-source a,.probe-sample>a{color:#5f7f3f;text-decoration:underline;display:inline-flex;align-items:center;gap:2px}
 .add-source-error{margin-top:14px;font-size:11px;color:#a5543f;background:#fbf0ec;border:1px solid #f1d9d0;border-radius:6px;padding:10px 12px}

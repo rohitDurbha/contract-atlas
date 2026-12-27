@@ -1,6 +1,10 @@
 name: Add source
 # Checks a link and, when it passes, adds it to server/added-sources.json and
-# starts a refresh so its roles reach the live feed. Start it from the Actions
+# starts a refresh so its roles reach the live feed. When no built-in reader can
+# handle the link, the AI source investigator opens it in a headless browser
+# and writes a recipe for it, using only free OpenRouter models with Gemini as
+# the fallback. The refresh also starts this workflow with repair_id to
+# rebuild a recipe that stopped working. Start it from the Actions
 # tab or the GitHub mobile app, or from the "Add a source" form in the site's
 # source directory. The run summary shows every check and sample roles.
 on:
@@ -24,6 +28,10 @@ on:
         required: false
         default: false
         type: boolean
+      repair_id:
+        description: Rebuild the recipe of this saved source (used by the refresh)
+        required: false
+        type: string
 permissions:
   contents: write
   actions: write
@@ -34,7 +42,7 @@ jobs:
   check-and-add:
     if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-24.04
-    timeout-minutes: 10
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
@@ -50,6 +58,10 @@ jobs:
             if [ "$attempt" = 3 ]; then exit 1; fi
             sleep 5
           done
+      # The headless browser for the AI investigator. Installing it takes about
+      # a minute and only matters when the built-in checks cannot read the link.
+      - name: Install the headless browser
+        run: npx playwright install --with-deps --only-shell chromium
       # Inputs reach the script through the environment, never the shell line.
       - name: Check the link
         id: probe
@@ -58,6 +70,12 @@ jobs:
           SOURCE_COMPANY: ${{ inputs.company }}
           SOURCE_COUNTRY: ${{ inputs.country }}
           SOURCE_CHECK_ONLY: ${{ inputs.check_only }}
+          SOURCE_REPAIR_ID: ${{ inputs.repair_id }}
+          # Free OpenRouter models only. The investigator refuses any model
+          # with a price above zero and stops if the key's usage ever rises.
+          OPENROUTER_API_KEY: ${{ secrets.OPENROUTER_API_KEY }}
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          INVESTIGATOR_GEMINI_MODEL: ${{ vars.INVESTIGATOR_GEMINI_MODEL }}
         run: npm run add-source --silent
       # Tests run on the built-in sources, so this step also confirms the new
       # entry loads, since a malformed one would only be skipped with a warning.
@@ -72,11 +90,12 @@ jobs:
         if: ${{ !inputs.check_only }}
         env:
           COMPANY: ${{ steps.probe.outputs.company }}
+          REPAIR_ID: ${{ inputs.repair_id }}
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add server/added-sources.json
-          git commit -m "Add $COMPANY as a source"
+          if [ -n "$REPAIR_ID" ]; then git commit -m "Rebuild the recipe for $COMPANY"; else git commit -m "Add $COMPANY as a source"; fi
           git pull --rebase origin main
           git push
       # Commits made with GITHUB_TOKEN start no workflow, so the refresh is

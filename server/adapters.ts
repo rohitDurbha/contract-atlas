@@ -5,6 +5,7 @@ import type { SourceConfig } from './sources.js';
 import { magnitFeed, opptlyFeed } from './public-feeds.js';
 import { boardFeed } from './board-feed.js';
 import { wordpressFeed } from './wpjm-feed.js';
+import { createRecipeSend, recipeFeed } from './recipe.js';
 import { date, makeJob, money, plainText, safeUrl, workMode } from './normalize.js';
 
 type RecordData = Record<string, any>;
@@ -98,6 +99,16 @@ async function checkRobots(source: SourceConfig) {
     const robots=await fetchPublic(`${u.origin}/robots.txt`);
     if (!robots.includes('<html') && !robotsAllowed(robots,u.pathname)) throw new FetchError(403,'The source disallows automated collection on this path.');
   } catch (error) { if (error instanceof FetchError && (error.status === 403 || error.status === 401 || error.status === 429)) throw error; }
+}
+
+const robotsCache=new Map<string,Promise<string>>();
+/** True when robots.txt allows reading url. A missing or broken robots.txt allows it. */
+export async function robotsOkFor(url: string): Promise<boolean> {
+  const u=new URL(url);
+  let text=robotsCache.get(u.origin);
+  if (!text) { text=fetchPublic(`${u.origin}/robots.txt`).catch(()=>''); robotsCache.set(u.origin,text); }
+  const body=await text;
+  return body.includes('<html') || robotsAllowed(body,u.pathname);
 }
 
 export function parseHireHQ(source: SourceConfig, rows: RecordData[], now: string, metadata: RecordData): Job[] {
@@ -282,6 +293,10 @@ export async function collectSource(source: SourceConfig, now = new Date().toISO
     if (source.id==='tundra') {
       await checkRobots({...source,url:new URL('/wp-json/wp/v2/matador-job-listings',source.url).href});
       return await tundraFeed(source,now,fetchPublic);
+    }
+    if (source.provider==='Recipe' && source.recipe) {
+      await checkRobots(source);
+      return await recipeFeed(source,now,createRecipeSend({robots:robotsOkFor}));
     }
     if (source.provider==='WordPress' && source.api) {
       await checkRobots({...source,url:`${source.api}wp/v2/job-listings`});

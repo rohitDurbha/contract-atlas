@@ -114,9 +114,11 @@ const GENERIC_PART = /^(?:home|careers?|jobs?|job search|search jobs|open (?:rol
 /** The brand in a site name or title such as "Careers | Acme" or "Nationwide
  * Staffing | Temp Placement | Beacon Hill". Long SEO names put the brand last. */
 export function brandName(text: string): string | null {
-  const parts = text.replace(/\s+/g, ' ').trim().split(/\s+[|·–—-]\s+/).map(p => p.replace(/^(?:careers|jobs)\s+(?:at|@)\s+/i, '').trim()).filter(p => p && !GENERIC_PART.test(p));
+  const all = text.replace(/\s+/g, ' ').trim().split(/\s+[|·–—-]\s+/).map(p => p.replace(/^(?:careers|jobs)\s+(?:at|@)\s+/i, '').trim()).filter(Boolean);
+  const parts = all.filter(p => !GENERIC_PART.test(p));
   if (!parts.length) return null;
-  return parts.length > 2 ? parts[parts.length - 1] : parts[0];
+  // Long SEO titles end with the brand, counted before generic parts go.
+  return all.length > 2 ? parts[parts.length - 1] : parts[0];
 }
 
 function pageName(html: string): string | null {

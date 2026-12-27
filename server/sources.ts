@@ -1,12 +1,14 @@
+import { recipeProblems, type Recipe } from './recipe.js';
 import added from './added-sources.json' with { type: 'json' };
 import { ATS_LIST, type Ats } from './startups/boards.js';
 
 // 'Board' is a public applicant-tracking board (Ashby, Greenhouse, Lever and
 // the other readers in startups/boards.ts) and 'Web' is a page that publishes
 // schema.org JobPosting data. 'WordPress' is a WordPress site that runs the WP
-// Job Manager plugin, read through its public REST API. All three are only ever
-// added through the link checker.
-export type Provider = 'TalentNet' | 'Magnit' | 'KellyOCG' | 'Raise' | 'Staffing Future' | 'Matador' | 'Insight Global' | 'Board' | 'Web' | 'WordPress';
+// Job Manager plugin, read through its public REST API. 'Recipe' is a source the
+// AI investigator worked out, read by following its saved recipe. All four are
+// only ever added through the link checker or the investigator.
+export type Provider = 'TalentNet' | 'Magnit' | 'KellyOCG' | 'Raise' | 'Staffing Future' | 'Matador' | 'Insight Global' | 'Board' | 'Web' | 'WordPress' | 'Recipe';
 export interface SourceConfig {
   id: string;
   company: string;
@@ -20,6 +22,8 @@ export interface SourceConfig {
   board?: string;
   /** The WordPress REST root, such as https://bhsg.com/jobs/wp-json/, for WordPress sources. */
   api?: string;
+  /** How to read a source the AI investigator worked out. */
+  recipe?: Recipe;
   /** The Opptly portal name a Raise landing page has linked before, read when
    * the landing page answers a bot check instead of linking it. */
   portal?: string;
@@ -29,14 +33,17 @@ export interface SourceConfig {
 export interface AddedSource {
   id: string;
   company: string;
-  provider: 'TalentNet' | 'Magnit' | 'KellyOCG' | 'Raise' | 'Board' | 'Web' | 'WordPress';
+  provider: 'TalentNet' | 'Magnit' | 'KellyOCG' | 'Raise' | 'Board' | 'Web' | 'WordPress' | 'Recipe';
   url: string;
   country: string;
   domain?: string;
   ats?: Ats;
   board?: string;
   api?: string;
+  recipe?: Recipe;
   addedAt: string;
+  /** When the AI investigator last rebuilt this source's recipe. */
+  repairedAt?: string;
 }
 const source = (id: string, company: string, provider: Provider, url: string, country = 'US', domain?: string, contractOnly = true): SourceConfig => ({ id, company, provider, url, country, domain, contractOnly });
 const BUILT_IN: SourceConfig[] = [
@@ -75,7 +82,7 @@ const BUILT_IN: SourceConfig[] = [
 ];
 export const BUILT_IN_SOURCE_IDS = new Set(BUILT_IN.map(s => s.id));
 
-const ADDED_PROVIDERS = new Set(['TalentNet', 'Magnit', 'KellyOCG', 'Raise', 'Board', 'Web', 'WordPress']);
+const ADDED_PROVIDERS = new Set(['TalentNet', 'Magnit', 'KellyOCG', 'Raise', 'Board', 'Web', 'WordPress', 'Recipe']);
 
 /** A WordPress source's REST root must be an https wp-json address on the
  * same site as its page, so an entry can never point the refresh elsewhere. */
@@ -99,8 +106,9 @@ export function addedSourceConfig(entry: unknown, taken: Set<string> = reservedS
   if (e.provider === 'Board' && (!e.ats || !ATS_LIST.includes(e.ats) || typeof e.board !== 'string' || !e.board)) return null;
   const api = e.provider === 'WordPress' ? wordpressRoot(e.api, url) : null;
   if (e.provider === 'WordPress' && !api) return null;
+  if (e.provider === 'Recipe' && (!e.recipe || recipeProblems(e.recipe as Recipe, url.href).length)) return null;
   // Added sources keep only contract roles, the same as every other source.
-  return { id: e.id, company: e.company.trim(), provider: e.provider as Provider, url: url.href, country: typeof e.country === 'string' && e.country ? e.country : 'US', domain: e.domain, contractOnly: true, ats: e.ats, board: e.board, ...(api ? { api } : {}) };
+  return { id: e.id, company: e.company.trim(), provider: e.provider as Provider, url: url.href, country: typeof e.country === 'string' && e.country ? e.country : 'US', domain: e.domain, contractOnly: true, ats: e.ats, board: e.board, ...(api ? { api } : {}), ...(e.provider === 'Recipe' ? { recipe: e.recipe as Recipe } : {}) };
 }
 
 /** Every id an added source may not use. */

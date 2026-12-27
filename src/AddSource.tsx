@@ -1,7 +1,7 @@
 import { useEffect, useState, type FormEvent } from 'react';
 import { ArrowUpRight, Check, ChevronDown, Plus, X } from 'lucide-react';
 import { descriptionBlocks } from './description';
-import { WORKFLOW_URL, reportCounts, savePasscode, savedPasscode, sourceLabel, submitBody, type ProbeReport } from './addSource';
+import { WORKFLOW_URL, canInvestigate, reportCounts, savePasscode, savedPasscode, sourceLabel, submitBody, type ProbeReport } from './addSource';
 
 type Config = { enabled: boolean; canAdd: boolean };
 async function post<T>(path: string, body: string): Promise<T> {
@@ -41,7 +41,10 @@ export default function AddSource() {
   }
   async function add() {
     setBusy('add'); setError('');
-    try { setAdded(await post<{ message: string; runsUrl: string }>('/api/sources/add', submitBody({ ...fields(), company: company || report?.source?.company || '' }))); }
+    try {
+      const result = await post<{ message: string; runsUrl: string }>('/api/sources/add', submitBody({ ...fields(), company: company || report?.source?.company || '' }));
+      setAdded(report?.ok ? result : { ...result, message: 'The AI source investigator has started. It opens the page in a browser, works out where the roles come from and writes a recipe for reading them, using free models only. If the recipe checks out, the source is added and the feed refreshes, which takes about 10 to 15 minutes. The run on GitHub explains the outcome either way.' });
+    }
     catch (err) { setError(err instanceof Error ? err.message : String(err)); }
     finally { setBusy(null); }
   }
@@ -74,6 +77,9 @@ export default function AddSource() {
         {report.ok && !added && (config?.canAdd
           ? <button type="button" className="add-source-confirm" disabled={busy !== null} onClick={add}>{busy === 'add' ? 'Starting…' : `Add ${report.source?.company ?? 'this source'} to the feed`}</button>
           : <p className="add-source-note">To add it, run the <a href={WORKFLOW_URL} target="_blank" rel="noopener noreferrer">Add source workflow</a> with this link. Adding straight from this page also needs GITHUB_DISPATCH_TOKEN in Vercel.</p>)}
+        {canInvestigate(report) && !added && (config?.canAdd
+          ? <div className="add-source-ai"><p>None of the built-in readers can handle this link. The AI source investigator can open it in a browser, find where the roles come from and build a reader for it, using free models only.</p><button type="button" className="add-source-confirm" disabled={busy !== null} onClick={add}>{busy === 'add' ? 'Starting…' : 'Let the AI investigate and add it'}</button></div>
+          : <p className="add-source-note">The AI source investigator can try this link from the <a href={WORKFLOW_URL} target="_blank" rel="noopener noreferrer">Add source workflow</a>. Starting it from this page needs GITHUB_DISPATCH_TOKEN in Vercel.</p>)}
         {added && <p className="add-source-done" role="status">{added.message} <a href={added.runsUrl} target="_blank" rel="noopener noreferrer">Follow it on GitHub <ArrowUpRight size={11} /></a></p>}
       </div>}
     </div>}

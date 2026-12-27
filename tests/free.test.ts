@@ -28,7 +28,9 @@ describe('free standalone snapshot',()=>{
       const before=await readFile(path),reader=openSQLite(path,true),fetcher=freeFetch(reader.db);
       try {
         for(const route of ['/api/overview','/api/sources','/api/jobs?q=Data%20Labeling%20Analyst','/api/jobs?page=2','/api/jobs?sort=pay','/api/runs'])expect((await fetcher(new Request('https://atlas.test'+route))).status).toBe(200);
-        const sources=await (await fetcher(new Request('https://atlas.test/api/sources'))).json() as any[];expect(sources.length).toBe(43);
+        const sources=await (await fetcher(new Request('https://atlas.test/api/sources'))).json() as any[];
+        // Every built-in source is in the snapshot, plus any added through the form.
+        expect(sources.length).toBeGreaterThanOrEqual(SOURCES.length);for(const s of SOURCES)expect(sources.some(x=>x.id===s.id)).toBe(true);
         const roles=await (await fetcher(new Request('https://atlas.test/api/jobs?q=Data%20Labeling%20Analyst'))).json() as any;expect(roles.total).toBeGreaterThan(0);
         const access=await (await fetcher(new Request('https://atlas.test/api/access'))).json();expect(access).toEqual({canRefresh:false});
         expect((await fetcher(new Request('https://atlas.test/api/refresh',{method:'POST'}))).status).toBe(405);

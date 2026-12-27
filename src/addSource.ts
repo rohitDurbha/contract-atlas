@@ -35,6 +35,7 @@ export function sourceLabel(r: ProbeReport): string {
   if (s.provider === 'Board' && s.ats && s.board) return `${s.ats[0].toUpperCase()}${s.ats.slice(1)} board “${s.board}”`;
   if (s.provider === 'Web') return 'Structured job data on the page';
   if (s.provider === 'WordPress') return 'WP Job Manager board';
+  if (s.provider === 'Recipe') return 'Recipe built by the AI source investigator';
   return `${s.provider} portal`;
 }
 
@@ -45,4 +46,10 @@ export function savedPasscode(): string {
 }
 export function savePasscode(value: string): void {
   try { sessionStorage.setItem(PASSCODE_KEY, value); } catch { /* not kept */ }
+}
+
+/** True when a failed check is worth handing to the AI investigator. A link
+ * that is already a source, or that robots.txt or the address rules out, is not. */
+export function canInvestigate(r: Pick<ProbeReport, 'ok' | 'checks'>): boolean {
+  return !r.ok && !r.checks.some(c => !c.ok && /Not already a source|robots|Public https link/i.test(c.name));
 }
