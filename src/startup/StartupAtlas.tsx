@@ -7,7 +7,8 @@ import {
   type Family, type Filters, type StartupCompany, type StartupJob, type StartupOverview,
 } from './data';
 import { useTheme } from '../theme';
-import { SOFT, SPRING, TopNav, useMedia, useStoredFlag } from '../shell';
+import { SOFT, SPRING, TopNav, useMedia, useStoredFlag, useTitle } from '../shell';
+import { GlassButton, GlassTabs } from '../components/liquid-glass';
 import './startup.css';
 
 async function get<T>(path: string): Promise<T> {
@@ -50,7 +51,7 @@ function Hero({ overview, hiring, loading }: { overview?: StartupOverview; hirin
   const value = (n: number, suffix = '') => (overview && !loading ? `${n.toLocaleString()}${suffix}` : '—');
   return (
     <section className="sa-hero">
-      <h1>Roles at the startups growing <em>fastest.</em></h1>
+      <h1>Roles at the fastest-growing startups</h1>
       <dl className="sa-stats">
         <div><dt>Open roles</dt><dd className="sa-num">{value(overview?.roles ?? 0)}</dd></div>
         <div><dt>Hiring</dt><dd className="sa-num">{value(hiring)}{overview && !loading && <span className="sa-of">/{overview.companies}</span>}</dd></div>
@@ -64,13 +65,11 @@ function FilterBar({ filters, setFilters, count, families, loading, indexOpen, t
   const set = (patch: Partial<Filters>) => setFilters({ ...filters, ...patch });
   return (
     <div className="sa-filters" role="region" aria-label="Filters">
-      <div className="sa-tabs" role="tablist" aria-label="Company group">
-        {SEGMENTS.map(s => (
-          <button key={s.id} role="tab" aria-selected={filters.segment === s.id} className={filters.segment === s.id ? 'on' : ''} onClick={() => set({ segment: s.id, company: null })}>{filters.segment === s.id && <motion.span layoutId="sa-tab-pill" className="sa-tab-pill" transition={SPRING} />}<span>{s.label}</span></button>
-        ))}
+      <div className="sa-tabs">
+        <GlassTabs<Filters['segment']> size="sm" aria-label="Company group" value={filters.segment} onValueChange={v => set({ segment: v, company: null })} options={SEGMENTS.map(s => ({ value: s.id, label: s.label }))} />
       </div>
       <div className="sa-filter-row">
-        <button className={`sa-chip sa-index-toggle ${indexOpen ? 'on' : ''}`} aria-expanded={indexOpen} onClick={toggleIndex}>{indexOpen ? <PanelLeftClose size={14} strokeWidth={1.75}/> : <List size={14} strokeWidth={1.75}/>}Companies</button>
+        <GlassButton size="sm" className="sa-index-toggle" iconPosition="start" icon={indexOpen ? <PanelLeftClose size={14} strokeWidth={1.75}/> : <List size={14} strokeWidth={1.75}/>} aria-expanded={indexOpen} onClick={toggleIndex}>{indexOpen ? 'Hide companies' : 'Companies'}</GlassButton>
         {selected && <button className="sa-chip on sa-selected" onClick={() => set({ company: null })} aria-label={`Show every company, not only ${selected.name}`}>{selected.name}<X size={13} strokeWidth={1.75}/></button>}
         <label className="sa-inline-search">
           <Search size={15} strokeWidth={1.5} aria-hidden="true" />
@@ -162,7 +161,7 @@ function CompanyList({ jobs, companies, open, toggle, expandAll, rankFirst }: { 
         const topTeams = [...teams.entries()].sort((a, b) => b[1] - a[1]).slice(0, 3);
         const remote = list.filter(j => j.remote).length;
         return (
-          <section key={id} className={`sa-company ${isOpen ? 'open' : ''}`}>
+          <motion.section key={id} layout="position" transition={SPRING} className={`sa-company ${isOpen ? 'open' : ''}`}>
             <button className="sa-company-head" aria-expanded={isOpen} onClick={() => toggle(id)}>
               <span className={`sa-logo ${tone(c?.name ?? id)}`} aria-hidden="true">{(c?.name ?? id).slice(0, 1)}</span>
               <span className="sa-company-name">{c?.name ?? id}</span>
@@ -180,7 +179,7 @@ function CompanyList({ jobs, companies, open, toggle, expandAll, rankFirst }: { 
                 </motion.div>
               )}
             </AnimatePresence>
-          </section>
+          </motion.section>
         );
       })}
       {ordered.length > limit && <button className="sa-button sa-load" onClick={() => setLimit(limit + 40)}>Show {Math.min(40, ordered.length - limit)} more companies</button>}
@@ -266,6 +265,7 @@ function Palette({ open, onClose, companies, jobs, onPickCompany }: { open: bool
 
 export default function StartupAtlas() {
   const [theme, toggleTheme] = useTheme();
+  useTitle('Startups');
   const isMobile = useMedia('(max-width:1023px)');
   const [indexOpen, setIndexOpen] = useStoredFlag('atlas-startup-index', false);
   const [open, setOpen] = useState<Set<string>>(new Set());
@@ -310,7 +310,7 @@ export default function StartupAtlas() {
   };
 
   useEffect(() => {
-    document.title = 'Startups · Job Atlas';
+    
     const meta = document.querySelector('meta[name="theme-color"]');
     const previous = meta?.getAttribute('content');
     meta?.setAttribute('content', theme === 'dark' ? '#0a0a0a' : '#fafafa');

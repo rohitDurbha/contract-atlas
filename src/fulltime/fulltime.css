@@ -14,7 +14,7 @@
 /* Heading with the three numbers that matter */
 .ft-head{display:flex;flex-wrap:wrap;align-items:flex-end;justify-content:space-between;gap:var(--s4) var(--s6);margin-bottom:var(--s5)}
 .ft-head h1{font-family:var(--serif);font-weight:400;font-size:40px;line-height:1.1;letter-spacing:-.01em;color:var(--deep)}
-.ft-head h1 em{font-style:italic;color:var(--green)}
+.ft-head h1 em{font-style:normal}
 .ft-head p{margin-top:var(--s2);font-size:14px;color:var(--muted)}
 .ft-stats{display:flex;gap:var(--s6);margin:0}
 .ft-stats dt{font-size:11px;font-weight:600;letter-spacing:.08em;text-transform:uppercase;color:var(--muted)}

@@ -52,7 +52,7 @@ export default function AddSource() {
   return <section className={open ? 'add-source open' : 'add-source'} aria-labelledby="add-source-title">
     <button type="button" className="add-source-toggle" aria-expanded={open} onClick={() => setOpen(!open)}>
       <span className="add-source-icon"><Plus size={16} /></span>
-      <span><strong id="add-source-title">Add a source</strong><small>Paste a job board or careers page link. Job Atlas checks whether it can read the roles before adding it.</small></span>
+      <span><strong id="add-source-title">Add a source</strong><small>Paste a job board or careers page link. Nautilus checks whether it can read the roles before adding it.</small></span>
       <ChevronDown size={16} className="add-source-chevron" />
     </button>
     {open && <div className="add-source-body">

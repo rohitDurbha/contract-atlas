@@ -218,7 +218,7 @@ describe('finding the job listing by itself', () => {
     expect(r.source).toMatchObject({ provider: 'Web', company: 'Temps Inc', url: 'https://temps.com/search' });
   });
 
-  it('notices a portal of a provider Job Atlas already reads', async () => {
+  it('notices a portal of a provider Nautilus already reads', async () => {
     const collect = async (s: SourceConfig) => ({ jobs: [], status: 'healthy' as const, complete: true, advertisedCount: 0, message: `Magnit public board for ${s.company}` });
     const get = fetcher({ 'https://globex.com/contractors': '<a href="https://globex.willhire.co/jobs">Contract roles</a>' });
     const r = await probeSource({ url: 'https://globex.com/contractors', company: 'Globex' }, { get, now, existing: SOURCES, collect });

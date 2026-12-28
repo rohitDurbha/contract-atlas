@@ -85,7 +85,7 @@ export async function crawlBoards(log = console.log): Promise<FullTimeBoard[]> {
   return [...found.values()];
 }
 
-/** Boards Job Atlas already knows from StartupAtlas and the Add a source form. */
+/** Boards Nautilus already knows from StartupAtlas and the Add a source form. */
 export async function knownBoards(): Promise<FullTimeBoard[]> {
   const out: FullTimeBoard[] = [];
   const keep = (ats: unknown, slug: unknown, company?: unknown) => {

@@ -1,10 +1,11 @@
 import { useEffect, useMemo, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { AnimatePresence, motion } from 'motion/react';
-import { ArrowUpRight, BriefcaseBusiness, Clock3, MapPin, PanelLeftClose, Search, SlidersHorizontal, X } from 'lucide-react';
+import { ArrowUpRight, BriefcaseBusiness, Clock3, MapPin, Search, SlidersHorizontal, X } from 'lucide-react';
 import { ATS_LABEL, DEFAULT_FILTERS, FAMILIES, WINDOWS, ago, familyCounts, filterRoles, type Filters, type FullTimeRole, type FullTimeSnapshot } from './data';
 import { useTheme } from '../theme';
-import { SPRING, TopNav, useMedia, useStoredFlag } from '../shell';
+import { SPRING, TopNav, cardMotion, useMedia, useStoredFlag, useTitle } from '../shell';
+import { GlassButton } from '../components/liquid-glass';
 import './fulltime.css';
 
 const PAGE = 48;
@@ -21,7 +22,7 @@ const FAMILY_CLASS: Record<FullTimeRole['family'], string> = { Data: 'mint', Ana
 // A role card: what and where on a tinted top, who is hiring underneath.
 function RoleCard({ role, index }: { role: FullTimeRole; index: number }) {
   return (
-    <motion.li layout="position" transition={SPRING} initial={{ opacity: 0, y: 12 }} animate={{ opacity: 1, y: 0, transition: { ...SPRING, delay: Math.min(index, 12) * 0.025 } }} whileHover={{ y: -3 }} className="ft-card">
+    <motion.li {...cardMotion(index)} className="ft-card">
       <div className={`ft-card-top ${FAMILY_CLASS[role.family]}`}>
         <div className="ft-card-where">
           <span className="ft-card-loc"><MapPin size={12}/>{role.location || 'Location not listed'}</span>
@@ -59,6 +60,7 @@ export default function FullTime() {
   });
   const [filters, setFilters] = useState<Filters>(filtersFromUrl);
   const [theme, toggleTheme] = useTheme();
+  useTitle('Full-time roles');
   const isMobile = useMedia('(max-width:900px)');
   const [panel, setPanel] = useStoredFlag('atlas-ft-filters-shown', true);
   const [mobilePanel, setMobilePanel] = useState(false);
@@ -87,7 +89,7 @@ export default function FullTime() {
       <main className="main-content ft-main">
         <section className="ft-head">
           <div>
-            <h1>Full-time roles, <em>fresh from company boards.</em></h1>
+            <h1>Full-time roles from company boards</h1>
             <p>Entry and mid-level roles in the US or remote, from Ashby, Greenhouse and Lever.</p>
           </div>
           <dl className="ft-stats">
@@ -101,7 +103,7 @@ export default function FullTime() {
           <AnimatePresence initial={false} mode="popLayout">
             {open && (
               <motion.aside key="ft-filters" layout="position" className="ft-filters" initial={{ opacity: 0, x: -24 }} animate={{ opacity: 1, x: 0 }} exit={{ opacity: 0, x: -24, transition: { duration: 0.16 } }} transition={SPRING}>
-                <div className="filter-heading"><h2>Filters</h2>{applied > 0 && <button onClick={reset}>Reset</button>}<button className="filter-close icon-button" aria-label="Hide filters" onClick={() => isMobile ? setMobilePanel(false) : setPanel(false)}>{isMobile ? <X size={18}/> : <PanelLeftClose size={16}/>}</button></div>
+                <div className="filter-heading"><h2>Filters</h2>{applied > 0 && <button onClick={reset}>Reset</button>}</div>
                 <fieldset className="ft-group"><legend>Posted</legend>
                   {WINDOWS.map(w => <label key={w.hours} className="ft-option"><input type="radio" name="ft-window" checked={filters.hours === w.hours} onChange={() => setFilters(s => ({ ...s, hours: w.hours }))}/>{w.label}</label>)}
                 </fieldset>
@@ -117,7 +119,7 @@ export default function FullTime() {
 
           <motion.section layout="position" transition={SPRING} className="ft-results">
             <div className="ft-toolbar">
-              <button className={`filters-toggle ${open ? 'on' : ''}`} aria-expanded={open} onClick={() => isMobile ? setMobilePanel(v => !v) : setPanel(v => !v)}><SlidersHorizontal size={15}/>{open ? 'Hide filters' : 'Filters'}{applied > 0 && <span className="filters-count">{applied}</span>}</button>
+              <GlassButton size="sm" className="filters-toggle" iconPosition="start" icon={<SlidersHorizontal size={14}/>} aria-expanded={open} onClick={() => isMobile ? setMobilePanel(v => !v) : setPanel(v => !v)}>{open ? 'Hide filters' : 'Filters'}{applied > 0 && <span className="filters-count">{applied}</span>}</GlassButton>
               <label className="ft-search"><Search size={15}/><input value={filters.query} placeholder="Search title, company or location" aria-label="Search roles" onChange={e => setFilters(s => ({ ...s, query: e.target.value }))}/>{filters.query && <button aria-label="Clear the search" onClick={() => setFilters(s => ({ ...s, query: '' }))}><X size={14}/></button>}</label>
               <span className="ft-count">{data ? `${roles.length.toLocaleString()} roles` : '—'}</span>
             </div>

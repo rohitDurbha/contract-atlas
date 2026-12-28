@@ -1,6 +1,6 @@
-# Job Atlas
+# Nautilus
 
-Job Atlas (formerly Contract Atlas) is a searchable feed of technical contract roles collected from the public job boards that large companies use for their contingent workforce. It pulls listings from 43 portals across TalentNet, Magnit, KellyOCG, Raise, Insight Global, INSPYR and Tundra, cleans them up, and publishes a fresh snapshot every two hours.
+Your job navigator. Nautilus (formerly Contract Atlas) is a searchable feed of technical contract roles collected from the public job boards that large companies use for their contingent workforce. It pulls listings from 43 portals across TalentNet, Magnit, KellyOCG, Raise, Insight Global, INSPYR and Tundra, cleans them up, and publishes a fresh snapshot every two hours.
 
 You can browse the live feed at **https://contract-atlas-amber.vercel.app**.
 
@@ -119,7 +119,7 @@ Every tool reads the bundled snapshot through the same feed policy as the site, 
 
 ### Connecting a client
 
-**Claude on the web and in the desktop app.** Open Settings, go to Connectors and choose Add custom connector. Give it the name Job Atlas, paste `https://contract-atlas-amber.vercel.app/api/mcp` as the URL and leave the authentication fields empty. Turn the connector on in a chat from the tools menu and Claude will call the tools when a question is about contract roles.
+**Claude on the web and in the desktop app.** Open Settings, go to Connectors and choose Add custom connector. Give it the name Nautilus, paste `https://contract-atlas-amber.vercel.app/api/mcp` as the URL and leave the authentication fields empty. Turn the connector on in a chat from the tools menu and Claude will call the tools when a question is about contract roles.
 
 **Claude Code.** Run this once and the tools show up in every session.
 
@@ -251,9 +251,9 @@ The tab has its own monochrome look with Instrument Serif, Geist and Geist Mono.
 
 ## Adding a source
 
-You can add a new source from any public job board or careers page, and Job Atlas checks the link before anything reaches the feed. The checker first looks for a portal it already reads, such as a Magnit, TalentNet, KellyOCG or Raise board. Then it looks for a direct board link on Ashby, Greenhouse, Lever, Workable, Gem, Teamtailor, Rippling, Recruitee or Manatal. When the link is a careers page, it reads the page (if robots.txt allows that) and follows any board link it finds there. It also reads WordPress sites that run the WP Job Manager plugin through their public REST API, keeping only the job types that name contract work. When a page still shows no job data, the checker looks at schema.org JobPosting data on the page and on the job pages it links to, and then follows up to three careers or jobs links on the same site to check each of them the same way. A plain company home page is often enough, because the checker can find the job board from there by itself.
+You can add a new source from any public job board or careers page, and Nautilus checks the link before anything reaches the feed. The checker first looks for a portal it already reads, such as a Magnit, TalentNet, KellyOCG or Raise board. Then it looks for a direct board link on Ashby, Greenhouse, Lever, Workable, Gem, Teamtailor, Rippling, Recruitee or Manatal. When the link is a careers page, it reads the page (if robots.txt allows that) and follows any board link it finds there. It also reads WordPress sites that run the WP Job Manager plugin through their public REST API, keeping only the job types that name contract work. When a page still shows no job data, the checker looks at schema.org JobPosting data on the page and on the job pages it links to, and then follows up to three careers or jobs links on the same site to check each of them the same way. A plain company home page is often enough, because the checker can find the job board from there by itself.
 
-When none of those readers can handle a link, the form offers the AI source investigator. It runs inside the Add source workflow, opens the page in a headless browser, and records the page, its links, its `llms.txt` and the data the page loads. A free model then writes a recipe, which is plain data that says which address to call, how to page through results and which fields hold the title, link, location, date and job type. Job Atlas runs that recipe for real and sends any problems back to the model for up to four rounds, and it saves the source only when the roles check out and their links open. From then on the refresh follows the recipe with no AI at all. When a saved recipe stops working, the refresh asks the investigator to rebuild it, at most once a day for each source.
+When none of those readers can handle a link, the form offers the AI source investigator. It runs inside the Add source workflow, opens the page in a headless browser, and records the page, its links, its `llms.txt` and the data the page loads. A free model then writes a recipe, which is plain data that says which address to call, how to page through results and which fields hold the title, link, location, date and job type. Nautilus runs that recipe for real and sends any problems back to the model for up to four rounds, and it saves the source only when the roles check out and their links open. From then on the refresh follows the recipe with no AI at all. When a saved recipe stops working, the refresh asks the investigator to rebuild it, at most once a day for each source.
 
 The investigator never spends money. It uses OpenRouter models only when every price OpenRouter lists for them is zero, sends each request with a price ceiling of zero, and reads the key's usage before the run and after every call, switching OpenRouter off at once if that usage ever rises. When the free models hit their rate limits, it moves to Gemini on the free-tier key. A recipe may only read from the company's own site, a known job board, or a job server that the company's own `llms.txt` names, and it may never reuse keys or tokens found in a page. The workflow needs `OPENROUTER_API_KEY` and `GEMINI_API_KEY` as repository secrets, and either one alone is enough to run it.
 
@@ -291,3 +291,7 @@ The list of boards in `data/fulltime-boards.json` is rebuilt once a month from C
 ### Contract roles from the same boards
 
 The Full-time collector also notes every board role that is marked as contract, temporary, freelance or fixed term. Ashby and Lever say this in a placement field. Greenhouse has no such field, so only a title such as "Data Engineer (Contract)" counts there. Roles that are technical and based in the United States or remote are saved to `data/board-contract-roles.json`, and the contract feed reads that file as the Company job boards source, with each role listed under its own company.
+
+### Brand, type and glass
+
+The Nautilus mark, favicons and app icons live in `public/`. The animated logo is two frame sheets in `public/brand/`, cut from the brand video by separating the line art and the light from the video's baked-in checkerboard. The wordmark is set in Le Murmure by Velvetyne, used under the SIL Open Font License (`public/fonts/le-murmure-OFL.txt`). The glass controls come from Liquid Glass UI by Bilal Gürsen, copied unchanged into `src/components/liquid-glass/` under its MIT license.
