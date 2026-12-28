@@ -150,3 +150,34 @@ body::before{content:"";position:fixed;inset:0;z-index:-1;pointer-events:none;
 /* The skip link waits above the page, out of sight behind the clear top bar. */
 :root .sa-skip{top:auto!important;bottom:100%;transform:translateY(-200%)}
 :root .sa-skip:focus{transform:translateY(calc(100% + var(--top-h) + 8px))}
+
+/* ===== One sidebar beside every page =====
+   Its width follows the slim class alone, on a spring, so the labels and the
+   width can never disagree. */
+.page-area{flex:1;min-width:0}
+.sidebar{transition:width .42s linear(0,.0519,.1675,.3051,.4412,.5637,.6678,.7527,.8196,.8711,.9097,.9381,.9586,.973,.983,.9897,.9942,.997,.9988,.9998,1.0003,1.0006,1.0006,1.0006,1)}
+.sidebar.slim{width:56px}
+@media(max-width:900px){.sidebar{transition:transform .32s cubic-bezier(.2,.8,.2,1)}}
+@media(prefers-reduced-motion:reduce){.sidebar{transition:none}}
+
+/* ===== Contract cards, the size and grid of the Full-time cards ===== */
+.job-grid{--cols:3;gap:var(--s4)!important}
+.filters-hidden .job-grid{--cols:4}
+@media(max-width:1199px){.job-grid{--cols:2}.filters-hidden .job-grid{--cols:3}}
+@media(max-width:900px){.job-grid,.filters-hidden .job-grid{--cols:2}}
+@media(max-width:600px){.job-grid,.filters-hidden .job-grid{--cols:1}}
+.job-grid.list-view{--cols:1!important}
+.job-grid:not(.list-view) .job-card{padding:14px 16px!important;min-height:0!important}
+.job-grid:not(.list-view) .job-card-main{margin:10px 0 12px!important}
+.job-grid:not(.list-view) .job-card h3{font-size:15px!important;line-height:1.35!important;margin-bottom:4px!important}
+.job-grid:not(.list-view) .job-card h3 button{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.job-grid:not(.list-view) .job-tags{margin-top:10px!important}
+.job-grid:not(.list-view) .job-card .plain-title{font-size:12px;margin-bottom:2px}
+
+/* The View button, shared with the Full-time cards */
+.view-pill,:root .ft-apply{margin-left:auto;display:inline-flex;align-items:center;gap:4px;height:30px;padding:0 12px;border:0;border-radius:999px;background:var(--green);color:var(--paper);font-size:12px;font-weight:600;line-height:1;text-decoration:none;white-space:nowrap;cursor:pointer;box-shadow:inset 0 1px 0 #ffffff40,0 4px 12px -8px color-mix(in srgb,var(--green) 80%,transparent);transition:transform .32s cubic-bezier(.3,1.6,.5,1),box-shadow .2s}
+.view-pill:hover,:root .ft-apply:hover{transform:translateY(-1px)}
+.view-pill:active,:root .ft-apply:active{transform:scale(.95)}
+.job-grid:not(.list-view) .job-tags{max-height:24px;overflow:hidden}
+.job-grid:not(.list-view) .job-card .company-mark{width:30px!important;height:30px!important;font-size:13px}
+.job-grid:not(.list-view) .job-card-bottom div>span{margin-top:3px}

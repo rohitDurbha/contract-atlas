@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { createPortal, flushSync } from 'react-dom';
 import { AnimatePresence, motion } from 'motion/react';
-import { Moon, Sun } from 'lucide-react';
+import { Menu, Moon, Sun } from 'lucide-react';
 import { GlassButton, GlassTabs } from './components/liquid-glass';
 import type { Theme } from './theme';
 import { refract, startGlassLight } from './glass';
@@ -48,7 +48,14 @@ export function useTitle(section?: string) {
 // The logo's animation, cut from the brand video into two frame sheets: the
 // line art, drawn in the text colour through a mask, and the warm light.
 const LOGO = { frames: 66, fps: 18, cols: 8, rows: 9 };
+const SHEETS = ['/brand/nautilus-ink.webp', '/brand/nautilus-beam.webp'];
 let introPlayed = false;
+// Both frame sheets, decoded once, so the first play never runs on images
+// that are still loading.
+let sheetsReady: Promise<unknown> | null = null;
+// A CSS mask is fetched in CORS mode and a background image is not, so each
+// sheet is loaded the way the stylesheet will ask for it and the cache serves both.
+const loadSheets = () => (sheetsReady ??= Promise.all(SHEETS.map((src, i) => { const img = new Image(); if (i === 0) img.crossOrigin = 'anonymous'; img.src = src; return img.decode().catch(() => undefined); })));
 export function Brand({ autoplay = false }: { autoplay?: boolean }) {
   const ink = useRef<HTMLSpanElement>(null);
   const beam = useRef<HTMLSpanElement>(null);
@@ -60,27 +67,40 @@ export function Brand({ autoplay = false }: { autoplay?: boolean }) {
     if (ink.current) { ink.current.style.maskPosition = pos; ink.current.style.webkitMaskPosition = pos; }
     if (beam.current) beam.current.style.backgroundPosition = pos;
   };
+  // Steps through every frame in order at up to 18 a second. A busy moment
+  // on the page slows the film down for a beat; it never skips to the end.
   const play = useCallback(() => {
     if (playing.current || window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
     playing.current = true;
-    const t0 = performance.now();
-    if (beam.current) beam.current.style.opacity = '1';
-    const tick = (t: number) => {
-      const i = Math.floor(((t - t0) / 1000) * LOGO.fps);
-      if (i >= LOGO.frames) {
-        if (beam.current) beam.current.style.opacity = '0';
-        window.setTimeout(() => { show(0); playing.current = false; }, 280);
-        return;
-      }
-      show(i);
+    void loadSheets().then(() => {
+      let frame = 0, last = 0;
+      if (beam.current) beam.current.style.opacity = '1';
+      const tick = (t: number) => {
+        if (!last || t - last >= 1000 / LOGO.fps - 2) {
+          last = t;
+          if (frame >= LOGO.frames) {
+            if (beam.current) beam.current.style.opacity = '0';
+            window.setTimeout(() => { show(0); playing.current = false; }, 280);
+            return;
+          }
+          show(frame++);
+        }
+        raf.current = requestAnimationFrame(tick);
+      };
       raf.current = requestAnimationFrame(tick);
-    };
-    raf.current = requestAnimationFrame(tick);
+    });
   }, []);
   useEffect(() => {
     show(0);
-    const id = autoplay && !introPlayed ? window.setTimeout(() => { introPlayed = true; play(); }, 400) : 0;
-    return () => { window.clearTimeout(id); cancelAnimationFrame(raf.current); };
+    void loadSheets();
+    let id = 0;
+    if (autoplay && !introPlayed) {
+      // The intro waits for the page to settle, then plays once per visit.
+      const start = () => { introPlayed = true; play(); };
+      const w = window as Window & { requestIdleCallback?: (cb: () => void, o?: { timeout: number }) => number };
+      id = window.setTimeout(() => (w.requestIdleCallback ? w.requestIdleCallback(start, { timeout: 1200 }) : start()), 500);
+    }
+    return () => { window.clearTimeout(id); cancelAnimationFrame(raf.current); playing.current = false; };
   }, [autoplay, play]);
   return (
     <a className="brand" href="/" aria-label="Nautilus, your job navigator" onPointerEnter={play} onFocus={play} onClick={e => { if (!e.metaKey && !e.ctrlKey) { e.preventDefault(); void navigate('/'); } }}>
@@ -106,6 +126,8 @@ export function ThemeButton({ theme, onToggle }: { theme: Theme; onToggle: () =>
 export type Section = 'contract' | 'fulltime' | 'startups';
 export const sectionOf = (path: string): Section => (/^\/startups(\/|$)/.test(path) ? 'startups' : /^\/fulltime(\/|$)/.test(path) ? 'fulltime' : 'contract');
 export const NAVIGATE = 'nautilus:navigate';
+/** The top bar's menu button opens the sidebar as a drawer on phones. */
+export const MENU_EVENT = 'nautilus:menu';
 
 // The root registers how to load each page and its first data, so a page
 // switch can have both ready before anything on screen changes.
@@ -166,7 +188,8 @@ export function TopNav({ current, theme, onToggleTheme }: { current: Section; th
   return (
     <header className="topnav" ref={bar}>
       <span id="nav-leading" className="nav-slot" />
-      <Brand autoplay={current === 'contract'} />
+      <button className="mobile-menu icon-button" aria-label="Open navigation" onClick={() => window.dispatchEvent(new Event(MENU_EVENT))}><Menu size={20} /></button>
+      <Brand autoplay />
       <nav className="topnav-links" aria-label="Job types" onPointerEnter={() => { void prepare('fulltime'); void prepare('startups'); }}>
         <GlassTabs<Section> size="sm" aria-label="Job types" value={value} onValueChange={go} options={LINKS.map(l => ({ value: l.value, label: l.label }))} />
       </nav>

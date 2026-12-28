@@ -5,6 +5,7 @@ import { MotionConfig } from 'motion/react';
 import App from './App';
 import { ThemeContext, useThemeState } from './theme';
 import { TopNav, registerSections, useSection, type Section } from './shell';
+import { Sidebar } from './sidebar';
 import { prefetchSection, queryClient } from './prefetch';
 import '@fontsource/cooper-hewitt/400.css';
 import '@fontsource/cooper-hewitt/500.css';
@@ -42,14 +43,17 @@ function Root() {
   useEffect(() => {
     const w = window as Window & { requestIdleCallback?: (cb: () => void) => number };
     const idle = (cb: () => void) => (w.requestIdleCallback ? w.requestIdleCallback(cb) : window.setTimeout(cb, 1200));
-    const id = window.setTimeout(() => idle(() => { (['fulltime', 'startups'] as const).filter(s => s !== section).forEach(s => void prepare(s)); }), 2500);
+    const id = window.setTimeout(() => idle(() => { (['contract', 'fulltime', 'startups'] as const).filter(s => s !== section).forEach(s => void prepare(s)); }), 2500);
     return () => window.clearTimeout(id);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
   return (
     <ThemeContext.Provider value={theme}>
       <TopNav current={section} theme={theme[0]} onToggleTheme={theme[1]} />
-      <Page section={section} />
+      <div className="shell-body">
+        <Sidebar section={section} />
+        <div className="page-area"><Page section={section} /></div>
+      </div>
     </ThemeContext.Provider>
   );
 }

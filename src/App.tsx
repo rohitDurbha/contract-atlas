@@ -9,9 +9,11 @@ import AddSource from './AddSource';
 // The trends page carries the chart library, so it loads only when opened.
 const Trends=lazy(()=>import('./Trends'));
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { PanelLeftClose, PanelLeftOpen, ArrowDown, ArrowLeft, ArrowRight, ArrowUpRight, Bookmark, Check, ChevronDown, ChevronLeft, ChevronRight, CircleHelp, Clock3, Compass, ExternalLink, Globe2, LayoutGrid, List, MapPin, Menu, Radio, RefreshCw, Search, SlidersHorizontal, MessageSquareText, SquareArrowOutUpRight, Timer, TrendingUp, Wifi, X, Zap, FileText, BriefcaseBusiness, Activity, Rocket } from 'lucide-react';
+import { ArrowRight, ArrowUpRight, Bookmark, Check, ChevronDown, ChevronLeft, ChevronRight, CircleHelp, Clock3, Globe2, LayoutGrid, List, MapPin, RefreshCw, Search, SlidersHorizontal, MessageSquareText, Wifi, X } from 'lucide-react';
 import { AnimatePresence, motion } from 'motion/react';
-import { NAVIGATE, NavSlot, SPRING, cardMotion, useMedia, useStoredFlag, useTitle } from './shell';
+import { NAVIGATE, SPRING, cardMotion, useMedia, useStoredFlag, useTitle } from './shell';
+import { useSavedIds } from './saved';
+import { registerContractPage } from './sidebar';
 import { GlassButton, GlassTabs } from './components/liquid-glass';
 import type { Feed, Job, Overview, Source, Run } from './types';
 import { ALL_PROVIDERS, coverageNotice, directorySummary, filterSources, readableSourcesNote, sourceBadge } from './sourceLabels';
@@ -31,7 +33,6 @@ function localDate(iso:string|null):string {return iso?new Date(iso).toLocaleStr
 const BRAND:Record<string,{text:string;color:string;bg:string}>={meta:{text:'∞',color:'#0866ff',bg:'#e8f1fd'},microsoft:{text:'M',color:'#6d5bc6',bg:'#f1ecfa'},airbnb:{text:'A',color:'#e64e63',bg:'#fff0f0'},boeing:{text:'B',color:'#174aa5',bg:'#eef3fb'},jnj:{text:'J&J',color:'#c42625',bg:'#fff0f0'},astrazeneca:{text:'AZ',color:'#a58a17',bg:'#faf5e7'},farmers:{text:'F',color:'#34587e',bg:'#ecf0f6'},johndeere:{text:'JD',color:'#358e35',bg:'#ecf4e8'},nikeinc:{text:'N',color:'#151515',bg:'#f0f0ee'},pinterest:{text:'P',color:'#cb2540',bg:'#fff0f2'},coinbase:{text:'C',color:'#1652f0',bg:'#edf2ff'},abbott:{text:'a',color:'#156898',bg:'#eaf5fc'},solidigm:{text:'S',color:'#64439c',bg:'#f4eefa'}};
 function CompanyMark({id,company,size='normal'}:{id:string;company:string;size?:string}) {const b=BRAND[id] || {text:company.split(' ').map(w=>w[0]).slice(0,2).join(''),color:'#436458',bg:'#eef3ef'};return <span className={`company-mark ${size}`} style={{color:b.color,background:b.bg}} aria-hidden="true">{b.text}</span>;}
 function Logo(){return <div className="brand"><span className="brand-icon"><svg width="28" height="28" viewBox="0 0 64 64" fill="none"><path d="M17 44 32 14l15 30M24 32h16" stroke="currentColor" strokeWidth="5" strokeLinejoin="round"/><circle cx="45" cy="47" r="5" fill="currentColor"/></svg></span><span>job<span className="brand-line">atlas<span className="brand-dot">.</span></span></span></div>;}
-function useStoredIds(){const [ids,setIds]=useState<string[]>(()=>{try {const v=JSON.parse(localStorage.getItem('atlas-saved')||'[]');return Array.isArray(v)?v.filter(x=>typeof x==='string'):[];}catch{return [];}});return [ids,(id:string)=>setIds(current=>{const next=current.includes(id)?current.filter(x=>x!==id):[...current,id];localStorage.setItem('atlas-saved',JSON.stringify(next));return next;})] as const;}
 
 export default function App(){
   const qc=useQueryClient();
@@ -41,17 +42,16 @@ export default function App(){
   const isMobile=useMedia('(max-width:900px)');
   // Both panels remember their state on this device. Hiding the filters only
   // hides the panel, so every filter that is set keeps applying.
-  const [collapsed,setCollapsed]=useStoredFlag('atlas-sidebar-collapsed',false);
   const [filtersShown,setFiltersShown]=useStoredFlag('atlas-filters-shown',true);
-  const slim=collapsed&&!isMobile;
-  const [saved,toggleSaved]=useStoredIds();
+  
+  const [saved,toggleSaved]=useSavedIds();
   // A shared or refreshed link restores its search, so q and location live in the URL.
   const startParams=typeof window!=='undefined'?new URLSearchParams(window.location.search):new URLSearchParams();
   const [q,setQ]=useState(startParams.get('q')||''),[location,setLocation]=useState(startParams.get('location')||''),[search,setSearch]=useState(startParams.get('q')||''),[searchLocation,setSearchLocation]=useState(startParams.get('location')||'');
   const [mode,setMode]=useState<SearchMode>('keyword'),[searchMode,setSearchMode]=useState<SearchMode>('keyword');
   const [category,setCategory]=useState(''),[companies,setCompanies]=useState<string[]>([]),[modes,setModes]=useState<string[]>([]),[country,setCountry]=useState(''),[freshness,setFreshness]=useState(''),[onlyPay,setOnlyPay]=useState(false);
   const [sort,setSort]=useState('newest'),[page,setPage]=useState(1),[layout,setLayout]=useState<'grid'|'list'>('grid');
-  const [selected,setSelected]=useState<Job|null>(null),[menu,setMenu]=useState(false),[filterOpen,setFilterOpen]=useState(false),[info,setInfo]=useState(false);
+  const [selected,setSelected]=useState<Job|null>(null),[filterOpen,setFilterOpen]=useState(false),[info,setInfo]=useState(false);
   const [refreshing,setRefreshing]=useState(false),[notice,setNotice]=useState(''),[sourceQuery,setSourceQuery]=useState(''),[provider,setProvider]=useState(ALL_PROVIDERS),[showEmpty,setShowEmpty]=useState(true);
   const overview=useQuery({queryKey:['overview'],queryFn:()=>api<Overview>('/api/overview'),refetchInterval:60_000});
   const sources=useQuery({queryKey:['sources'],queryFn:()=>api<Source[]>('/api/sources'),refetchInterval:60_000});
@@ -77,7 +77,11 @@ export default function App(){
   const lastChecked=allSources.map(s=>s.lastCheckedAt).filter((x):x is string=>!!x).sort().at(-1)||null;
   const activeFilters=companies.length+modes.length+Number(!!category)+Number(!!country)+Number(!!freshness)+Number(onlyPay)+Number(!!search)+Number(!!searchLocation);
   const clear=()=>{setCompanies([]);setModes([]);setCategory('');setCountry('');setFreshness('');setOnlyPay(false);setSearch('');setQ('');setSearchLocation('');setLocation('');};
-  const changeView=(view:typeof pageView)=>{setPageView(view);setMenu(false);clear();const u=new URL(window.location.href);u.pathname=VIEW_PATH[view];u.search='';history.pushState(null,'',u);};
+  const changeView=(view:typeof pageView)=>{setPageView(view);clear();const u=new URL(window.location.href);u.pathname=VIEW_PATH[view];u.search='';history.pushState(null,'',u);window.dispatchEvent(new Event(NAVIGATE));window.scrollTo({top:0});};
+  // The shared sidebar acts on this page through these, while it is mounted.
+  const actions=useRef({changeView,refresh:refreshRoles,openInfo:()=>setInfo(true)});
+  actions.current={changeView,refresh:refreshRoles,openInfo:()=>setInfo(true)};
+  useEffect(()=>registerContractPage({changeView:v=>actions.current.changeView(v),refresh:()=>actions.current.refresh(),openInfo:()=>actions.current.openInfo()}),[]);
   useEffect(()=>{const back=()=>setPageView(initialView());window.addEventListener('popstate',back);window.addEventListener(NAVIGATE,back);return()=>{window.removeEventListener('popstate',back);window.removeEventListener(NAVIGATE,back);};},[]);
   useEffect(()=>{const u=new URL(window.location.href);search?u.searchParams.set('q',search):u.searchParams.delete('q');searchLocation?u.searchParams.set('location',searchLocation):u.searchParams.delete('location');history.replaceState(null,'',u);},[search,searchLocation]);
   async function refreshRoles(){
@@ -95,26 +99,7 @@ export default function App(){
   function save(job:Job){toggleSaved(job.id);setNotice(saved.includes(job.id)?'Role removed from your saved list.':'Role saved. Find it in Saved roles.');}
   const chips=['','Engineering & IT','Data & Analytics','Design & Creative','Product & Operations'];
 
-  const side=(view:typeof pageView,icon:ReactNode,label:string,extra?:ReactNode,small=false)=><button key={view} className={`${small?'side-small':'nav-item'} ${pageView===view?'active':''}`} data-tip={slim?label:undefined} aria-current={pageView===view?'page':undefined} onClick={()=>changeView(view)}>{pageView===view&&!small&&<motion.span layoutId="side-pill" className="side-pill" transition={SPRING}/>}{icon}<span className="nav-label">{label}</span>{extra}</button>;
-  return <div className={`app-shell ${slim?'sidebar-slim':''}`}>
-    <NavSlot side="leading"><button className="mobile-menu icon-button" aria-label="Open navigation" aria-expanded={menu} onClick={()=>setMenu(!menu)}><Menu size={20}/></button></NavSlot>
-    <div className="shell-body">
-    {menu&&<div className="mobile-backdrop" onClick={()=>setMenu(false)}/>}
-    <motion.aside className={`sidebar ${menu?'open':''} ${slim?'slim':''}`} initial={false} animate={isMobile?undefined:{width:slim?56:196}} transition={SPRING}>
-      <button className="side-small sidebar-toggle" onClick={()=>setCollapsed(c=>!c)} aria-expanded={!slim} aria-label={slim?'Expand the sidebar':'Collapse the sidebar'} data-tip={slim?'Expand':undefined}>{slim?<PanelLeftOpen size={16}/>:<PanelLeftClose size={16}/>}<span className="nav-label">Collapse</span></button>
-      <nav aria-label="Your tools">
-        {side('saved',<Bookmark size={18}/>,'Saved roles',saved.length>0?<span className="nav-count">{saved.length}</span>:null)}
-        {side('resume',<FileText size={18}/>,'Match my resume')}
-        {side('trends',<TrendingUp size={18}/>,'Market trends')}
-      </nav>
-      <div className="sidebar-bottom">
-        {side('sources',<Globe2 size={15}/>,'Source directory',undefined,true)}
-        {side('activity',<Activity size={15}/>,'Refresh activity',undefined,true)}
-        <button className="side-small" disabled={refreshing} onClick={refreshRoles} data-tip={slim?'Reload feed':undefined}><RefreshCw size={15} className={refreshing?'spin':''}/><span className="nav-label">{refreshing?'Loading feed…':'Reload feed'}</span></button>
-        <button className="side-small" onClick={()=>setInfo(true)} data-tip={slim?'How Nautilus works':undefined}><CircleHelp size={15}/><span className="nav-label">How Nautilus works</span></button>
-        <p className="side-note nav-label"><span className={stats?.scheduleEnabled?'live-dot':'neutral-dot'}/>Checked {ago(lastChecked)}</p>
-      </div>
-    </motion.aside>
+  return <div className="app-shell">
     <main>
       <div className="main-content">
         {(pageView==='explore'||pageView==='saved')&&<>
@@ -158,7 +143,6 @@ export default function App(){
         </>}
       </div>
     </main>
-    </div>
     {notice&&<div className="toast" role="status"><Check size={18}/><span>{notice}</span><button aria-label="Dismiss message" onClick={()=>setNotice('')}><X size={15}/></button></div>}
     {selected&&<JobDetails job={selected} saved={saved.includes(selected.id)} onSave={()=>save(selected)} onClose={closeJob}/>}
     {info&&<InfoDialog onClose={()=>setInfo(false)}/>}
@@ -182,7 +166,7 @@ function initialView(){
 function PageHeading({title,text}:{eyebrow?:string;title:string;text:string}){return <section className="page-heading"><h1>{title}</h1><p>{text}</p></section>;}
 function JobCard({job,saved,onSave,onOpen,index=0}:{job:Job;saved:boolean;onSave:()=>void;onOpen:()=>void;index?:number}){
   const isNew=job.postedAt&&Date.now()-Date.parse(job.postedAt)<24*3_600_000;
-  return <motion.article {...cardMotion(index)} className="job-card" onClick={e=>{if(!(e.target as HTMLElement).closest('button,a'))onOpen();}}><div className="job-card-top"><div className="company"><CompanyMark id={job.sourceId} company={job.company}/><div><strong>{job.company}</strong><span>{job.provider}</span></div></div><button className={`save-button ${saved?'saved':''}`} aria-label={saved?`Unsave ${job.title}`:`Save ${job.title}`} aria-pressed={saved} onClick={onSave}><Bookmark size={19} fill={saved?'currentColor':'none'}/></button></div><div className="job-card-main"><h3><button onClick={onOpen}>{job.title}</button></h3>{plainTitle(job)&&<p className="plain-title">{plainTitle(job)}</p>}<div className="job-location"><MapPin size={13}/><span>{job.location}</span></div><div className="job-tags"><span className={job.workMode==='Remote'?'tag remote':'tag'}>{job.workMode==='Remote'&&<Wifi size={11}/>} {job.workMode==='Unspecified'?'Workplace not specified':job.workMode}</span><span className="tag">{job.employmentType || 'Contract'}</span>{seniorityLabel(job)&&<span className="tag">{seniorityLabel(job)}</span>}{matchLabel(job.similarity)&&<span className="tag match" title={`Similarity ${job.similarity}`}>{matchLabel(job.similarity)}</span>}{job.duration&&<span className="tag"><Clock3 size={11}/>{job.duration}</span>}</div></div><div className="job-card-bottom"><div><strong className={!job.payMin&&!job.payMax?'no-pay':''}>{payText(job)}</strong><span>{isNew&&<b className="new-label">NEW</b>}{job.postedAt?`Posted ${ago(job.postedAt)}`:`Discovered ${ago(job.firstSeenAt)}`}</span></div><button className="details-button" onClick={onOpen} aria-label={`View ${job.title}`}>View role<ArrowUpRight size={15}/></button></div></motion.article>;
+  return <motion.article {...cardMotion(index)} className="job-card" onClick={e=>{if(!(e.target as HTMLElement).closest('button,a'))onOpen();}}><div className="job-card-top"><div className="company"><CompanyMark id={job.sourceId} company={job.company}/><div><strong>{job.company}</strong><span>{job.provider}</span></div></div><button className={`save-button ${saved?'saved':''}`} aria-label={saved?`Unsave ${job.title}`:`Save ${job.title}`} aria-pressed={saved} onClick={onSave}><Bookmark size={19} fill={saved?'currentColor':'none'}/></button></div><div className="job-card-main"><h3><button onClick={onOpen}>{job.title}</button></h3>{plainTitle(job)&&<p className="plain-title">{plainTitle(job)}</p>}<div className="job-location"><MapPin size={13}/><span>{job.location}</span></div><div className="job-tags"><span className={job.workMode==='Remote'?'tag remote':'tag'}>{job.workMode==='Remote'&&<Wifi size={11}/>} {job.workMode==='Unspecified'?'Workplace not specified':job.workMode}</span><span className="tag">{job.employmentType || 'Contract'}</span>{seniorityLabel(job)&&<span className="tag">{seniorityLabel(job)}</span>}{matchLabel(job.similarity)&&<span className="tag match" title={`Similarity ${job.similarity}`}>{matchLabel(job.similarity)}</span>}{job.duration&&<span className="tag"><Clock3 size={11}/>{job.duration}</span>}</div></div><div className="job-card-bottom"><div><strong className={!job.payMin&&!job.payMax?'no-pay':''}>{payText(job)}</strong><span>{isNew&&<b className="new-label">NEW</b>}{job.postedAt?`Posted ${ago(job.postedAt)}`:`Discovered ${ago(job.firstSeenAt)}`}</span></div><button className="view-pill" onClick={onOpen} aria-label={`View ${job.title} at ${job.company}`}>View<ArrowUpRight size={13}/></button></div></motion.article>;
 }
 function JobDetails({job,saved,onSave,onClose}:{job:Job;saved:boolean;onSave:()=>void;onClose:()=>void}){
   const ref=useRef<HTMLDialogElement>(null);
