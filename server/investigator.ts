@@ -116,7 +116,7 @@ export function summarizeEvidence(e: Evidence): string {
   return text;
 }
 
-export const SYSTEM = `You are the source investigator for Contract Atlas, a site that lists public contract, temporary and project job openings. A user pasted a link to a job page that the built-in readers could not handle. You get evidence recorded by a headless browser: the rendered page, its links, and the data responses the page loaded. Your task is to write a RECIPE that a plain program will follow on every refresh to read the open roles, with no AI involved.
+export const SYSTEM = `You are the source investigator for Job Atlas, a site that lists public contract, temporary and project job openings. A user pasted a link to a job page that the built-in readers could not handle. You get evidence recorded by a headless browser: the rendered page, its links, and the data responses the page loaded. Your task is to write a RECIPE that a plain program will follow on every refresh to read the open roles, with no AI involved.
 
 Answer with one JSON object and nothing else, in one of two shapes.
 1. {"recipe": {...}, "reason": "one or two sentences"}
@@ -188,7 +188,7 @@ export async function investigate(input: InvestigateInput, deps: InvestigateDeps
     note(`Round ${round}: ${answer.provider} model ${answer.model} answered.`);
     if (typeof value?.impossible === 'string') {
       note(`The AI concluded the roles cannot be read: ${value.impossible}`);
-      return { ok: false, message: `The roles cannot be read under Contract Atlas's rules. ${value.impossible}`, steps };
+      return { ok: false, message: `The roles cannot be read under Job Atlas's rules. ${value.impossible}`, steps };
     }
     const recipe = value?.recipe ? normalizeRecipe(value.recipe) : undefined as unknown as Recipe;
     const problems = recipe ? recipeProblems(recipe, evidence.pageUrl) : ['The answer had no recipe.'];

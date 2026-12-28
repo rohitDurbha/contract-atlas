@@ -6,10 +6,13 @@
 //
 // Run with: node --import tsx scripts/fulltime-collect.ts
 import { readFile, writeFile } from 'node:fs/promises';
-import { boardKey, mergeRoles, readBoard, type FullTimeAts, type FullTimeBoard, type FullTimeRole, type FullTimeSnapshot } from '../server/fulltime';
+import { boardKey, mergeRoles, readBoardAll, type BoardContractRole, type FullTimeAts, type FullTimeBoard, type FullTimeRole, type FullTimeSnapshot } from '../server/fulltime';
 
 const BOARDS = 'data/fulltime-boards.json';
 const OUT = 'public/fulltime.json';
+// Contract roles found on the same boards go to the contract feed through the
+// Job boards source, which the refresh reads from this file.
+const CONTRACTS = 'data/board-contract-roles.json';
 const KEEP_DAYS = 7;
 const UA = 'ContractAtlas/1.0 (public job aggregator; full-time roles)';
 const POOLS: Record<FullTimeAts, { workers: number; pauseMs: number }> = {
@@ -46,6 +49,7 @@ async function main() {
   let previous: FullTimeRole[] = [];
   try { previous = (JSON.parse(await readFile(OUT, 'utf8')) as FullTimeSnapshot).roles; } catch { /* first run */ }
   const fresh: FullTimeRole[] = [];
+  const contracts: BoardContractRole[] = [];
   const answered = new Set<string>();
   const failed: string[] = [];
   const started = Date.now();
@@ -55,15 +59,21 @@ async function main() {
     await Promise.all(Array.from({ length: pool.workers }, async () => {
       for (let b = queue.shift(); b; b = queue.shift()) {
         try {
-          const roles = await readBoard(b, get, now);
+          const both = await readBoardAll(b, get, now);
+          const roles = both?.fullTime ?? null;
           if (roles === null) b.misses = (b.misses ?? 0) + 1;
           else {
+            contracts.push(...both!.contracts);
             delete b.misses;
             answered.add(boardKey(b));
             if (roles.length && !b.company) {
               b.company = await boardName(b);
               if (b.company) for (const r of roles) r.company = b.company;
             }
+            if (both!.contracts.length && !b.company) {
+              b.company = await boardName(b);
+            }
+            if (b.company) for (const r of both!.contracts) r.company = b.company;
             fresh.push(...roles);
           }
         } catch (error) { failed.push(`${boardKey(b)} ${(error as Error).message}`); }
@@ -75,8 +85,10 @@ async function main() {
   const kept = file.boards.filter(b => (b.misses ?? 0) < 3);
   const snapshot: FullTimeSnapshot = { updatedAt: now, boardsChecked: file.boards.length, boardsAnswered: answered.size, keepDays: KEEP_DAYS, roles };
   await writeFile(OUT, JSON.stringify(snapshot) + '\n');
+  await writeFile(CONTRACTS, JSON.stringify({ updatedAt: now, boardsAnswered: answered.size, roles: contracts.sort((a, b) => (b.postedAt ?? '').localeCompare(a.postedAt ?? '')) }) + '\n');
   await writeFile(BOARDS, JSON.stringify({ ...file, updatedAt: now, boards: kept }, null, 1) + '\n');
   const day = roles.filter(r => Date.parse(now) - Date.parse(r.postedAt) <= 86_400_000).length;
+  console.log(`${contracts.length} contract roles saved for the contract feed.`);
   console.log(`Read ${answered.size} of ${file.boards.length} boards in ${Math.round((Date.now() - started) / 1000)}s. ${roles.length} matching roles kept, ${day} posted in the last 24 hours. ${file.boards.length - kept.length} dead boards dropped, ${failed.length} boards failed this run.`);
   for (const f of failed.slice(0, 10)) console.log(`  failed ${f}`);
 }

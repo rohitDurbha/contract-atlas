@@ -1,5 +1,5 @@
 import { useRef, useState, type ReactNode } from 'react';
-import { FileText, LockKeyhole, Sparkles, Upload, X } from 'lucide-react';
+import { FileText, LockKeyhole, Upload, X } from 'lucide-react';
 import type { Feed, Job } from './types';
 import { RESUME_MATCHES, RESUME_MIN_CHARS, RESUME_MAX_CHARS, chunkResume, decodePack, rankRoles, resumeVector, skillOverlap, topGaps, type ResumeResult, type RoleVectorPack, type RoleVectors } from './resumeMatch';
 import { loadBrowserEmbedder, type LoadStage } from './resumeEmbedder';
@@ -81,12 +81,12 @@ export default function ResumeMatch({ renderJob }: { renderJob: (job: Job) => Re
       <small>{text.length.toLocaleString()} / {RESUME_MAX_CHARS.toLocaleString()} characters</small>
     </label>
     <div className="resume-actions">
-      <button type="button" className="resume-go" disabled={busy || !text.trim()} onClick={match}><Sparkles size={16}/>{busy ? 'Matching…' : 'Find matching roles'}</button>
+      <button type="button" className="resume-go" disabled={busy || !text.trim()} onClick={match}>{busy ? 'Matching…' : 'Find matching roles'}</button>
       {busy && <p className="search-status semantic" role="status">{PHASE_TEXT[phase]}</p>}
       {phase === 'error' && <p className="search-status fallback" role="alert">{error}</p>}
     </div>
     {phase === 'done' && <>
-      <p className="search-status semantic" role="status"><Sparkles size={14}/>The {results.length} closest of {compared.toLocaleString()} current roles, ordered by how closely each matches your resume.</p>
+      <p className="search-status semantic" role="status">The {results.length} closest of {compared.toLocaleString()} current roles, ordered by how closely each matches your resume.</p>
       {gaps.length > 0 && <div className="resume-gaps"><strong>Skills these roles ask for that your resume does not mention</strong><div>{gaps.map(g => <span key={g.skill}>{g.skill}<small>{g.roles}</small></span>)}</div></div>}
       <div className="resume-results">{results.map(r => <div key={r.job.id} className="resume-result">
         {renderJob(r.job)}

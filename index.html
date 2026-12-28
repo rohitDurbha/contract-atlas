@@ -3,10 +3,12 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <meta name="theme-color" content="#173a32" />
-    <meta name="description" content="Discover contract opportunities from company talent communities in one clear, searchable feed. Fresh sources, transparent timestamps, fewer tabs." />
-    <title>Contract Atlas · Your next chapter, on your terms</title>
+    <meta name="theme-color" content="#173a32" media="(prefers-color-scheme: light)" />
+    <meta name="theme-color" content="#0f1512" media="(prefers-color-scheme: dark)" />
+    <meta name="description" content="Contract and full-time roles from company job boards and talent communities in one clear, searchable place, with transparent timestamps and fewer tabs." />
+    <title>Job Atlas · Your next chapter, on your terms</title>
     <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+    <script>try{var t=localStorage.getItem('atlas-theme');document.documentElement.dataset.theme=t||(matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light');}catch(e){document.documentElement.dataset.theme='light';}</script>
   </head>
   <body><div id="root"></div><script type="module" src="/src/main.tsx"></script></body>
 </html>

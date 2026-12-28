@@ -5,6 +5,7 @@ import type { SourceConfig } from './sources.js';
 import { magnitFeed, opptlyFeed } from './public-feeds.js';
 import { boardFeed } from './board-feed.js';
 import { wordpressFeed } from './wpjm-feed.js';
+import type { BoardContractRole } from './fulltime.js';
 import { createRecipeSend, recipeFeed } from './recipe.js';
 import { date, makeJob, money, plainText, safeUrl, workMode } from './normalize.js';
 
@@ -99,6 +100,20 @@ async function checkRobots(source: SourceConfig) {
     const robots=await fetchPublic(`${u.origin}/robots.txt`);
     if (!robots.includes('<html') && !robotsAllowed(robots,u.pathname)) throw new FetchError(403,'The source disallows automated collection on this path.');
   } catch (error) { if (error instanceof FetchError && (error.status === 403 || error.status === 401 || error.status === 429)) throw error; }
+}
+
+/** Contract roles from Ashby, Greenhouse and Lever boards, which the Full-time
+ * workflow saves every eight hours. Each role keeps its own company. */
+export async function jobBoardsFeed(source: SourceConfig, now: string, file = 'data/board-contract-roles.json'): Promise<Collection> {
+  const { readFile } = await import('node:fs/promises');
+  const data = JSON.parse(await readFile(file, 'utf8')) as { updatedAt: string; boardsAnswered: number; roles: BoardContractRole[] };
+  const jobs: Job[] = [];
+  for (const r of data.roles) {
+    const job = makeJob(source, { sourceJobId: r.id, title: r.title, applyUrl: r.url, description: r.description, location: r.location || (r.remote ? 'Remote' : ''), country: r.country ?? undefined, workMode: r.remote ? 'Remote' : workMode(r.location), employmentType: r.employmentType, postedAt: r.postedAt, payMin: r.pay ? money(r.pay) : null, payPeriod: r.pay ? (/hour|\/hr/i.test(r.pay) ? 'hour' : 'year') : null }, now);
+    if (job) jobs.push({ ...job, company: r.company });
+  }
+  const ageHours = (Date.parse(now) - Date.parse(data.updatedAt)) / 3_600_000;
+  return { jobs, status: 'healthy', complete: ageHours < 24, advertisedCount: jobs.length, retrievedCount: jobs.length, message: `${jobs.length} contract roles from ${data.boardsAnswered.toLocaleString()} Ashby, Greenhouse and Lever boards, read ${Math.max(0, Math.round(ageHours))} hours ago.${ageHours < 24 ? '' : ' The board read is overdue; previous listings retained.'}` };
 }
 
 const robotsCache=new Map<string,Promise<string>>();
@@ -294,6 +309,7 @@ export async function collectSource(source: SourceConfig, now = new Date().toISO
       await checkRobots({...source,url:new URL('/wp-json/wp/v2/matador-job-listings',source.url).href});
       return await tundraFeed(source,now,fetchPublic);
     }
+    if (source.provider==='Job boards') return await jobBoardsFeed(source,now);
     if (source.provider==='Recipe' && source.recipe) {
       await checkRobots(source);
       return await recipeFeed(source,now,createRecipeSend({robots:robotsOkFor}));

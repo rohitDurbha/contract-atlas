@@ -123,5 +123,13 @@
     "country": "US",
     "api": "https://careers.theplanetgroup.com/wp-json/",
     "addedAt": "2026-12-27T19:30:09.965Z"
+  },
+  {
+    "id": "company-job-boards",
+    "company": "Company job boards",
+    "provider": "Job boards",
+    "url": "https://contract-atlas-amber.vercel.app/fulltime",
+    "country": "US",
+    "addedAt": "2026-12-28T01:00:00.000Z"
   }
 ]

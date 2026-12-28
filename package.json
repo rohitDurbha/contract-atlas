@@ -16,6 +16,8 @@
     "add-source": "node --import tsx scripts/add-source.ts"
   },
   "dependencies": {
+    "@fontsource/cooper-hewitt": "6.0.0",
+    "@fontsource/instrument-serif": "6.0.0",
     "@huggingface/tokenizers": "0.2.0",
     "@modelcontextprotocol/server": "2.4.0",
     "@tanstack/react-query": "5.104.0",

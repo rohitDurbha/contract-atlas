@@ -33,6 +33,67 @@ export interface FullTimeSnapshot {
 }
 type Get = (url: string) => Promise<string>;
 
+/** A contract role found on the same boards, for the contract feed. */
+export interface BoardContractRole {
+  id: string;
+  ats: FullTimeAts;
+  company: string;
+  title: string;
+  location: string;
+  country: string | null;
+  remote: boolean;
+  employmentType: string;
+  postedAt: string | null;
+  url: string;
+  description: string;
+  pay: string | null;
+}
+// Contract wording in a placement type or a title. Kept here so this module
+// imports nothing from the contract feed.
+const CONTRACT_WORDS = /\bcontract(?:or|-to-hire| to hire)?\b|\btemporary\b|\btemp\b|temp[- ]?to[- ]?(?:perm|hire)|\bfreelance\b|\bfixed[- ]term\b|\bcontingent\b|\b1099\b|\bc2h\b|\bc2c\b/i;
+export function isBoardContract(title: string, employment: string | null | undefined): boolean {
+  if (employment && CONTRACT_WORDS.test(employment)) return true;
+  // Greenhouse has no placement field, so a title that says contract counts.
+  return /\((?:[^)]*\b)?(?:contract|contractor|temporary|temp|freelance|fixed[- ]term)\b[^)]*\)|\bcontract(?:or)?\s*[-–:]|[-–:]\s*contract(?:or)?\b|^contract\b/i.test(title);
+}
+// Mirrors the technical title terms the contract feed shows (server/db.ts),
+// kept here so this file stays free of database imports.
+const TECHNICAL_CONTRACT = /\b(?:software|developer|programmer|front ?end|back ?end|full ?stack|devops|devsecops|site reliability|sre|data|analytics|business intelligence|database|machine learning|deep learning|artificial intelligence|ai|ml|llm|nlp|computer vision|research(?:er)?|applied scientist|qa|sdet|test automation|cloud|platform engineer|bioinformatics|computational|statistician|java|python|\.net|javascript|typescript|react|angular|node\.?js|golang|ruby|php|scala|kotlin|ios|android|firmware|release engineer|aws|azure|gcp|kubernetes|databricks|snowflake|power bi|tableau|etl|sql|quantitative|engineer(?:ing)?)\b/i;
+function titleCaseSlug(slug: string): string {
+  return slug.replace(/[-_]+/g, ' ').replace(/\b\w/g, c => c.toUpperCase()).trim();
+}
+function contractRole(board: FullTimeBoard, raw: { id: string; title: string; location: string; remote: boolean; country?: string | null; postedAt: string | null; url: string; employment?: string | null; description?: string | null; pay?: string | null; company?: string | null }): BoardContractRole | null {
+  const title = raw.title.replace(/\s+/g, ' ').trim();
+  if (!title || !raw.url.startsWith('https://') || !isBoardContract(title, raw.employment)) return null;
+  // The contract feed is technical and US or remote, so other roles are left on the board.
+  if (!TECHNICAL_CONTRACT.test(title) || !inUsOrRemote(raw.location, raw.remote, raw.country)) return null;
+  const posted = raw.postedAt ? new Date(raw.postedAt) : null;
+  return {
+    id: `${board.ats}:${board.slug}:${raw.id}`,
+    ats: board.ats,
+    company: raw.company?.trim() || board.company || titleCaseSlug(board.slug),
+    title,
+    location: raw.location,
+    country: raw.country ?? null,
+    remote: raw.remote,
+    employmentType: raw.employment && CONTRACT_WORDS.test(raw.employment) ? raw.employment.replace(/([a-z])([A-Z])/g, '$1 $2') : 'Contract',
+    postedAt: posted && !Number.isNaN(posted.getTime()) ? posted.toISOString() : null,
+    url: raw.url,
+    description: (raw.description ?? '').slice(0, 6_000),
+    pay: raw.pay?.trim() || null,
+  };
+}
+
+/** Contract roles on one board's API response. */
+export function boardContracts(board: FullTimeBoard, body: string): BoardContractRole[] {
+  const data = JSON.parse(body);
+  const out: (BoardContractRole | null)[] = [];
+  if (board.ats === 'ashby') for (const j of (data.jobs ?? []).filter((x: any) => x?.isListed !== false)) out.push(contractRole(board, { id: String(j.id), title: String(j.title ?? ''), location: [j.location, ...(j.secondaryLocations ?? []).map((s: any) => s?.location)].filter(Boolean).join(' / '), remote: !!j.isRemote || j.workplaceType === 'Remote', country: j.address?.postalAddress?.addressCountry ?? null, postedAt: j.publishedAt ?? null, url: String(j.jobUrl ?? ''), employment: j.employmentType ?? null, description: j.descriptionPlain ?? null, pay: j.compensation?.scrapeableCompensationSalarySummary ?? null }));
+  else if (board.ats === 'greenhouse') for (const j of data.jobs ?? []) out.push(contractRole(board, { id: String(j.id), title: String(j.title ?? ''), location: String(j.location?.name ?? ''), remote: /\bremote\b/i.test(String(j.location?.name ?? '')), postedAt: j.first_published ?? null, url: String(j.absolute_url ?? ''), company: j.company_name ?? null }));
+  else for (const j of Array.isArray(data) ? data : []) out.push(contractRole(board, { id: String(j.id), title: String(j.text ?? ''), location: String(j.categories?.location ?? ''), remote: j.workplaceType === 'remote', country: j.country ?? null, postedAt: typeof j.createdAt === 'number' ? new Date(j.createdAt).toISOString() : null, url: String(j.hostedUrl ?? ''), employment: j.categories?.commitment ?? null, description: j.descriptionPlain ?? null }));
+  return out.filter((r): r is BoardContractRole => !!r);
+}
+
 // What the tab is for, in the order a title is classified. AI and ML comes
 // before Software so "ML Engineer" lands in AI/ML, and Research before Data so
 // "Research Scientist" lands in Research.
@@ -192,11 +253,17 @@ export function mergeRoles(previous: FullTimeRole[], fresh: FullTimeRole[], answ
 
 /** Reads one board. Returns null when the board does not exist any more. */
 export async function readBoard(board: FullTimeBoard, get: Get, now: string): Promise<FullTimeRole[] | null> {
+  const both = await readBoardAll(board, get, now);
+  return both ? both.fullTime : null;
+}
+
+/** Reads one board once for both its full-time roles and its contract roles. */
+export async function readBoardAll(board: FullTimeBoard, get: Get, now: string): Promise<{ fullTime: FullTimeRole[]; contracts: BoardContractRole[] } | null> {
   let body: string;
   try { body = await get(boardApi(board)); }
   catch (error) {
     if (/\b(?:404|410)\b/.test((error as Error).message)) return null;
     throw error;
   }
-  return parseBoard(board, body, now);
+  return { fullTime: parseBoard(board, body, now), contracts: boardContracts(board, body) };
 }

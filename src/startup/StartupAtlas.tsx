@@ -19,7 +19,7 @@ const TIER_ORDER = ['1-10', '11-25', '26-50', '51-100', '101-250', '250+'];
 type Theme = 'light' | 'dark';
 
 function storedTheme(): Theme | null {
-  try { const t = localStorage.getItem('startupatlas-theme'); return t === 'light' || t === 'dark' ? t : null; } catch { return null; }
+  try { const t = localStorage.getItem('atlas-theme') ?? localStorage.getItem('startupatlas-theme'); return t === 'light' || t === 'dark' ? t : null; } catch { return null; }
 }
 
 // Adds the "in" class once the element scrolls into view. A callback ref
@@ -71,7 +71,7 @@ function Topbar({ theme, setTheme, openPalette }: { theme: Theme; setTheme: (t: 
     <header className="sa-top">
       <a className="sa-wordmark" href="/startups" aria-label="StartupAtlas home">Startup<em>Atlas</em></a>
       <nav className="sa-switch" aria-label="Atlas sections">
-        <a href="/">Contract Atlas</a>
+        <a href="/">Job Atlas</a>
         <a href="/startups" aria-current="page">StartupAtlas</a>
       </nav>
       <div className="sa-top-actions">
@@ -379,7 +379,7 @@ function Palette({ open, onClose, companies, jobs, onPickCompany }: { open: bool
 
 export default function StartupAtlas() {
   const [theme, setThemeState] = useState<Theme>(() => storedTheme() ?? (window.matchMedia?.('(prefers-color-scheme: dark)').matches ? 'dark' : 'light'));
-  const setTheme = (t: Theme) => { setThemeState(t); try { localStorage.setItem('startupatlas-theme', t); } catch { /* per-visitor only */ } };
+  const setTheme = (t: Theme) => { setThemeState(t); document.documentElement.dataset.theme = t; try { localStorage.setItem('atlas-theme', t); } catch { /* per-visitor only */ } };
   const [filters, setFilters] = useState<Filters>(EMPTY_FILTERS);
   const [history, setHistory] = useState<Filters[]>([]);
   const [palette, setPalette] = useState(false);

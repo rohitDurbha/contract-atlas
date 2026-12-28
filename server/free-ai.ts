@@ -118,7 +118,7 @@ export class FreeAi {
     const response = await this.doFetch(`${OPENROUTER}/chat/completions`, {
       method: 'POST',
       signal: AbortSignal.timeout(120_000),
-      headers: { Authorization: `Bearer ${this.env.OPENROUTER_API_KEY}`, 'Content-Type': 'application/json', 'X-Title': 'Contract Atlas source investigator' },
+      headers: { Authorization: `Bearer ${this.env.OPENROUTER_API_KEY}`, 'Content-Type': 'application/json', 'X-Title': 'Job Atlas source investigator' },
       body: JSON.stringify({
         model: model.id,
         messages: [{ role: 'system', content: system }, { role: 'user', content: user }],

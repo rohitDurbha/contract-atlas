@@ -8,7 +8,7 @@ import { ATS_LIST, type Ats } from './startups/boards.js';
 // Job Manager plugin, read through its public REST API. 'Recipe' is a source the
 // AI investigator worked out, read by following its saved recipe. All four are
 // only ever added through the link checker or the investigator.
-export type Provider = 'TalentNet' | 'Magnit' | 'KellyOCG' | 'Raise' | 'Staffing Future' | 'Matador' | 'Insight Global' | 'Board' | 'Web' | 'WordPress' | 'Recipe';
+export type Provider = 'TalentNet' | 'Magnit' | 'KellyOCG' | 'Raise' | 'Staffing Future' | 'Matador' | 'Insight Global' | 'Board' | 'Web' | 'WordPress' | 'Recipe' | 'Job boards';
 export interface SourceConfig {
   id: string;
   company: string;
@@ -33,7 +33,7 @@ export interface SourceConfig {
 export interface AddedSource {
   id: string;
   company: string;
-  provider: 'TalentNet' | 'Magnit' | 'KellyOCG' | 'Raise' | 'Board' | 'Web' | 'WordPress' | 'Recipe';
+  provider: 'TalentNet' | 'Magnit' | 'KellyOCG' | 'Raise' | 'Board' | 'Web' | 'WordPress' | 'Recipe' | 'Job boards';
   url: string;
   country: string;
   domain?: string;
@@ -82,7 +82,9 @@ const BUILT_IN: SourceConfig[] = [
 ];
 export const BUILT_IN_SOURCE_IDS = new Set(BUILT_IN.map(s => s.id));
 
-const ADDED_PROVIDERS = new Set(['TalentNet', 'Magnit', 'KellyOCG', 'Raise', 'Board', 'Web', 'WordPress', 'Recipe']);
+// 'Job boards' carries the contract roles the Full-time workflow finds on
+// Ashby, Greenhouse and Lever boards, read from data/board-contract-roles.json.
+const ADDED_PROVIDERS = new Set(['TalentNet', 'Magnit', 'KellyOCG', 'Raise', 'Board', 'Web', 'WordPress', 'Recipe', 'Job boards']);
 
 /** A WordPress source's REST root must be an https wp-json address on the
  * same site as its page, so an entry can never point the refresh elsewhere. */

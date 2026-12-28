@@ -3,13 +3,13 @@
 import { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { Bar, BarChart, CartesianGrid, Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis, Scatter, ComposedChart } from 'recharts';
-import { ArrowDownRight, ArrowUpRight, Minus, Sparkles } from 'lucide-react';
+import { ArrowDownRight, ArrowUpRight, Minus, Plus } from 'lucide-react';
 import type { MarketTrends } from '../server/trends';
 import type { StoredSummary } from '../server/market-summary';
 import { DEFAULT_TREND_WEEKS, MOMENTUM_MIN_WEEKS, TREND_WEEK_OPTIONS, mainPay, money, payByCategory, skillBasis, skillSeries, trendsQuery, volumeSeries, weekLabel, type Momentum } from './trendsView';
 
-const INK = '#234e3e', SOFT = '#9fbf86', GRID = '#e8ece2', AXIS = { fontSize: 10, fill: '#7d8a70' };
-const tooltipStyle = { fontSize: 11, borderRadius: 6, border: '1px solid #dfe6d4' };
+const INK = 'var(--chart-ink)', SOFT = 'var(--chart-soft)', GRID = 'var(--chart-grid)', AXIS = { fontSize: 11, fill: 'var(--chart-axis)' };
+const tooltipStyle = { fontSize: 12, borderRadius: 6, border: '1px solid var(--border)', background: 'var(--paper)', color: 'inherit' };
 
 async function fetchTrends(query: string): Promise<MarketTrends> {
   const response = await fetch(`/api/trends?${query}`);
@@ -30,7 +30,7 @@ function WeeklyNote() {
   if (!note.data) return null;
   const n = note.data;
   return <section className="weekly-note" aria-labelledby="weekly-note-title">
-    <div className="weekly-note-label"><Sparkles size={13} />Weekly market note · week of {weekLabel(n.weekStart)}</div>
+    <div className="weekly-note-label">Weekly market note · week of {weekLabel(n.weekStart)}</div>
     <h2 id="weekly-note-title">{n.headline}</h2>
     {n.paragraphs.map((p, i) => <p key={i}>{p}</p>)}
     <small>Written by {n.model} from the last eight weeks of figures on this page. Every number in it is checked against those figures before it is published.</small>
@@ -40,7 +40,7 @@ function WeeklyNote() {
 const MOMENTUM: Record<Momentum, { text: string; icon: typeof Minus }> = {
   rising: { text: 'Rising', icon: ArrowUpRight },
   falling: { text: 'Cooling', icon: ArrowDownRight },
-  new: { text: 'New', icon: Sparkles },
+  new: { text: 'New', icon: Plus },
   steady: { text: 'Steady', icon: Minus },
 };
 
@@ -81,7 +81,7 @@ export default function Trends() {
             <CartesianGrid stroke={GRID} vertical={false} />
             <XAxis dataKey="label" tick={AXIS} tickLine={false} axisLine={{ stroke: GRID }} />
             <YAxis allowDecimals={false} tick={AXIS} tickLine={false} axisLine={false} />
-            <Tooltip contentStyle={tooltipStyle} cursor={{ fill: '#f2f5ed' }} />
+            <Tooltip contentStyle={tooltipStyle} cursor={{ fill: 'var(--chart-grid)' }} />
             <Bar dataKey="roles" name="Roles posted" fill={INK} radius={[3, 3, 0, 0]} />
             <Bar dataKey="withHourlyPay" name="With an hourly rate" fill={SOFT} radius={[3, 3, 0, 0]} />
           </BarChart>

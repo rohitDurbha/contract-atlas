@@ -149,7 +149,7 @@ export async function probeSource(input: ProbeInput, deps: ProbeDeps): Promise<P
   }
 
   try {
-    // 1. A provider Contract Atlas already reads, such as a Magnit board.
+    // 1. A provider Job Atlas already reads, such as a Magnit board.
     const known = knownProvider(url);
     if (known) return await probeKnown(input, url, known, country, deps, now, checks, report);
 
@@ -195,7 +195,7 @@ async function probeKnown(input: ProbeInput, url: URL, known: Pick<AddedSource, 
   const company = input.company?.trim() || titleCase(url.hostname.split('.')[0]);
   const id = uniqueId(slugify(company), deps.existing);
   const config: SourceConfig = { id, company, provider: known.provider, url: url.href, country, domain: known.domain, contractOnly: true };
-  checks.push({ name: 'Job listing found', ok: true, detail: `This is a ${known.provider} portal, which Contract Atlas already reads.` });
+  checks.push({ name: 'Job listing found', ok: true, detail: `This is a ${known.provider} portal, which Job Atlas already reads.` });
   const result = await (deps.collect ?? collectSource)(config, now);
   const readable = result.status === 'healthy' && (result.jobs.length > 0 || result.advertisedCount === 0);
   checks.push({ name: 'Public API answered', ok: readable, detail: result.message });
@@ -263,7 +263,7 @@ async function probeBoards(input: ProbeInput, url: URL, boards: Board[], via: st
 
 /** Looks for a readable job listing on one fetched page. Null when there is none. */
 async function detectOnPage(input: ProbeInput, url: URL, html: string, country: string, deps: ProbeDeps, now: string, checks: ProbeCheck[], report: Reporter): Promise<ProbeReport | null> {
-  // A link to a portal of a provider Contract Atlas already reads.
+  // A link to a portal of a provider Job Atlas already reads.
   const $ = load(html);
   for (const a of $('a[href]').toArray()) {
     let link: URL;

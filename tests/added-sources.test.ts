@@ -148,7 +148,7 @@ describe('checking a link', () => {
     expect(r.source).toMatchObject({ id: 'initech', company: 'Initech', provider: 'Web' });
   });
 
-  it('reads a portal of a provider Contract Atlas already supports', async () => {
+  it('reads a portal of a provider Job Atlas already supports', async () => {
     const collect = vi.fn(async (s: SourceConfig): Promise<Collection> => ({ jobs: [], status: 'healthy', complete: true, advertisedCount: 0, message: `Magnit public board for ${s.company}` }));
     const r = await probeSource({ url: 'https://hooli.willhire.co/jobs', company: 'Hooli' }, { get: web({}).get, now, existing: SOURCES, collect });
     expect(r.ok).toBe(true);

@@ -11,7 +11,7 @@ import { MAX_DESCRIPTION_CHARS, semanticFeed, type QueryEmbedder } from './seman
 import type { Job } from '../src/types.js';
 import type { Database } from './database.js';
 
-export const SERVER_INFO = { name: 'contract-atlas', title: 'Contract Atlas', version: '1.0.0' };
+export const SERVER_INFO = { name: 'contract-atlas', title: 'Job Atlas', version: '1.0.0' };
 const READ_ONLY = { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false };
 const SUMMARY_CHARS = 280;
 
@@ -95,7 +95,7 @@ const errorResult = (text: string) => ({ content: [{ type: 'text' as const, text
 
 export function buildMcpServer(db: Database, options: AtlasMcpOptions = {}): McpServer {
   const server = new McpServer(SERVER_INFO, {
-    instructions: 'Contract Atlas lists technical contract roles from public staffing and vendor-management boards over the last 90 days. All tools are read-only. Use search_jobs to find roles by keyword and filters, semantic_search to find roles from a plain-language description of the work, get_job for the full posting and list_sources to see which boards are covered and how fresh they are, market_trends for posting volume, skill demand, category mix and hourly pay ranges over time, estimate_pay for a modelled hourly range when a role does not list pay, and match_resume to rank current roles against resume text.',
+    instructions: 'Job Atlas lists technical contract roles from public staffing and vendor-management boards over the last 90 days. All tools are read-only. Use search_jobs to find roles by keyword and filters, semantic_search to find roles from a plain-language description of the work, get_job for the full posting and list_sources to see which boards are covered and how fresh they are, market_trends for posting volume, skill demand, category mix and hourly pay ranges over time, estimate_pay for a modelled hourly range when a role does not list pay, and match_resume to rank current roles against resume text.',
   });
 
   server.registerTool('search_jobs', {
@@ -144,7 +144,7 @@ export function buildMcpServer(db: Database, options: AtlasMcpOptions = {}): Mcp
 
   server.registerTool('list_sources', {
     title: 'List job sources',
-    description: 'List every job board Contract Atlas collects from, with its health, coverage, last successful check and number of current roles. Sources marked empty were read successfully but have no roles in the feed right now.',
+    description: 'List every job board Job Atlas collects from, with its health, coverage, last successful check and number of current roles. Sources marked empty were read successfully but have no roles in the feed right now.',
     inputSchema: z.object({}),
     annotations: READ_ONLY,
   }, async () => {
