@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { boardFromUrl, inUsOrRemote, mergeBoards, mergeRoles, parseAshby, parseGreenhouse, parseLever, readBoard, roleFamily, type FullTimeRole } from '../server/fulltime';
+import { boardFromUrl, collapseRoles, inUsOrRemote, mergeBoards, mergeRoles, parseAshby, parseGreenhouse, parseLever, readBoard, roleFamily, type FullTimeRole } from '../server/fulltime';
 import { ago, filterRoles, DEFAULT_FILTERS } from '../src/fulltime/data';
 
 const now = '2026-12-27T20:00:00.000Z';
@@ -115,6 +115,29 @@ describe('board list and snapshot upkeep', () => {
     const merged = mergeRoles(previous, [r('ashby:a:1', 'a', hoursAgo(10))], new Set(['ashby:a']), now, 7);
     expect(merged.map(x => x.id)).toEqual(['ashby:a:1', 'ashby:b:2']);
     expect(merged[0].firstSeenAt).toBe(hoursAgo(9));
+  });
+});
+
+describe('one listing per job', () => {
+  const r = (id: string, company: string, title: string, location: string, posted: string, remote = false): FullTimeRole => ({ id, ats: 'greenhouse', board: company.toLowerCase(), company, title, family: 'Business & Operations', location, remote, postedAt: posted, firstSeenAt: posted, url: `https://x/${id}`, team: null, pay: null });
+
+  it('folds the same title in many places into one role', () => {
+    const roles = collapseRoles([
+      r('1', 'Agency', 'Work From Home - Insurance Agent', 'Austin, TX', hoursAgo(1)),
+      r('2', 'Agency', 'Insurance Agent - Remote', 'Dallas, TX', hoursAgo(3), true),
+      r('3', 'Agency', 'Insurance Agent (Part time)', 'Houston, TX', hoursAgo(2)),
+      r('4', 'Agency', 'Office Manager', 'Austin, TX', hoursAgo(4)),
+    ]);
+    expect(roles.map(x => x.id)).toEqual(['1', '4']);
+    expect(roles[0].location).toBe('Austin, TX and 2 more places');
+    expect(roles[0].remote).toBe(true);
+    expect(roles[0].firstSeenAt).toBe(hoursAgo(3));
+  });
+
+  it('keeps at most a set number of roles for each company, newest first', () => {
+    const many = Array.from({ length: 6 }, (_, i) => r(`a${i}`, 'Big', `Role ${i}`, 'Remote', hoursAgo(i + 1)));
+    const roles = collapseRoles([...many, r('b', 'Small', 'Analyst', 'Remote', hoursAgo(9))], 3);
+    expect(roles.map(x => x.id)).toEqual(['a0', 'a1', 'a2', 'b']);
   });
 });
 

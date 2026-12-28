@@ -117,10 +117,10 @@ export // Sign in, or the account and sign-out buttons once signed in. Shown onl
 function AccountButtons() {
   const auth = useAuth();
   if (!auth.enabled) return null;
-  if (!auth.signedIn) return <GlassButton size="sm" className="account-nav" icon={<LogIn size={14} />} iconPosition="start" onClick={() => void navigate(`/login?next=${encodeURIComponent(window.location.pathname + window.location.search)}`)}>Sign in</GlassButton>;
+  if (!auth.signedIn) return <GlassButton size="sm" className="account-nav" icon={<LogIn size={14} />} iconPosition="start" aria-label="Sign in" onClick={() => void navigate(`/login?next=${encodeURIComponent(window.location.pathname + window.location.search)}`)}><span className="nav-text">Sign in</span></GlassButton>;
   return <>
     <GlassButton size="sm" className="!w-8 !px-0 account-nav" aria-label="Your account" onClick={() => void navigate('/account')}><UserRound size={15} /></GlassButton>
-    <GlassButton size="sm" className="account-nav" icon={<LogOut size={14} />} iconPosition="start" onClick={async () => { await signOut(); void navigate('/'); }}>Sign out</GlassButton>
+    <GlassButton size="sm" className="account-nav sign-out-nav" icon={<LogOut size={14} />} iconPosition="start" aria-label="Sign out" onClick={async () => { await signOut(); void navigate('/'); }}><span className="nav-text">Sign out</span></GlassButton>
   </>;
 }
 
@@ -137,8 +137,8 @@ function ThemeButton({ theme, onToggle }: { theme: Theme; onToggle: () => void }
   );
 }
 
-export type Section = 'contract' | 'fulltime' | 'startups' | 'account';
-export const sectionOf = (path: string): Section => (/^\/startups(\/|$)/.test(path) ? 'startups' : /^\/fulltime(\/|$)/.test(path) ? 'fulltime' : /^\/(signup|login|account)(\/|$)/.test(path) ? 'account' : 'contract');
+export type Section = 'contract' | 'fulltime' | 'startups' | 'account' | 'about';
+export const sectionOf = (path: string): Section => (/^\/startups(\/|$)/.test(path) ? 'startups' : /^\/fulltime(\/|$)/.test(path) ? 'fulltime' : /^\/(signup|login|account)(\/|$)/.test(path) ? 'account' : /^\/(privacy|contact)(\/|$)/.test(path) ? 'about' : 'contract');
 export const NAVIGATE = 'nautilus:navigate';
 /** The contract feed's tool pages, opened from the sidebar. No top tab is lit on them. */
 export const TOOL_PATHS = ['/saved', '/resume', '/trends', '/sources', '/activity'];
@@ -195,7 +195,7 @@ export function NavSlot({ side, children }: { side: 'leading' | 'trailing'; chil
   return el ? createPortal(children, el) : null;
 }
 
-const LINKS: { value: Exclude<Section, 'account'>; label: string; href: string }[] = [
+const LINKS: { value: Exclude<Section, 'account' | 'about'>; label: string; href: string }[] = [
   { value: 'contract', label: 'Contract', href: '/' },
   { value: 'fulltime', label: 'Full-time', href: '/fulltime' },
   { value: 'startups', label: 'Startups', href: '/startups' },
@@ -206,10 +206,10 @@ const LINKS: { value: Exclude<Section, 'account'>; label: string; href: string }
 export function TopNav({ current, theme, onToggleTheme }: { current: Section; theme: Theme; onToggleTheme: () => void }) {
   const path = usePath();
   // A sidebar tool page is not one of the three feeds, so no tab is lit there.
-  const lit: Exclude<Section, 'account'> | null = isToolPath(path) || current === 'account' ? null : current;
-  const [value, setValue] = useState<Exclude<Section, 'account'> | null>(lit);
+  const lit: Exclude<Section, 'account' | 'about'> | null = isToolPath(path) || current === 'account' || current === 'about' ? null : current;
+  const [value, setValue] = useState<Exclude<Section, 'account' | 'about'> | null>(lit);
   useEffect(() => setValue(lit), [lit]);
-  const go = (next: Exclude<Section, 'account'>) => {
+  const go = (next: Exclude<Section, 'account' | 'about'>) => {
     setValue(next);
     void navigate(LINKS.find(l => l.value === next)!.href);
   };
@@ -228,7 +228,7 @@ export function TopNav({ current, theme, onToggleTheme }: { current: Section; th
       <button className="mobile-menu icon-button" aria-label="Open navigation" onClick={() => window.dispatchEvent(new Event(MENU_EVENT))}><Menu size={20} /></button>
       <Brand autoplay />
       <nav className="topnav-links" aria-label="Job types" onClickCapture={again} onPointerEnter={() => { void prepare('contract'); void prepare('fulltime'); void prepare('startups'); }}>
-        <GlassTabs<Exclude<Section, 'account'>> size="sm" aria-label="Job types" value={value} onValueChange={go} options={LINKS.map(l => ({ value: l.value, label: l.label }))} />
+        <GlassTabs<Exclude<Section, 'account' | 'about'>> size="sm" aria-label="Job types" value={value} onValueChange={go} options={LINKS.map(l => ({ value: l.value, label: l.label }))} />
       </nav>
       <div className="topnav-end">
         <span id="nav-trailing" className="nav-slot" />

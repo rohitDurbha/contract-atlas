@@ -258,6 +258,35 @@ export function mergeBoards(current: FullTimeBoard[], found: FullTimeBoard[]): F
   return [...map.values()].sort((a, b) => boardKey(a).localeCompare(boardKey(b)));
 }
 
+// One company often posts the same title in dozens of places, and a few post
+// hundreds of near-identical roles. Those become one card each, naming the
+// first place and how many more, and no company holds more than a share of
+// the tab, so it stays varied.
+export const MAX_PER_COMPANY = 30;
+const titleKey = (t: string) => t.toLowerCase().replace(/^(?:work from home|fully remote|100% remote|remote|hybrid)\s*[-–:|]\s*/, '').replace(/\s*[-–(|].*$/, '').replace(/\s+/g, ' ').trim();
+export function collapseRoles(roles: FullTimeRole[], maxPerCompany = MAX_PER_COMPANY): FullTimeRole[] {
+  const groups = new Map<string, FullTimeRole[]>();
+  for (const r of roles) {
+    const key = `${r.company.toLowerCase()}|${titleKey(r.title)}`;
+    const list = groups.get(key);
+    if (list) list.push(r); else groups.set(key, [r]);
+  }
+  const merged: FullTimeRole[] = [];
+  for (const list of groups.values()) {
+    list.sort((a, b) => Date.parse(b.postedAt) - Date.parse(a.postedAt));
+    const lead = list[0];
+    const places = [...new Set(list.map(r => r.location).filter(Boolean))];
+    const firstSeenAt = list.reduce((min, r) => (r.firstSeenAt < min ? r.firstSeenAt : min), lead.firstSeenAt);
+    merged.push({ ...lead, firstSeenAt, remote: list.some(r => r.remote), location: places.length > 1 ? `${places[0]} and ${places.length - 1} more ${places.length === 2 ? 'place' : 'places'}` : lead.location });
+  }
+  const perCompany = new Map<string, number>();
+  return merged.sort((a, b) => Date.parse(b.postedAt) - Date.parse(a.postedAt)).filter(r => {
+    const n = (perCompany.get(r.company) ?? 0) + 1;
+    perCompany.set(r.company, n);
+    return n <= maxPerCompany;
+  });
+}
+
 /** Combines this run's roles with the last file's, keeping when each was first seen. */
 export function mergeRoles(previous: FullTimeRole[], fresh: FullTimeRole[], answered: Set<string>, now: string, keepDays: number): FullTimeRole[] {
   const cutoff = Date.parse(now) - keepDays * 86_400_000;

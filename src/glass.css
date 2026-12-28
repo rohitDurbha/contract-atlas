@@ -222,14 +222,14 @@ button:focus-visible,a:focus-visible,[role=radio]:focus-visible,[role=tab]:focus
 
 /* ===== Locked roles for visitors who are not signed in ===== */
 .locked-roles{position:relative}
-.locked-roles .job-grid{pointer-events:none;user-select:none}
+.locked-card{pointer-events:none;user-select:none}
 .locked-card .company>div{display:flex;flex-direction:column;gap:6px}
 .redacted{display:block;height:10px;border-radius:999px;background:currentColor;opacity:.14;filter:blur(2.5px)}
 .redacted.thin{height:8px;opacity:.1}
 .redacted.title{height:14px;margin:3px 0 5px;opacity:.18}
 .redacted-mark{background:color-mix(in srgb,var(--deep) 12%,transparent)!important;border-color:transparent!important;filter:blur(1.5px)}
 .view-pill.is-locked{opacity:.45;filter:blur(1px)}
-.locked-veil{position:absolute;inset:0;display:flex;justify-content:center;align-items:flex-start;padding-top:min(18vh,150px);background:linear-gradient(180deg,transparent 0,color-mix(in srgb,var(--c2) 55%,transparent) 35%,var(--c2) 92%);z-index:5}
+.locked-veil{position:absolute;left:0;right:0;bottom:0;display:flex;justify-content:center;align-items:flex-start;padding-top:24px;background:linear-gradient(180deg,color-mix(in srgb,var(--c2) 20%,transparent) 0,color-mix(in srgb,var(--c2) 70%,transparent) 30%,var(--c2) 92%);z-index:5;border-radius:24px}
 .locked-panel{display:flex;flex-direction:column;align-items:center;gap:10px;max-width:380px;padding:22px 24px;text-align:center;border-radius:24px;border:1px solid var(--glass-line);background:linear-gradient(180deg,var(--glass-fill),var(--glass-fill-2));box-shadow:inset 0 1px 0 var(--glass-hi),0 30px 60px -30px #1f3b5780;backdrop-filter:blur(14px) saturate(1.6)}
 .locked-panel h3{margin:0;font-size:17px;color:var(--deep)}
 .locked-panel p{margin:0;font-size:13px;line-height:1.5;color:var(--muted)}
@@ -291,3 +291,12 @@ button:focus-visible,a:focus-visible,[role=radio]:focus-visible,[role=tab]:focus
 @media(max-width:767px){:root .sa-tabs{display:none!important}:root .pill-select.sa-segment-menu{display:inline-flex!important}}
 /* Glass controls draw their own focus ring, so the page adds none of its own. */
 [data-glass-host]:focus-visible{outline:none!important}
+/* Privacy and Contact at the foot of the sidebar */
+.side-about{display:flex;flex-direction:column;gap:2px;margin-top:6px;padding-top:6px;border-top:1px solid var(--glass-line)}
+.side-small.active{color:var(--deep);background:color-mix(in srgb,var(--green) 12%,transparent)}
+/* Phones: the account buttons keep only their icons so the bar fits */
+@media(max-width:560px){:root .account-nav .nav-text{display:none}:root .account-nav{width:32px!important;min-width:32px;padding:0!important;justify-content:center}:root .account-nav svg{margin:0!important}}
+@media(max-width:560px){:root .sign-out-nav{display:none!important}:root .topnav-end{gap:4px}}
+@media(max-width:430px){:root .topnav-links [role=radio],:root .topnav-links button{padding-inline:7px!important;font-size:12.5px!important}:root .topnav{gap:4px}}
+@media(max-width:400px){:root .topnav-links [role=radio],:root .topnav-links [role=radio] *{font-size:12px!important}:root .topnav-links [role=radio]{padding-inline:4px!important}:root .topnav{gap:3px;padding:0 6px!important}:root .topnav .mobile-menu{width:26px;padding:2px}}
+@media(max-width:560px){:root .ft-toolbar{flex-wrap:wrap}:root .ft-toolbar .ft-search-field{order:5;flex:1 1 100%}}

@@ -1,7 +1,7 @@
 import { useEffect, useState, type ReactNode } from 'react';
 import { motion } from 'motion/react';
 import { useQuery } from '@tanstack/react-query';
-import { Activity, Bookmark, CircleHelp, FileText, Globe2, PanelLeftClose, PanelLeftOpen, RefreshCw, TrendingUp } from 'lucide-react';
+import { Activity, Bookmark, CircleHelp, FileText, Globe2, Mail, PanelLeftClose, PanelLeftOpen, RefreshCw, ShieldCheck, TrendingUp } from 'lucide-react';
 import { MENU_EVENT, SPRING, navigate, useMedia, usePath, useStoredFlag, type Section } from './shell';
 import { queryClient } from './prefetch';
 import { useSavedIds } from './saved';
@@ -99,6 +99,11 @@ export function Sidebar({ section }: { section: Section }) {
           <button className="side-small" disabled={refreshing} onClick={reload} data-tip={slim ? 'Reload feed' : undefined}><RefreshCw size={15} className={refreshing ? 'spin' : ''} /><span className="nav-label">{refreshing ? 'Loading feed…' : 'Reload feed'}</span></button>
           <button className="side-small" onClick={info} data-tip={slim ? 'How Nautilus works' : undefined}><CircleHelp size={15} /><span className="nav-label">How Nautilus works</span></button>
           {onContract && <p className="side-note nav-label"><span className={overview.data?.scheduleEnabled ? 'live-dot' : 'neutral-dot'} />Checked {ago(lastChecked)}</p>}
+          <div className="side-about">
+            {([['/privacy', <ShieldCheck size={15} key="p" />, 'Privacy'], ['/contact', <Mail size={15} key="c" />, 'Contact']] as const).map(([href, icon, label]) => (
+              <button key={href} className={`side-small ${path === href ? 'active' : ''}`} aria-current={path === href ? 'page' : undefined} data-tip={slim ? label : undefined} onClick={() => { setOpen(false); void navigate(href); }}>{icon}<span className="nav-label">{label}</span></button>
+            ))}
+          </div>
         </div>
       </aside>
     </>

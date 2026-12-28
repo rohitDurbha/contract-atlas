@@ -77,17 +77,18 @@ export function RoleCard({ index = 0, title, company, source, mark, subtitle, lo
   );
 }
 
-/** A teaser card for visitors who are not signed in. It holds no role details. */
-export function LockedCard({ index = 0, location, tags = [], pay, postedAt, widths }: { index?: number; location?: string | null; tags?: string[]; pay?: string | null; postedAt?: string | null; widths: [number, number, number] }) {
+/** A hidden card for visitors who are not signed in. It shows the company,
+ * place, kind and time, and the server never sends its title or link. */
+export function LockedCard({ index = 0, company, location, tags = [], pay, postedAt, widths }: { index?: number; company: string; location?: string | null; tags?: string[]; pay?: string | null; postedAt?: string | null; widths: [number, number, number] }) {
   return (
-    <motion.article {...cardMotion(index)} className="job-card locked-card" aria-hidden="true">
+    <motion.article {...cardMotion(index)} className="job-card locked-card" aria-label={`A hidden role at ${company}`}>
       <div className="job-card-top">
-        <div className="company"><span className="company-mark redacted-mark" /><div><span className="redacted" style={{ width: widths[0] }} /><span className="redacted thin" style={{ width: widths[0] * 0.6 }} /></div></div>
+        <div className="company"><InitialMark name={company} /><div><strong>{company}</strong><span className="redacted thin" style={{ width: widths[0] * 0.6 }} /></div></div>
         {isNewRole(postedAt) && <b className="new-badge">NEW!</b>}
       </div>
       <div className="job-card-main">
         <span className="redacted title" style={{ width: `${widths[1]}%` }} />
-        <span className="redacted title" style={{ width: `${widths[2]}%` }} />
+        <span className="redacted title" style={{ width: `${Math.max(widths[2], 30)}%` }} />
         {location && <div className="job-location"><MapPin size={13} /><span>{location}</span></div>}
         {tags.length > 0 && <div className="job-tags">{tags.map(t => <span key={t} className="tag">{t}</span>)}</div>}
       </div>

@@ -6,7 +6,7 @@
 //
 // Run with: node --import tsx scripts/fulltime-collect.ts
 import { readFile, writeFile } from 'node:fs/promises';
-import { boardKey, mergeBoards, mergeRoles, readBoardAll, type BoardContractRole, type FullTimeAts, type FullTimeBoard, type FullTimeRole, type FullTimeSnapshot } from '../server/fulltime';
+import { boardKey, collapseRoles, mergeBoards, mergeRoles, readBoardAll, type BoardContractRole, type FullTimeAts, type FullTimeBoard, type FullTimeRole, type FullTimeSnapshot } from '../server/fulltime';
 import { knownBoards } from './fulltime-discover';
 
 const BOARDS = 'data/fulltime-boards.json';
@@ -85,7 +85,7 @@ async function main() {
       }
     }));
   }));
-  const roles = mergeRoles(previous, fresh, answered, now, KEEP_DAYS);
+  const roles = collapseRoles(mergeRoles(previous, fresh, answered, now, KEEP_DAYS));
   const kept = file.boards.filter(b => (b.misses ?? 0) < 3);
   const snapshot: FullTimeSnapshot = { updatedAt: now, boardsChecked: file.boards.length, boardsAnswered: answered.size, keepDays: KEEP_DAYS, roles };
   await writeFile(OUT, JSON.stringify(snapshot) + '\n');

@@ -1,7 +1,10 @@
 import { describe, it, expect } from 'vitest';
 import { createAuth, hashPassword, memoryStore, verifyPassword } from '../server/auth';
 import { passwordProblem, passwordRules } from '../server/password-policy';
-import { isProtected } from '../server/gate';
+import { isProtected, teaser, SHOWN } from '../server/gate';
+import { mkdtempSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 
 const SECRET = 'a'.repeat(48);
 const ORIGIN = 'https://nautilus.test';
@@ -118,5 +121,26 @@ describe('what needs signing in', () => {
   it('covers every route that returns roles', () => {
     for (const p of ['/api/jobs', '/api/jobs/abc', '/api/startups/jobs', '/api/startups/companies', '/api/fulltime', '/api/role-vectors']) expect(isProtected(p)).toBe(true);
     for (const p of ['/api/overview', '/api/startups/overview', '/api/teaser', '/api/auth/me', '/api/trends']) expect(isProtected(p)).toBe(false);
+  });
+});
+
+describe('what a visitor sees before signing in', () => {
+  it('sends a few roles in full and only the company and kind of the rest', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'teaser-'));
+    const file = join(dir, 'fulltime.json');
+    const now = Date.now();
+    const roles = Array.from({ length: 12 }, (_, i) => ({ id: `greenhouse:co:${i}`, ats: 'greenhouse', board: 'co', company: `Company ${i}`, title: `Secret Title ${i}`, family: 'Data', location: 'Remote', remote: true, postedAt: new Date(now - (i + 1) * 60_000).toISOString(), firstSeenAt: new Date(now).toISOString(), url: `https://example.com/jobs/${i}`, team: null, pay: null }));
+    writeFileSync(file, JSON.stringify({ generatedAt: new Date(now).toISOString(), boards: [], roles }));
+    const t = await teaser({} as never, 'fulltime', file);
+    expect(t.total).toBe(12);
+    expect(t.shown).toHaveLength(SHOWN);
+    expect(t.cards.length).toBe(12 - SHOWN);
+    expect(t.shown[0]).toMatchObject({ title: 'Secret Title 0', company: 'Company 0', href: 'https://example.com/jobs/0' });
+    expect(t.cards.length).toBeGreaterThan(0);
+    const hidden = JSON.stringify(t.cards);
+    expect(hidden).toContain(`Company ${SHOWN}`);
+    expect(hidden).not.toContain('Secret Title');
+    expect(hidden).not.toContain('example.com');
+    for (const c of t.cards) expect(Object.keys(c).sort()).toEqual(['company', 'location', 'pay', 'postedAt', 'tags']);
   });
 });

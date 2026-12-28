@@ -21,9 +21,9 @@ import './glass.css';
 // Startups and Full-time load as their own chunks. Once a chunk has arrived
 // its component is kept here, so switching to it renders at once without a
 // suspense fallback in between.
-const loaders = { startups: () => import('./startup/StartupAtlas'), fulltime: () => import('./fulltime/FullTime'), account: () => import('./account/Account') };
+const loaders = { startups: () => import('./startup/StartupAtlas'), fulltime: () => import('./fulltime/FullTime'), account: () => import('./account/Account'), about: () => import('./about/About') };
 const loaded: Partial<Record<keyof typeof loaders, ComponentType>> = {};
-const lazyPages = { startups: lazy(loaders.startups), fulltime: lazy(loaders.fulltime), account: lazy(loaders.account) };
+const lazyPages = { startups: lazy(loaders.startups), fulltime: lazy(loaders.fulltime), account: lazy(loaders.account), about: lazy(loaders.about) };
 async function prepare(section: Section) {
   if (section === 'contract') return;
   const [mod] = await Promise.all([loaders[section](), prefetchSection(section)]);

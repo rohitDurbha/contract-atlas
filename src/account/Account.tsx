@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState, type FormEvent } from 'react';
 import { motion } from 'motion/react';
-import { Check, Eye, EyeOff, LockKeyhole, ShieldCheck, X } from 'lucide-react';
+import { Check, Eye, EyeOff, LockKeyhole, X } from 'lucide-react';
 import { GlassButton, GlassTabs } from '../components/liquid-glass';
 import { GlassInput } from '../components/liquid-glass/glass-input';
 import { SPRING, navigate, usePath, useTitle } from '../shell';
@@ -88,14 +88,14 @@ export default function Account() {
             <GlassButton size="sm" onClick={async () => { await signOut(); void navigate('/'); }}>Sign out</GlassButton>
             <form className="account-form account-delete" onSubmit={remove} noValidate>
               <h2>Delete your account</h2>
-              <p>This removes your email fingerprint and password hash at once. Your connection keys stop working.</p>
+              <p>This removes your account at once, and your connection keys stop working.</p>
               <label className="account-field"><span>Password</span><GlassInput size="md" className="w-full" type="password" value={password} onValueChange={setPassword} autoComplete="current-password" clearable={false} /></label>
               {error && <p className="account-error" role="alert">{error}</p>}
               <button type="submit" className="account-danger" disabled={busy}>{busy ? 'Deleting…' : 'Delete my account'}</button>
             </form>
           </>}
         </>}
-        <div className="account-privacy"><ShieldCheck size={15} /><p>Nautilus keeps a one-way fingerprint of your email so you can sign in, and a scrambled form of your password. Your name and your email itself are never stored, so there is no reset by email. Visits are counted without any detail about who visited.</p></div>
+        <p className="account-switch"><button type="button" onClick={() => void navigate('/privacy')}>How Nautilus handles your data</button></p>
       </motion.div>
       <LockKeyhole className="sr-only" aria-hidden="true" />
     </main>
