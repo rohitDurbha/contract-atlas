@@ -1,10 +1,11 @@
-import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type PointerEvent as ReactPointerEvent, type ReactNode } from 'react';
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { useQuery } from '@tanstack/react-query';
-import { ArrowLeft, ArrowUpRight, Building2, Command, MapPin, Moon, Search, Sun, Wifi, X } from 'lucide-react';
+import { ArrowLeft, ArrowUpRight, Building2, Command, MapPin, Moon, Search, Sun, X } from 'lucide-react';
 import {
   EMPTY_FILTERS, FAMILIES, SEGMENTS, family, filterJobs, fuzzy, inSegment, payLabel, relative,
   type Family, type Filters, type StartupCompany, type StartupJob, type StartupOverview,
 } from './data';
+import { useTheme, type Theme } from '../theme';
 import './startup.css';
 
 async function get<T>(path: string): Promise<T> {
@@ -14,71 +15,41 @@ async function get<T>(path: string): Promise<T> {
 }
 
 const reducedMotion = () => typeof window !== 'undefined' && window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
-const FONTS_URL = 'https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600&family=Geist+Mono:wght@400;500&family=Instrument+Serif:ital@0;1&display=swap';
 const TIER_ORDER = ['1-10', '11-25', '26-50', '51-100', '101-250', '250+'];
-type Theme = 'light' | 'dark';
 
-function storedTheme(): Theme | null {
-  try { const t = localStorage.getItem('atlas-theme') ?? localStorage.getItem('startupatlas-theme'); return t === 'light' || t === 'dark' ? t : null; } catch { return null; }
+// Filters live in the address, so refreshing or sharing the link keeps the view.
+function filtersFromUrl(): Filters {
+  const p = new URLSearchParams(window.location.search);
+  const segment = SEGMENTS.find(s => s.id === p.get('group'))?.id ?? EMPTY_FILTERS.segment;
+  const fam = (FAMILIES as readonly string[]).includes(p.get('team') ?? '') ? (p.get('team') as Family) : null;
+  return { segment, company: p.get('company'), remote: p.get('remote') === '1', withPay: p.get('pay') === '1', family: fam, query: p.get('q') ?? '' };
+}
+function filtersToUrl(f: Filters) {
+  const u = new URL(window.location.href);
+  const set = (k: string, v: string | null) => (v ? u.searchParams.set(k, v) : u.searchParams.delete(k));
+  set('group', f.segment === EMPTY_FILTERS.segment ? null : f.segment);
+  set('company', f.company);
+  set('remote', f.remote ? '1' : null);
+  set('pay', f.withPay ? '1' : null);
+  set('team', f.family);
+  set('q', f.query.trim() || null);
+  history.replaceState(null, '', u);
 }
 
-// Adds the "in" class once the element scrolls into view. A callback ref
-// is used because the element only mounts after the data arrives.
-function useReveal<T extends HTMLElement>() {
-  const observer = useRef<IntersectionObserver | null>(null);
-  useEffect(() => () => observer.current?.disconnect(), []);
-  return useCallback((el: T | null) => {
-    observer.current?.disconnect();
-    if (!el) return;
-    if (reducedMotion() || !('IntersectionObserver' in window)) { el.classList.add('in'); return; }
-    observer.current = new IntersectionObserver(entries => entries.forEach(e => { if (e.isIntersecting) { el.classList.add('in'); observer.current?.disconnect(); } }), { threshold: 0.05 });
-    observer.current.observe(el);
-  }, []);
-}
-
-function Ticker({ value, suffix = '' }: { value: number; suffix?: string }) {
-  const [shown, setShown] = useState(() => (reducedMotion() ? value : 0));
-  const ref = useRef<HTMLSpanElement>(null);
-  useEffect(() => {
-    if (reducedMotion()) { setShown(value); return; }
-    let frame = 0;
-    const start = () => {
-      const t0 = performance.now();
-      const step = (t: number) => {
-        const p = Math.min(1, (t - t0) / 900);
-        setShown(Math.round(value * (1 - Math.pow(1 - p, 3))));
-        if (p < 1) frame = requestAnimationFrame(step);
-      };
-      frame = requestAnimationFrame(step);
-    };
-    const el = ref.current;
-    if (!el || !('IntersectionObserver' in window)) { start(); return () => cancelAnimationFrame(frame); }
-    const io = new IntersectionObserver(([e]) => { if (e.isIntersecting) { start(); io.disconnect(); } });
-    io.observe(el);
-    return () => { io.disconnect(); cancelAnimationFrame(frame); };
-  }, [value]);
-  return <span ref={ref} className="sa-num">{shown.toLocaleString()}{suffix}</span>;
-}
-
-function spotlight(e: ReactPointerEvent<HTMLElement>) {
-  const r = e.currentTarget.getBoundingClientRect();
-  e.currentTarget.style.setProperty('--x', `${e.clientX - r.left}px`);
-  e.currentTarget.style.setProperty('--y', `${e.clientY - r.top}px`);
-}
-
-function Topbar({ theme, setTheme, openPalette }: { theme: Theme; setTheme: (t: Theme) => void; openPalette: () => void }) {
+function Topbar({ theme, toggleTheme, openPalette }: { theme: Theme; toggleTheme: () => void; openPalette: () => void }) {
   return (
     <header className="sa-top">
-      <a className="sa-wordmark" href="/startups" aria-label="StartupAtlas home">Startup<em>Atlas</em></a>
+      <a className="sa-wordmark" href="/" aria-label="Job Atlas home">Job <em>Atlas</em></a>
       <nav className="sa-switch" aria-label="Atlas sections">
-        <a href="/">Job Atlas</a>
-        <a href="/startups" aria-current="page">StartupAtlas</a>
+        <a href="/">Contract</a>
+        <a href="/fulltime">Full-time</a>
+        <a href="/startups" aria-current="page">Startups</a>
       </nav>
       <div className="sa-top-actions">
         <button className="sa-search-trigger" onClick={openPalette} aria-label="Search companies and roles">
           <Search size={15} strokeWidth={1.5} /><span>Search</span><kbd><Command size={11} strokeWidth={1.5} />K</kbd>
         </button>
-        <button className="sa-icon" onClick={() => setTheme(theme === 'dark' ? 'light' : 'dark')} aria-label={`Switch to ${theme === 'dark' ? 'light' : 'dark'} mode`}>
+        <button className="sa-icon" onClick={toggleTheme} aria-label={`Switch to ${theme === 'dark' ? 'light' : 'dark'} mode`}>
           {theme === 'dark' ? <Sun size={16} strokeWidth={1.5} /> : <Moon size={16} strokeWidth={1.5} />}
         </button>
       </div>
@@ -86,71 +57,32 @@ function Topbar({ theme, setTheme, openPalette }: { theme: Theme; setTheme: (t: 
   );
 }
 
-function Hero({ overview, hiring }: { overview?: StartupOverview; hiring: number }) {
+function Hero({ overview, hiring, loading }: { overview?: StartupOverview; hiring: number; loading: boolean }) {
   const month = new Date().toLocaleString('en-US', { month: 'short', year: 'numeric' }).toUpperCase();
   const remoteShare = overview && overview.roles ? Math.round((overview.remoteRoles / overview.roles) * 100) : 0;
+  // Numbers stay blank until they arrive, so nothing reads as zero while loading.
+  const value = (n: number, suffix = '') => (overview && !loading ? `${n.toLocaleString()}${suffix}` : '—');
   return (
     <section className="sa-hero">
       <div className="sa-hero-copy">
-        <p className="sa-eyebrow">StartupAtlas / {month}</p>
-        <h1>Every open role at the startups growing <span className="sa-reveal" aria-label="fastest">{'fastest'.split('').map((ch, i) => <span key={i} style={{ '--i': i } as CSSProperties} aria-hidden="true">{ch}</span>)}</span>.</h1>
+        <p className="sa-eyebrow">Startups · {month}</p>
+        <h1>Open roles at the startups growing <em>fastest.</em></h1>
         <p className="sa-lede">
           {overview
-            ? <>{overview.roles.toLocaleString()} roles across {hiring} hiring companies, read straight from their public job boards. {overview.updatedAt ? <>Checked {relative(overview.updatedAt)} ago.</> : <>The first check is still on its way.</>}</>
-            : <>Reading {122} company job boards…</>}
+            ? <>Read straight from each company’s public job board. {overview.updatedAt ? <>Checked {relative(overview.updatedAt)} ago.</> : <>The first check is still on its way.</>}</>
+            : <>Reading each company’s public job board.</>}
         </p>
       </div>
       <dl className="sa-stats">
-        <div><dt>Open roles</dt><dd><Ticker value={overview?.roles ?? 0} /></dd></div>
-        <div><dt>Companies hiring</dt><dd><Ticker value={hiring} /><span className="sa-of">/{overview?.companies ?? 122}</span></dd></div>
-        <div><dt>Remote friendly</dt><dd><Ticker value={remoteShare} suffix="%" /></dd></div>
+        <div><dt>Open roles</dt><dd className="sa-num">{value(overview?.roles ?? 0)}</dd></div>
+        <div><dt>Companies hiring</dt><dd className="sa-num">{value(hiring)}{overview && !loading && <span className="sa-of">/{overview.companies}</span>}</dd></div>
+        <div><dt>Remote friendly</dt><dd className="sa-num">{value(remoteShare, '%')}</dd></div>
       </dl>
     </section>
   );
 }
 
-function Marquee({ companies, onPick }: { companies: StartupCompany[]; onPick: (id: string) => void }) {
-  const fastest = companies.filter(c => c.fastestRank).sort((a, b) => a.fastestRank! - b.fastestRank!);
-  if (!fastest.length) return null;
-  const items = (copy: number) => fastest.map(c => (
-    <button key={`${copy}-${c.id}`} className="sa-marquee-item" onClick={() => onPick(c.id)} tabIndex={copy ? -1 : 0} aria-hidden={copy ? true : undefined}>
-      <span className="sa-mono">#{String(c.fastestRank).padStart(2, '0')}</span>{c.name}
-    </button>
-  ));
-  return (
-    <div className="sa-marquee" aria-label="The 32 fastest growing startups of the past 30 days">
-      <div className="sa-marquee-track">{items(0)}{items(1)}</div>
-    </div>
-  );
-}
-
-function Bento({ companies, onPick, onSeeAll }: { companies: StartupCompany[]; onPick: (id: string) => void; onSeeAll: () => void }) {
-  const ref = useReveal<HTMLElement>();
-  const top = companies.filter(c => c.fastestRank).sort((a, b) => a.fastestRank! - b.fastestRank!).slice(0, 6);
-  if (!top.length) return null;
-  return (
-    <section className="sa-bento-wrap sa-fade" ref={ref}>
-      <div className="sa-section-head">
-        <h2>Fastest growing, past 30 days</h2>
-        <button className="sa-link" onClick={onSeeAll}>See all 32 <ArrowUpRight size={14} strokeWidth={1.5} /></button>
-      </div>
-      <div className="sa-bento">
-        {top.map((c, i) => (
-          <button key={c.id} className={`sa-tile sa-tile-${i}`} style={{ '--i': i } as CSSProperties} onPointerMove={spotlight} onClick={() => onPick(c.id)}>
-            <span className="sa-rank" aria-hidden="true">{String(c.fastestRank).padStart(2, '0')}</span>
-            <span className="sa-tile-body">
-              <strong>{c.name}</strong>
-              <span>{c.focus}</span>
-              <span className="sa-mono sa-tile-meta">{c.location} · {c.roleCount ? `${c.roleCount} open` : c.status === 'pending' ? 'checking' : 'no public board'}</span>
-            </span>
-          </button>
-        ))}
-      </div>
-    </section>
-  );
-}
-
-function FilterBar({ filters, setFilters, count, families, openPalette }: { filters: Filters; setFilters: (f: Filters) => void; count: number; families: [Family, number][]; openPalette: () => void }) {
+function FilterBar({ filters, setFilters, count, families, loading }: { filters: Filters; setFilters: (f: Filters) => void; count: number; families: [Family, number][]; loading: boolean }) {
   const set = (patch: Partial<Filters>) => setFilters({ ...filters, ...patch });
   return (
     <div className="sa-filters" role="region" aria-label="Filters">
@@ -164,10 +96,9 @@ function FilterBar({ filters, setFilters, count, families, openPalette }: { filt
           <Search size={15} strokeWidth={1.5} aria-hidden="true" />
           <input value={filters.query} onChange={e => set({ query: e.target.value })} placeholder="Filter by title, team, place or company" aria-label="Filter roles" />
           {filters.query && <button onClick={() => set({ query: '' })} aria-label="Clear the text filter"><X size={14} strokeWidth={1.5} /></button>}
-          <button className="sa-kbd-hint" onClick={openPalette} tabIndex={-1} aria-hidden="true"><kbd>/</kbd></button>
         </label>
         <div className="sa-chips">
-          <button className={filters.remote ? 'sa-chip on' : 'sa-chip'} aria-pressed={filters.remote} onClick={() => set({ remote: !filters.remote })}><Wifi size={13} strokeWidth={1.5} />Remote</button>
+          <button className={filters.remote ? 'sa-chip on' : 'sa-chip'} aria-pressed={filters.remote} onClick={() => set({ remote: !filters.remote })}>Remote</button>
           <button className={filters.withPay ? 'sa-chip on' : 'sa-chip'} aria-pressed={filters.withPay} onClick={() => set({ withPay: !filters.withPay })}>Pay listed</button>
           <label className={filters.family ? 'sa-chip sa-select on' : 'sa-chip sa-select'}>
             <span className="sr-only">Role family</span>
@@ -177,13 +108,13 @@ function FilterBar({ filters, setFilters, count, families, openPalette }: { filt
             </select>
           </label>
         </div>
-        <p className="sa-count sa-mono" aria-live="polite">{count.toLocaleString()} {count === 1 ? 'role' : 'roles'}</p>
+        <p className="sa-count sa-num" aria-live="polite">{loading ? '—' : `${count.toLocaleString()} ${count === 1 ? 'role' : 'roles'}`}</p>
       </div>
     </div>
   );
 }
 
-function Directory({ companies, selected, onSelect, segment }: { companies: StartupCompany[]; selected: string | null; onSelect: (id: string | null) => void; segment: Filters['segment'] }) {
+function Directory({ companies, selected, onSelect, segment, loading }: { companies: StartupCompany[]; selected: string | null; onSelect: (id: string | null) => void; segment: Filters['segment']; loading: boolean }) {
   const visible = companies.filter(c => inSegment(c, segment));
   const groups = segment === 'fastest'
     ? [['Fastest 32', [...visible].sort((a, b) => a.fastestRank! - b.fastestRank!)] as const]
@@ -192,20 +123,21 @@ function Directory({ companies, selected, onSelect, segment }: { companies: Star
   return (
     <aside className="sa-directory" aria-label="Companies">
       <div className="sa-dir-head">
-        <span className="sa-mono">Companies · {visible.length}</span>
+        <span className="sa-label">Companies{loading ? '' : ` · ${visible.length}`}</span>
         {selected && <button className="sa-link" onClick={() => onSelect(null)}>Show all</button>}
       </div>
       <div className="sa-dir-scroll">
+        {loading && <ul className="sa-dir-skeleton" aria-hidden="true">{Array.from({ length: 10 }, (_, i) => <li key={i}><span /><span /></li>)}</ul>}
         {groups.map(([label, list]) => (
           <section key={label}>
-            <h3 className="sa-mono">{label}<span>{list.length}</span></h3>
+            <h3 className="sa-label">{label}<span className="sa-num">{list.length}</span></h3>
             <ul>
               {list.map(c => (
                 <li key={c.id}>
-                  <button className={selected === c.id ? 'sa-co on' : 'sa-co'} aria-pressed={selected === c.id} onClick={() => onSelect(selected === c.id ? null : c.id)} onPointerMove={spotlight}>
-                    <span className="sa-co-name">{c.fastestRank && segment !== 'fastest' && <span className="sa-mono sa-co-rank">#{c.fastestRank}</span>}{c.name}</span>
+                  <button className={selected === c.id ? 'sa-co on' : 'sa-co'} aria-pressed={selected === c.id} onClick={() => onSelect(selected === c.id ? null : c.id)}>
+                    <span className="sa-co-name">{c.fastestRank && segment !== 'fastest' && <span className="sa-co-rank sa-num">#{c.fastestRank}</span>}{c.name}</span>
                     <span className="sa-co-focus">{c.focus}</span>
-                    <span className={c.roleCount ? 'sa-co-count sa-mono' : 'sa-co-count sa-mono muted'}>{c.roleCount || (c.status === 'pending' ? '…' : '0')}</span>
+                    <span className={c.roleCount ? 'sa-co-count sa-num' : 'sa-co-count sa-num muted'}>{c.roleCount || (c.status === 'pending' ? '…' : '0')}</span>
                   </button>
                 </li>
               ))}
@@ -222,7 +154,7 @@ function CompanyChips({ companies, selected, onSelect, segment }: { companies: S
   return (
     <div className="sa-co-chips" aria-label="Companies">
       <button className={!selected ? 'sa-chip on' : 'sa-chip'} onClick={() => onSelect(null)}>All</button>
-      {list.map(c => <button key={c.id} className={selected === c.id ? 'sa-chip on' : 'sa-chip'} onClick={() => onSelect(c.id)}>{c.name}<span className="sa-mono">{c.roleCount}</span></button>)}
+      {list.map(c => <button key={c.id} className={selected === c.id ? 'sa-chip on' : 'sa-chip'} onClick={() => onSelect(c.id)}>{c.name}<span className="sa-num">{c.roleCount}</span></button>)}
     </div>
   );
 }
@@ -231,10 +163,10 @@ function CompanyCard({ company, onClear }: { company: StartupCompany; onClear: (
   return (
     <div className="sa-company-card">
       <div>
-        <p className="sa-mono sa-company-kicker">{company.fastestRank ? `#${company.fastestRank} fastest growing` : ''}{company.fastestRank && company.tier ? ' · ' : ''}{company.tier ? `${company.tier} people` : ''}</p>
+        <p className="sa-label sa-company-kicker">{company.fastestRank ? `#${company.fastestRank} fastest growing` : ''}{company.fastestRank && company.tier ? ' · ' : ''}{company.tier ? `${company.tier} people` : ''}</p>
         <h2>{company.name}</h2>
         <p>{company.breakoutFocus ?? company.focus}</p>
-        <p className="sa-mono sa-company-meta"><MapPin size={12} strokeWidth={1.5} />{company.location}{company.ats ? ` · via ${company.ats}` : ''}</p>
+        <p className="sa-company-meta"><MapPin size={12} strokeWidth={1.5} />{company.location}{company.ats ? ` · via ${company.ats}` : ''}</p>
         {company.roleCount === 0 && company.message && <p className="sa-company-note">{company.message}</p>}
       </div>
       <div className="sa-company-actions">
@@ -255,8 +187,8 @@ function JobRow({ job, company, showCompany }: { job: StartupJob; company?: Star
         </span>
         <span className="sa-row-place">{job.remote && <span className="sa-pill">Remote</span>}<span className="sa-row-loc">{job.location}</span></span>
         <span className="sa-row-type">{job.employmentType ?? '—'}</span>
-        <span className="sa-row-pay sa-mono">{payLabel(job)}</span>
-        <span className="sa-row-age sa-mono" title={job.postedAt ? new Date(job.postedAt).toLocaleDateString() : 'Posting date not listed'}>{relative(job.postedAt ?? job.firstSeenAt)}</span>
+        <span className="sa-row-pay sa-num">{payLabel(job)}</span>
+        <span className="sa-row-age sa-num" title={job.postedAt ? new Date(job.postedAt).toLocaleDateString() : 'Posting date not listed'}>{relative(job.postedAt ?? job.firstSeenAt)}</span>
         <span className="sa-row-go" aria-hidden="true"><ArrowUpRight size={16} strokeWidth={1.5} /></span>
         <span className="sr-only">(opens the application page)</span>
       </a>
@@ -283,7 +215,7 @@ function JobList({ jobs, companies, selected, onSelect }: { jobs: StartupJob[]; 
         return (
           <section key={id} className="sa-group">
             <header>
-              <button className="sa-group-name" onClick={() => onSelect(id)}>{c?.name ?? id}<span className="sa-mono">{list.length}</span></button>
+              <button className="sa-group-name" onClick={() => onSelect(id)}>{c?.name ?? id}<span className="sa-num">{list.length}</span></button>
               <span className="sa-group-focus">{c?.focus}</span>
             </header>
             <ul className="sa-rows">{shown.map(j => <JobRow key={j.id} job={j} company={c} showCompany={false} />)}</ul>
@@ -300,15 +232,24 @@ function JobList({ jobs, companies, selected, onSelect }: { jobs: StartupJob[]; 
   );
 }
 
+// Matches the grouped list it stands in for, so nothing jumps when roles arrive.
 function Skeleton() {
-  return <ul className="sa-rows sa-skeleton" aria-label="Loading roles">{Array.from({ length: 8 }, (_, i) => <li key={i}><span /><span /><span /></li>)}</ul>;
+  return (
+    <div className="sa-groups sa-skeleton" aria-label="Loading roles">
+      {Array.from({ length: 3 }, (_, g) => (
+        <section key={g} className="sa-group">
+          <header><span className="sa-skel-name" /></header>
+          <ul className="sa-rows">{Array.from({ length: 3 }, (_, i) => <li key={i}><div className="sa-row"><span /><span /><span /></div></li>)}</ul>
+        </section>
+      ))}
+    </div>
+  );
 }
 
 function Empty({ filters, clear, clearLast }: { filters: Filters; clear: () => void; clearLast: () => void }) {
   const active = [filters.query && `“${filters.query}”`, filters.remote && 'Remote', filters.withPay && 'Pay listed', filters.family, filters.segment !== 'all' && SEGMENTS.find(s => s.id === filters.segment)?.label].filter(Boolean);
   return (
     <div className="sa-empty">
-      <span className="sa-empty-zero" aria-hidden="true">0</span>
       <p>No roles match {active.length ? active.join(' + ') : 'this view'}.</p>
       <div>
         {active.length > 1 && <button className="sa-button" onClick={clearLast}>Remove the last filter</button>}
@@ -348,7 +289,7 @@ function Palette({ open, onClose, companies, jobs, onPickCompany }: { open: bool
     else if (item.href) { window.open(item.href, '_blank', 'noopener'); onClose(); }
   };
   return (
-    <dialog ref={dialog} className="sa-palette" onClose={onClose} onClick={e => { if (e.target === dialog.current) onClose(); }} aria-label="Search StartupAtlas">
+    <dialog ref={dialog} className="sa-palette" onClose={onClose} onClick={e => { if (e.target === dialog.current) onClose(); }} aria-label="Search startups">
       <div className="sa-palette-box">
         <label className="sa-palette-input">
           <Search size={17} strokeWidth={1.5} aria-hidden="true" />
@@ -362,12 +303,11 @@ function Palette({ open, onClose, companies, jobs, onPickCompany }: { open: bool
           <kbd>esc</kbd>
         </label>
         <ul id="sa-palette-list" role="listbox">
-          {!query.trim() && <li className="sa-palette-label sa-mono" role="presentation">Fastest growing</li>}
+          {!query.trim() && <li className="sa-palette-label sa-label" role="presentation">Fastest growing</li>}
           {results.map((r, i) => (
             <li key={`${r.kind}-${r.id}`} id={`sa-opt-${i}`} role="option" aria-selected={i === active} className={i === active ? 'on' : ''} onMouseEnter={() => setActive(i)} onClick={() => choose(r)}>
               <span className="sa-palette-kind" aria-hidden="true">{r.kind === 'company' ? <Building2 size={14} strokeWidth={1.5} /> : <ArrowUpRight size={14} strokeWidth={1.5} />}</span>
               <span className="sa-palette-text"><strong>{r.label}</strong><span>{r.sub}</span></span>
-              <span className="sa-mono sa-palette-type">{r.kind}</span>
             </li>
           ))}
           {query.trim() && !results.length && <li className="sa-palette-none" role="presentation">Nothing matches “{query}”.</li>}
@@ -378,9 +318,9 @@ function Palette({ open, onClose, companies, jobs, onPickCompany }: { open: bool
 }
 
 export default function StartupAtlas() {
-  const [theme, setThemeState] = useState<Theme>(() => storedTheme() ?? (window.matchMedia?.('(prefers-color-scheme: dark)').matches ? 'dark' : 'light'));
-  const setTheme = (t: Theme) => { setThemeState(t); document.documentElement.dataset.theme = t; try { localStorage.setItem('atlas-theme', t); } catch { /* per-visitor only */ } };
-  const [filters, setFilters] = useState<Filters>(EMPTY_FILTERS);
+  const [theme, toggleTheme] = useTheme();
+  const [filters, setFilters] = useState<Filters>(filtersFromUrl);
+  useEffect(() => filtersToUrl(filters), [filters]);
   const [history, setHistory] = useState<Filters[]>([]);
   const [palette, setPalette] = useState(false);
   const listTop = useRef<HTMLDivElement>(null);
@@ -407,15 +347,8 @@ export default function StartupAtlas() {
     if (id) requestAnimationFrame(() => listTop.current?.scrollIntoView({ behavior: reducedMotion() ? 'auto' : 'smooth', block: 'start' }));
   };
 
-  // Fonts load through a plain link so a blocked font host never stops the
-  // tab's own stylesheet from loading. The page falls back to system fonts.
   useEffect(() => {
-    if (document.getElementById('sa-fonts')) return;
-    const link = Object.assign(document.createElement('link'), { id: 'sa-fonts', rel: 'stylesheet', href: FONTS_URL });
-    document.head.appendChild(link);
-  }, []);
-  useEffect(() => {
-    document.title = 'StartupAtlas · Open roles at fast-growing startups';
+    document.title = 'Startups · Job Atlas';
     const meta = document.querySelector('meta[name="theme-color"]');
     const previous = meta?.getAttribute('content');
     meta?.setAttribute('content', theme === 'dark' ? '#0a0a0a' : '#fafafa');
@@ -435,32 +368,30 @@ export default function StartupAtlas() {
   let body: ReactNode;
   if (error) body = <div className="sa-error"><p className="sa-mono">{(error as Error).message}</p><button className="sa-button" onClick={() => { companiesQuery.refetch(); jobsQuery.refetch(); }}>Retry</button></div>;
   else if (loading) body = <Skeleton />;
-  else if (!jobs.length) body = <div className="sa-empty"><span className="sa-empty-zero" aria-hidden="true">0</span><p>No startup roles have been collected yet. The next refresh reads every company's public job board, so check back within two hours.</p></div>;
+  else if (!jobs.length) body = <div className="sa-empty"><p>No startup roles have been collected yet. The next refresh reads every company's public job board, so check back within two hours.</p></div>;
   else if (!filtered.length) body = <Empty filters={filters} clear={() => update(EMPTY_FILTERS)} clearLast={() => { const prev = history[history.length - 1]; if (prev) { setHistory(h => h.slice(0, -1)); setFilters(prev); } }} />;
   else body = <JobList jobs={filtered} companies={byId} selected={filters.company} onSelect={id => pickCompany(id)} />;
 
   return (
     <div className="sa-root" data-theme={theme}>
       <a className="sa-skip" href="#sa-roles">Skip to roles</a>
-      <Topbar theme={theme} setTheme={setTheme} openPalette={() => setPalette(true)} />
+      <Topbar theme={theme} toggleTheme={toggleTheme} openPalette={() => setPalette(true)} />
       <main>
-        <Hero overview={overview.data} hiring={hiring} />
-        <Marquee companies={companies} onPick={id => pickCompany(id)} />
-        <Bento companies={companies} onPick={id => pickCompany(id)} onSeeAll={() => { update({ ...filters, segment: 'fastest', company: null }); listTop.current?.scrollIntoView({ behavior: reducedMotion() ? 'auto' : 'smooth' }); }} />
+        <Hero overview={overview.data} hiring={hiring} loading={loading} />
         <div ref={listTop} className="sa-anchor" />
-        <FilterBar filters={filters} setFilters={update} count={filtered.length} families={families} openPalette={() => setPalette(true)} />
+        <FilterBar filters={filters} setFilters={update} count={filtered.length} families={families} loading={loading} />
         <CompanyChips companies={companies} selected={filters.company} onSelect={pickCompany} segment={filters.segment} />
         <div className="sa-body">
-          <Directory companies={companies} selected={filters.company} onSelect={pickCompany} segment={filters.segment} />
+          <Directory companies={companies} selected={filters.company} onSelect={pickCompany} segment={filters.segment} loading={loading} />
           <div className="sa-results" id="sa-roles">
             {selected && <CompanyCard company={selected} onClear={() => pickCompany(null)} />}
-            {!selected || filtered.length ? body : <div className="sa-empty"><span className="sa-empty-zero" aria-hidden="true">0</span><p>{selected.roleCount ? 'None of this company’s roles match the current filters.' : 'This company has no open roles on a public board right now.'}</p></div>}
+            {!selected || filtered.length ? body : <div className="sa-empty"><p>{selected.roleCount ? 'None of this company’s roles match the current filters.' : 'This company has no open roles on a public board right now.'}</p></div>}
           </div>
         </div>
       </main>
       <footer className="sa-footer">
-        <p>Roles come from each company’s public job board and link straight to the original posting. StartupAtlas never edits a listing.</p>
-        <p className="sa-mono">Company list from the Breakout List and the 32 fastest-growing startups of the past 30 days{overview.data?.updatedAt ? ` · checked ${new Date(overview.data.updatedAt).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' })}` : ''}</p>
+        <p>Roles come from each company’s public job board and link straight to the original posting. Job Atlas never edits a listing.</p>
+        <p>Company list from the Breakout List and the 32 fastest-growing startups of the past 30 days{overview.data?.updatedAt ? ` · checked ${new Date(overview.data.updatedAt).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' })}` : ''}</p>
       </footer>
       <Palette open={palette} onClose={() => setPalette(false)} companies={companies} jobs={jobs} onPickCompany={id => pickCompany(id)} />
     </div>
