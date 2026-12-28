@@ -11,7 +11,7 @@ const Trends=lazy(()=>import('./Trends'));
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { ArrowRight, ArrowUpRight, Bookmark, Check, ChevronDown, ChevronLeft, ChevronRight, CircleHelp, Clock3, Globe2, LayoutGrid, List, MapPin, RefreshCw, Search, SlidersHorizontal, MessageSquareText, Wifi, X } from 'lucide-react';
 import { AnimatePresence, motion } from 'motion/react';
-import { NAVIGATE, SPRING, cardMotion, useMedia, useStoredFlag, useTitle } from './shell';
+import { NAVIGATE, NavSlot, SPRING, cardMotion, useMedia, useStoredFlag, useTitle } from './shell';
 import { useSavedIds } from './saved';
 import { RoleCard, type RoleTag } from './RoleCard';
 import { useAuth } from './auth';
@@ -109,10 +109,18 @@ export default function App(){
     <main>
       <div className="main-content">
         {(pageView==='explore'||pageView==='saved')&&<>
-          <section className="hero">
-            <h1>{pageView==='saved'?'Saved roles':'Contract roles'}</h1><p>{pageView==='saved'?'Your shortlist stays here on this device.':feedScopeText()}</p>
+          {pageView==='explore'&&<NavSlot side="trailing"><span className="freshness-indicator"><span className={stats?.scheduleEnabled?'live-dot':'neutral-dot'}/>Checked {ago(lastChecked)}{stats?.nextRefreshAt?`, next at ${new Date(stats.nextRefreshAt).toLocaleTimeString(undefined,{hour:'numeric',minute:'2-digit'})}`:''}</span></NavSlot>}
+          <section className="ft-head contract-head">
+            <div>
+              <h1>{pageView==='saved'?'Saved roles':'Contract roles'}</h1><p>{pageView==='saved'?'Your shortlist stays here on this device.':feedScopeText()}</p>
+              {pageView==='explore'&&coverageText&&<button type="button" className="coverage-chip" title={coverageText} onClick={()=>changeView('sources')}><Globe2 size={13}/>Coverage incomplete<ArrowUpRight size={12}/></button>}
+            </div>
+            {pageView==='explore'&&<dl className="ft-stats" aria-label="Job feed status">
+              <div><dt>Open roles</dt><dd>{stats?stats.totalJobs.toLocaleString():'—'}</dd></div>
+              <div><dt>New in 24h</dt><dd>{stats?stats.newToday.toLocaleString():'—'}</dd></div>
+              <div title={readableSourcesNote(stats)}><dt>Sources</dt><dd>{stats?stats.healthySources.toLocaleString():'—'}</dd></div>
+            </dl>}
           </section>
-          <section className="status-bar" aria-label="Job feed status"><span className="stat"><b>{stats?stats.totalJobs.toLocaleString():'—'}</b>open roles</span><span className="stat"><b>{stats?stats.newToday.toLocaleString():'—'}</b>new in 24h</span><span className="stat" title={readableSourcesNote(stats)}><b>{stats?stats.healthySources:'—'}</b>readable sources</span><span className="stat"><span className={stats?.scheduleEnabled?'live-dot':'neutral-dot'}/>Checked {ago(lastChecked)}{stats?.nextRefreshAt?`, next at ${new Date(stats.nextRefreshAt).toLocaleTimeString(undefined,{hour:'numeric',minute:'2-digit'})}`:''}</span>{coverageText&&<button type="button" className="coverage-chip" title={coverageText} onClick={()=>changeView('sources')}><Globe2 size={13}/>Coverage incomplete<ArrowUpRight size={12}/></button>}</section>
           <div className="search-mode"><GlassTabs<'keyword'|'describe'> size="sm" aria-label="Search mode" value={mode} onValueChange={setMode} options={[{value:'keyword',label:'Keywords',icon:<Search size={13}/>},{value:'describe',label:'Describe the role',icon:<MessageSquareText size={13}/>}]}/></div>
           <form className="search-bar" onSubmit={e=>{e.preventDefault();setSearch(q);setSearchMode(mode);setSearchLocation(location);setPage(1);}}><label className="keyword-input">{mode==='describe'?<MessageSquareText size={18}/>:<Search size={18}/>}<input ref={searchRef} aria-keyshortcuts="/" value={q} onChange={e=>setQ(e.target.value)} maxLength={mode==='describe'?DESCRIBE_MAX_CHARS:undefined} placeholder={SEARCH_PLACEHOLDER[mode]} aria-label={mode==='describe'?'Describe the role you want':'Search job title, skill, or company'}/><kbd>/</kbd></label><label className="location-input"><MapPin size={18}/><input value={location} onChange={e=>setLocation(e.target.value)} placeholder="City, state, or country" aria-label="Search location"/></label><button className="search-button" type="submit">Find my next role<ArrowRight size={17}/></button></form>
           <div className="category-chips" aria-label="Role category"><span>Category</span>{chips.map(c=><button key={c} aria-pressed={category===c} className={category===c?'chip selected':'chip'} onClick={()=>setCategory(c)}>{category===c&&<motion.span layoutId="chip-pill" className="chip-pill" transition={SPRING}/>}<span className="chip-label">{c||'All roles'}</span></button>)}<PillSelect label="More role categories" hideLabel value={chips.includes(category)?'':category} onChange={setCategory} options={[{value:'',label:'More categories'},...(feed.data?.facets.categories||[]).filter(c=>!chips.includes(c.name)).map(c=>({value:c.name,label:c.name}))]}/></div>

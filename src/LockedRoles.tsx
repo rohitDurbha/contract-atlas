@@ -17,8 +17,6 @@ export function LockedRoles({ section, noun = 'roles' }: { section: 'contract' |
   const next = encodeURIComponent(window.location.pathname + window.location.search);
   const grid = useRef<HTMLDivElement>(null);
   const [cols, setCols] = useState(3);
-  const [veilTop, setVeilTop] = useState(0);
-  const [size, setSize] = useState(0);
   // Whole rows of open roles: two rows of three on a wide screen, and four
   // roles when the grid has one or two columns.
   const open = Math.min(q.data?.shown.length ?? 0, cols * Math.ceil(4 / cols));
@@ -27,34 +25,33 @@ export function LockedRoles({ section, noun = 'roles' }: { section: 'contract' |
   useLayoutEffect(() => {
     const el = grid.current;
     if (!el) return;
-    const measure = () => { setCols(Math.max(1, getComputedStyle(el).gridTemplateColumns.split(' ').filter(Boolean).length)); setSize(el.offsetWidth); };
+    const measure = () => setCols(Math.max(1, getComputedStyle(el).gridTemplateColumns.split(' ').filter(Boolean).length));
     measure();
     const ro = new ResizeObserver(measure);
     ro.observe(el);
     return () => ro.disconnect();
   }, [q.data]);
-  // The veil starts at the first row of hidden cards, so the open roles stay clear.
-  useLayoutEffect(() => {
-    const el = grid.current;
-    if (!el) return;
-    const first = el.children[shown.length] as HTMLElement | undefined;
-    setVeilTop(first ? first.offsetTop : 0);
-  }, [shown.length, cards.length, cols, size]);
   return (
     <div className="locked-roles">
       <div className="job-grid" ref={grid}>
         {shown.map((r, i) => <RoleCard key={`s${i}`} index={i} title={r.title} company={r.company} source={r.source} location={r.location} tags={r.tags.map(t => ({ label: t, remote: t === 'Remote' }))} pay={r.pay} postedAt={r.postedAt} href={r.href} />)}
-        {cards.map((c, i) => <LockedCard key={`h${i}`} index={shown.length + i} widths={WIDTHS[i % WIDTHS.length]} company={c.company} location={c.location} tags={c.tags} pay={c.pay} postedAt={c.postedAt} />)}
       </div>
       {q.data && (
-        <div className="locked-veil" style={{ top: veilTop }}>
-          <div className="locked-panel" role="region" aria-label="Sign up to see every role">
-            <LockKeyhole size={20} strokeWidth={1.75} />
-            <h3>{q.data.total > shown.length ? `${(q.data.total - shown.length).toLocaleString()} more ${noun} are waiting` : `Sign up to see the ${noun}`}</h3>
-            <p>Nautilus is free. Create an account to reveal every title and link, and to connect your AI agent.</p>
-            <div className="locked-actions">
-              <button className="view-pill" onClick={() => void navigate(`/signup?next=${next}`)}>Reveal roles</button>
-              <GlassButton size="sm" onClick={() => void navigate(`/login?next=${next}`)}>Sign in</GlassButton>
+        // The hidden cards fade out inside their own box, so nothing of them
+        // shows past its bottom edge whatever the background behind it.
+        <div className="locked-rest">
+          <div className="job-grid locked-grid" aria-hidden="true">
+            {cards.map((c, i) => <LockedCard key={`h${i}`} index={shown.length + i} widths={WIDTHS[i % WIDTHS.length]} company={c.company} location={c.location} tags={c.tags} pay={c.pay} postedAt={c.postedAt} />)}
+          </div>
+          <div className="locked-veil">
+            <div className="locked-panel" role="region" aria-label="Sign up to see every role">
+              <LockKeyhole size={20} strokeWidth={1.75} />
+              <h3>{q.data.total > shown.length ? `${(q.data.total - shown.length).toLocaleString()} more ${noun} are waiting` : `Sign up to see the ${noun}`}</h3>
+              <p>Nautilus is free. Create an account to reveal every title and link, and to connect your AI agent.</p>
+              <div className="locked-actions">
+                <button className="view-pill" onClick={() => void navigate(`/signup?next=${next}`)}>Reveal roles</button>
+                <GlassButton size="sm" onClick={() => void navigate(`/login?next=${next}`)}>Sign in</GlassButton>
+              </div>
             </div>
           </div>
         </div>

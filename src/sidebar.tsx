@@ -1,8 +1,8 @@
-import { useEffect, useState, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { motion } from 'motion/react';
 import { useQuery } from '@tanstack/react-query';
-import { Activity, Bookmark, CircleHelp, FileText, Globe2, Mail, PanelLeftClose, PanelLeftOpen, RefreshCw, ShieldCheck, TrendingUp } from 'lucide-react';
-import { MENU_EVENT, SPRING, navigate, useMedia, usePath, useStoredFlag, type Section } from './shell';
+import { Activity, Bookmark, CircleHelp, FileText, Globe2, Mail, RefreshCw, ShieldCheck, TrendingUp } from 'lucide-react';
+import { MENU_EVENT, SPRING, navigate, useMedia, usePath, type Section } from './shell';
 import { queryClient } from './prefetch';
 import { useSavedIds } from './saved';
 
@@ -42,16 +42,24 @@ const getJson = async <T,>(path: string): Promise<T> => { const r = await fetch(
 export function Sidebar({ section }: { section: Section }) {
   const path = usePath();
   const isMobile = useMedia('(max-width:900px)');
-  const [collapsed, setCollapsed] = useStoredFlag('atlas-sidebar-collapsed', false);
+  // On a wide screen the sidebar rests as a rail of icons and opens over the
+  // page while the pointer or keyboard focus is inside it.
+  const [hovered, setHovered] = useState(false);
+  const timer = useRef<number | undefined>(undefined);
+  const hover = (on: boolean) => {
+    window.clearTimeout(timer.current);
+    timer.current = window.setTimeout(() => setHovered(on), on ? 70 : 160);
+  };
+  useEffect(() => () => window.clearTimeout(timer.current), []);
   const [open, setOpen] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
   const [saved] = useSavedIds();
-  const slim = collapsed && !isMobile;
+  const slim = !hovered && !isMobile;
   const onContract = section === 'contract';
   const current: ContractView | null = onContract ? viewOf(path) : null;
 
   useEffect(() => { const on = () => setOpen(o => !o); window.addEventListener(MENU_EVENT, on); return () => window.removeEventListener(MENU_EVENT, on); }, []);
-  useEffect(() => setOpen(false), [path]);
+  useEffect(() => { setOpen(false); window.clearTimeout(timer.current); setHovered(false); }, [path]);
 
   // The "Checked" note reads the same cached data the contract page uses.
   const sources = useQuery({ queryKey: ['sources'], queryFn: () => getJson<{ lastCheckedAt?: string | null }[]>('/api/sources'), enabled: onContract, refetchInterval: 60_000 });
@@ -75,7 +83,7 @@ export function Sidebar({ section }: { section: Section }) {
   };
 
   const item = (view: ContractView, icon: ReactNode, label: string, extra?: ReactNode, small = false) => (
-    <button key={view} className={`${small ? 'side-small' : 'nav-item'} ${current === view ? 'active' : ''}`} data-tip={slim ? label : undefined} aria-current={current === view ? 'page' : undefined} onClick={() => go(view)}>
+    <button key={view} className={`${small ? 'side-small' : 'nav-item'} ${current === view ? 'active' : ''}`} aria-current={current === view ? 'page' : undefined} onClick={() => go(view)}>
       {current === view && !small && <motion.span layoutId="side-pill" className="side-pill" transition={SPRING} />}
       {icon}<span className="nav-label">{label}</span>{extra}
     </button>
@@ -84,10 +92,13 @@ export function Sidebar({ section }: { section: Section }) {
   return (
     <>
       {open && isMobile && <div className="mobile-backdrop" onClick={() => setOpen(false)} />}
-      <aside className={`sidebar ${open ? 'open' : ''} ${slim ? 'slim' : ''}`} aria-label="Your tools">
-        <button className="side-small sidebar-toggle" onClick={() => setCollapsed(c => !c)} aria-expanded={!slim} aria-label={slim ? 'Expand the sidebar' : 'Collapse the sidebar'} data-tip={slim ? 'Expand' : undefined}>
-          {slim ? <PanelLeftOpen size={16} /> : <PanelLeftClose size={16} />}<span className="nav-label">Collapse</span>
-        </button>
+      <div className="sidebar-rail">
+      <aside className={`sidebar ${open ? 'open' : ''} ${slim ? 'slim' : 'is-open'}`} aria-label="Your tools"
+        onPointerEnter={e => { if (e.pointerType === 'mouse' && !isMobile) hover(true); }}
+        onPointerLeave={e => { if (e.pointerType === 'mouse' && !isMobile) hover(false); }}
+        onFocus={() => { if (!isMobile) { window.clearTimeout(timer.current); setHovered(true); } }}
+        onBlur={e => { if (!isMobile && !e.currentTarget.contains(e.relatedTarget as Node | null)) hover(false); }}
+        onKeyDown={e => { if (e.key === 'Escape') { (document.activeElement as HTMLElement | null)?.blur(); setHovered(false); } }}>
         <nav aria-label="Contract tools">
           {item('saved', <Bookmark size={18} />, 'Saved roles', saved.length > 0 ? <span className="nav-count">{saved.length}</span> : null)}
           {item('resume', <FileText size={18} />, 'Match my resume')}
@@ -96,16 +107,17 @@ export function Sidebar({ section }: { section: Section }) {
         <div className="sidebar-bottom">
           {item('sources', <Globe2 size={15} />, 'Source directory', undefined, true)}
           {item('activity', <Activity size={15} />, 'Refresh activity', undefined, true)}
-          <button className="side-small" disabled={refreshing} onClick={reload} data-tip={slim ? 'Reload feed' : undefined}><RefreshCw size={15} className={refreshing ? 'spin' : ''} /><span className="nav-label">{refreshing ? 'Loading feed…' : 'Reload feed'}</span></button>
-          <button className="side-small" onClick={info} data-tip={slim ? 'How Nautilus works' : undefined}><CircleHelp size={15} /><span className="nav-label">How Nautilus works</span></button>
+          <button className="side-small" disabled={refreshing} onClick={reload}><RefreshCw size={15} className={refreshing ? 'spin' : ''} /><span className="nav-label">{refreshing ? 'Loading feed…' : 'Reload feed'}</span></button>
+          <button className="side-small" onClick={info}><CircleHelp size={15} /><span className="nav-label">How Nautilus works</span></button>
           {onContract && <p className="side-note nav-label"><span className={overview.data?.scheduleEnabled ? 'live-dot' : 'neutral-dot'} />Checked {ago(lastChecked)}</p>}
           <div className="side-about">
             {([['/privacy', <ShieldCheck size={15} key="p" />, 'Privacy'], ['/contact', <Mail size={15} key="c" />, 'Contact']] as const).map(([href, icon, label]) => (
-              <button key={href} className={`side-small ${path === href ? 'active' : ''}`} aria-current={path === href ? 'page' : undefined} data-tip={slim ? label : undefined} onClick={() => { setOpen(false); void navigate(href); }}>{icon}<span className="nav-label">{label}</span></button>
+              <button key={href} className={`side-small ${path === href ? 'active' : ''}`} aria-current={path === href ? 'page' : undefined} onClick={() => { setOpen(false); void navigate(href); }}>{icon}<span className="nav-label">{label}</span></button>
             ))}
           </div>
         </div>
       </aside>
+      </div>
     </>
   );
 }

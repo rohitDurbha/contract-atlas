@@ -229,7 +229,10 @@ button:focus-visible,a:focus-visible,[role=radio]:focus-visible,[role=tab]:focus
 .redacted.title{height:14px;margin:3px 0 5px;opacity:.18}
 .redacted-mark{background:color-mix(in srgb,var(--deep) 12%,transparent)!important;border-color:transparent!important;filter:blur(1.5px)}
 .view-pill.is-locked{opacity:.45;filter:blur(1px)}
-.locked-veil{position:absolute;left:0;right:0;bottom:0;display:flex;justify-content:center;align-items:flex-start;padding-top:24px;background:linear-gradient(180deg,color-mix(in srgb,var(--c2) 20%,transparent) 0,color-mix(in srgb,var(--c2) 70%,transparent) 30%,var(--c2) 92%);z-index:5;border-radius:24px}
+.locked-rest{position:relative;max-height:470px;overflow:hidden;margin:0 -18px;padding:16px 18px 0}
+.locked-grid{-webkit-mask-image:linear-gradient(180deg,#000 0,rgb(0 0 0/.5) 140px,rgb(0 0 0/.1) 300px,transparent 420px);mask-image:linear-gradient(180deg,#000 0,rgb(0 0 0/.5) 140px,rgb(0 0 0/.1) 300px,transparent 420px)}
+.locked-veil{position:absolute;inset:0;display:flex;justify-content:center;align-items:flex-start;padding:64px 18px 0;z-index:5;pointer-events:none}
+.locked-veil .locked-panel{pointer-events:auto}
 .locked-panel{display:flex;flex-direction:column;align-items:center;gap:10px;max-width:380px;padding:22px 24px;text-align:center;border-radius:24px;border:1px solid var(--glass-line);background:linear-gradient(180deg,var(--glass-fill),var(--glass-fill-2));box-shadow:inset 0 1px 0 var(--glass-hi),0 30px 60px -30px #1f3b5780;backdrop-filter:blur(14px) saturate(1.6)}
 .locked-panel h3{margin:0;font-size:17px;color:var(--deep)}
 .locked-panel p{margin:0;font-size:13px;line-height:1.5;color:var(--muted)}
@@ -300,3 +303,20 @@ button:focus-visible,a:focus-visible,[role=radio]:focus-visible,[role=tab]:focus
 @media(max-width:430px){:root .topnav-links [role=radio],:root .topnav-links button{padding-inline:7px!important;font-size:12.5px!important}:root .topnav{gap:4px}}
 @media(max-width:400px){:root .topnav-links [role=radio],:root .topnav-links [role=radio] *{font-size:12px!important}:root .topnav-links [role=radio]{padding-inline:4px!important}:root .topnav{gap:3px;padding:0 6px!important}:root .topnav .mobile-menu{width:26px;padding:2px}}
 @media(max-width:560px){:root .ft-toolbar{flex-wrap:wrap}:root .ft-toolbar .ft-search-field{order:5;flex:1 1 100%}}
+/* Page headings with their numbers beside them, the same on every feed */
+:root .ft-head{display:flex;flex-wrap:wrap;align-items:flex-end;justify-content:space-between;gap:var(--s4) var(--s6);margin-bottom:var(--s5)}
+:root .ft-stats{display:flex;gap:var(--s6);margin:0}
+:root .ft-stats dt{font-size:11px;font-weight:600;letter-spacing:.08em;text-transform:uppercase;color:var(--muted)}
+:root .ft-stats dd{margin:4px 0 0;min-width:3ch;font-family:var(--serif);font-size:28px;line-height:1.1;color:var(--deep);font-variant-numeric:tabular-nums}
+:root .contract-head .coverage-chip{margin:10px 0 0}
+@media(max-width:600px){:root .ft-stats{gap:var(--s5)}:root .ft-stats dd{font-size:22px}}
+/* The sidebar rests as a rail of icons and opens over the page on hover */
+@media(min-width:901px){
+  .sidebar-rail{position:sticky;top:var(--nav-h);height:calc(100vh - var(--nav-h));width:56px;flex-shrink:0;z-index:35}
+  :root .sidebar-rail>.sidebar{position:absolute!important;inset:0 auto 0 0!important;height:100%;width:56px;overflow:hidden;transition:width .42s linear(0,.0519,.1675,.3051,.4412,.5637,.6678,.7527,.8196,.8711,.9097,.9381,.9586,.973,.983,.9897,.9942,.997,.9988,.9998,1.0003,1.0006,1.0006,1.0006,1),box-shadow .3s ease,border-radius .3s ease}
+  :root .sidebar-rail>.sidebar.is-open{width:228px;border-radius:0 22px 22px 0;background:linear-gradient(180deg,color-mix(in srgb,var(--c2) 70%,transparent),color-mix(in srgb,var(--c2) 56%,transparent))!important;backdrop-filter:blur(22px) saturate(1.7);-webkit-backdrop-filter:blur(22px) saturate(1.7);box-shadow:inset 0 1px 0 var(--glass-hi),inset -1px 0 0 var(--glass-hi),22px 0 48px -26px #0b1a2b73!important}
+  :root[data-theme=dark] .sidebar-rail>.sidebar.is-open{box-shadow:inset 0 1px 0 #ffffff14,inset -1px 0 0 #ffffff12,22px 0 48px -22px #000000b3!important}
+  :root .sidebar-rail .sidebar-bottom,:root .sidebar-rail .side-about{border-color:var(--glass-line)}
+}
+@media(max-width:900px){.sidebar-rail{display:contents}}
+@media(prefers-reduced-motion:reduce){:root .sidebar-rail>.sidebar{transition:none}}
