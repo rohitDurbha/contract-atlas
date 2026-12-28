@@ -278,3 +278,16 @@ button:focus-visible,a:focus-visible,[role=radio]:focus-visible,[role=tab]:focus
 .mcp-panel{max-height:min(640px,calc(100vh - var(--nav-h) - 160px));overflow:auto;overscroll-behavior:contain}
 .mcp-tools li{flex-direction:row;align-items:baseline;gap:8px;padding:6px 10px}
 .mcp-tools span{flex:1;min-width:0}
+
+/* ===== One heading style for the three feeds ===== */
+:root .hero h1,:root .page-heading h1,:root .ft-head h1,:root .sa-hero h1{font-family:var(--serif);font-weight:400;font-size:36px;line-height:1.1;letter-spacing:-.01em;color:var(--deep);margin:var(--s2) 0 0}
+:root .hero p,:root .page-heading p,:root .ft-head p,:root .sa-hero p{margin-top:var(--s2);font-size:14px;line-height:1.6;color:var(--muted)}
+@media(max-width:900px){:root .hero h1,:root .page-heading h1,:root .ft-head h1,:root .sa-hero h1{font-size:30px}:root .hero p,:root .page-heading p,:root .ft-head p,:root .sa-hero p{font-size:13px}}
+
+/* The company-size tabs on Startups. The glass needs room to draw its rim,
+   so nothing clips it, and on phones the same choice is a glass menu. */
+:root .sa-tabs{overflow:visible!important}
+:root .pill-select.sa-segment-menu{display:none!important}
+@media(max-width:767px){:root .sa-tabs{display:none!important}:root .pill-select.sa-segment-menu{display:inline-flex!important}}
+/* Glass controls draw their own focus ring, so the page adds none of its own. */
+[data-glass-host]:focus-visible{outline:none!important}

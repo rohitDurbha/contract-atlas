@@ -23,9 +23,6 @@ function filtersFromUrl(): Filters {
   return { hours: WINDOWS.some(w => w.hours === hours) ? hours : DEFAULT_FILTERS.hours, families, remote: p.get('remote') === '1', query: p.get('q') ?? '' };
 }
 
-const FAMILY_CLASS: Record<FullTimeRole['family'], string> = { Data: 'mint', Analyst: 'sky', Research: 'sand', 'AI/ML': 'coral', Software: 'sage' };
-
-// A role card: what and where on a tinted top, who is hiring underneath.
 // Full-time roles use the same card as contract roles.
 function FullTimeCard({ role, index }: { role: FullTimeRole; index: number }) {
   const tags: RoleTag[] = [{ label: role.family }];
@@ -88,7 +85,7 @@ export default function FullTime() {
                 </section>
                 <section className="filter-section"><h3>Role type and work</h3>
                   <div className="pill-options">
-                    {FAMILIES.map(f => <button type="button" key={f} className={`pill-toggle ${filters.families.includes(f) ? 'on' : ''}`} aria-pressed={filters.families.includes(f)} onClick={() => toggleFamily(f)}>{f}<small>{counts[f]}</small></button>)}
+                    {FAMILIES.filter(f => counts[f] || filters.families.includes(f)).map(f => <button type="button" key={f} className={`pill-toggle ${filters.families.includes(f) ? 'on' : ''}`} aria-pressed={filters.families.includes(f)} onClick={() => toggleFamily(f)}>{f}<small>{counts[f]}</small></button>)}
                     <button type="button" className={`pill-toggle ${filters.remote ? 'on' : ''}`} aria-pressed={filters.remote} onClick={() => setFilters(s => ({ ...s, remote: !s.remote }))}>Remote only</button>
                   </div>
                 </section>

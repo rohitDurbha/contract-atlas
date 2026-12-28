@@ -10,7 +10,7 @@ import { matchResume, MAX_MATCHES, MAX_RESUME_CHARS, MIN_RESUME_CHARS } from './
 import { MAX_DESCRIPTION_CHARS, semanticFeed, type QueryEmbedder } from './semantic-feed.js';
 import type { Job } from '../src/types.js';
 import type { Database } from './database.js';
-import type { FullTimeSnapshot } from './fulltime.js';
+import { ROLE_FAMILIES, type FullTimeSnapshot } from './fulltime.js';
 import { startupCompanies, startupJobs } from './startups/collect.js';
 import { rank } from './relevance.js';
 
@@ -79,7 +79,7 @@ export interface AtlasMcpOptions {
   fulltime?: () => FullTimeSnapshot;
 }
 
-export const FAMILY_NAMES = ['Data', 'Analyst', 'Research', 'AI/ML', 'Software'] as const;
+export const FAMILY_NAMES = ROLE_FAMILIES;
 export const searchFulltimeInput = z.object({
   query: z.string().trim().max(150).optional().describe('Words matched against the title first, then the team, company and location, for example "data engineer remote".'),
   postedWithinHours: z.number().int().min(1).max(168).optional().describe('Only roles posted within this many hours. Defaults to 24. Roles are kept for seven days.'),

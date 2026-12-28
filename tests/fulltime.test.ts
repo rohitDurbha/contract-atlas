@@ -23,9 +23,20 @@ describe('which titles belong in the Full-time tab', () => {
     expect(roleFamily('Backend Engineer')).toBe('Software');
     expect(roleFamily('Engineer, Software II')).toBe('Software');
   });
-  it('drops seniority and non-full-time titles, and unrelated roles', () => {
-    for (const t of ['Senior Data Engineer', 'Sr. Software Engineer', 'Staff Machine Learning Engineer', 'Principal Data Scientist', 'Lead Analyst', 'Engineering Manager, Data', 'Director of Research', 'Software Engineer Intern', 'Head of Data', 'VP Engineering', 'Data Science Internship']) expect(roleFamily(t)).toBeNull();
-    for (const t of ['AI Account Executive', 'Recruiter', 'Product Designer', 'Sales Development Representative']) expect(roleFamily(t)).toBeNull();
+  it('drops seniority and non-full-time titles', () => {
+    for (const t of ['Senior Data Engineer', 'Sr. Software Engineer', 'Staff Machine Learning Engineer', 'Principal Data Scientist', 'Lead Analyst', 'Engineering Manager, Data', 'Director of Research', 'Software Engineer Intern', 'Head of Data', 'VP Engineering', 'Data Science Internship', 'Senior Product Manager', 'Director of Marketing', 'Sales Manager', 'Head of People']) expect(roleFamily(t)).toBeNull();
+  });
+  it('covers the same kinds of work as the contract feed', () => {
+    const cases: [string, string][] = [
+      ['DevOps Engineer', 'Engineering & IT'], ['Site Reliability Engineer', 'Engineering & IT'], ['Founding Engineer', 'Engineering & IT'], ['IT Support Specialist', 'Engineering & IT'], ['QA Engineer', 'Engineering & IT'],
+      ['Product Designer', 'Design & Creative'], ['UX Designer', 'Design & Creative'], ['Copywriter', 'Design & Creative'],
+      ['Product Manager', 'Product'], ['Technical Program Manager', 'Product'], ['Project Coordinator', 'Product'],
+      ['Recruiter', 'Business & Operations'], ['Operations Associate', 'Business & Operations'], ['Customer Success Manager', 'Business & Operations'], ['Executive Assistant', 'Business & Operations'],
+      ['Staff Accountant', 'Finance & Accounting'], ['Tax Associate', 'Finance & Accounting'], ['Payroll Specialist', 'Finance & Accounting'],
+      ['Account Executive', 'Marketing & Sales'], ['Sales Development Representative', 'Marketing & Sales'], ['Growth Marketing Manager', 'Marketing & Sales'], ['Lead Generation Specialist', 'Marketing & Sales'],
+      ['Clinical Research Coordinator', 'Research'], ['Registered Nurse', 'Science & Healthcare'], ['Scientist, Protein Engineering', 'Science & Healthcare'], ['Lab Technician', 'Science & Healthcare'],
+    ];
+    for (const [title, family] of cases) expect([title, roleFamily(title)]).toEqual([title, family]);
   });
 });
 

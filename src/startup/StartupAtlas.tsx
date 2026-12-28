@@ -85,6 +85,7 @@ function FilterBar({ filters, setFilters, count, families, loading, indexOpen, t
         <div className="sa-tabs">
           <GlassTabs<Filters['segment']> size="sm" aria-label="Company group" value={filters.segment} onValueChange={v => set({ segment: v, company: null })} options={SEGMENTS.map(s => ({ value: s.id, label: s.label }))} />
         </div>
+        <PillSelect label="Company group" hideLabel className="sa-segment-menu sa-pill-select" value={filters.segment} onChange={v => set({ segment: v as Filters['segment'], company: null })} options={SEGMENTS.map(s => ({ value: s.id, label: s.label }))} />
         <GlassTabs<'roles' | 'companies'> size="sm" aria-label="Show roles as" value={view} onValueChange={setView} options={[{ value: 'roles', label: 'Roles' }, { value: 'companies', label: 'By company' }]} />
         <GlassButton size="sm" className="sa-index-toggle" iconPosition="start" icon={indexOpen ? <PanelLeftClose size={14} strokeWidth={1.75}/> : <List size={14} strokeWidth={1.75}/>} aria-expanded={indexOpen} onClick={toggleIndex}>{indexOpen ? 'Hide companies' : 'Companies'}</GlassButton>
         {selected && <button className="sa-chip on sa-selected" onClick={() => set({ company: null })} aria-label={`Show every company, not only ${selected.name}`}>{selected.name}<X size={13} strokeWidth={1.75}/></button>}

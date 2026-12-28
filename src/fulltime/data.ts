@@ -1,10 +1,10 @@
 // Shapes and pure helpers for the Full-time tab, kept apart from the component
 // so they can be tested without a browser.
-import type { FullTimeRole, FullTimeSnapshot, RoleFamily } from '../../server/fulltime';
+import { ROLE_FAMILIES, type FullTimeRole, type FullTimeSnapshot, type RoleFamily } from '../../server/fulltime';
 import { rank } from '../../server/relevance';
 export type { FullTimeRole, FullTimeSnapshot, RoleFamily };
 
-export const FAMILIES: RoleFamily[] = ['Data', 'Analyst', 'Research', 'AI/ML', 'Software'];
+export const FAMILIES: RoleFamily[] = [...ROLE_FAMILIES];
 export const WINDOWS = [{ hours: 24, label: 'Last 24 hours' }, { hours: 72, label: 'Last 3 days' }, { hours: 168, label: 'Last 7 days' }] as const;
 export interface Filters { hours: number; families: RoleFamily[]; remote: boolean; query: string }
 export const DEFAULT_FILTERS: Filters = { hours: 24, families: [], remote: false, query: '' };

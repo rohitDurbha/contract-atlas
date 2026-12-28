@@ -1,13 +1,17 @@
 // Full-time roles for the Full-time tab. Every few hours a workflow reads the
 // public job board APIs of Ashby, Greenhouse and Lever for a long list of
-// company boards and keeps entry and mid-level data, analyst, research, AI and
-// ML, and software engineering roles in the United States or remote. The tab
+// company boards and keeps entry and mid-level roles in the United States or
+// remote, across the same kinds of work as the contract feed: software, data,
+// AI and ML, research and analyst roles, engineering and IT, design, product,
+// business and operations, finance, marketing and sales, and science and
+// healthcare. The tab
 // shows the ones posted in the last 24 hours by default. None of this touches
 // the contract feed, which stays contract-only.
 
 export type FullTimeAts = 'ashby' | 'greenhouse' | 'lever';
 export interface FullTimeBoard { ats: FullTimeAts; slug: string; company?: string; misses?: number }
-export type RoleFamily = 'Data' | 'Analyst' | 'Research' | 'AI/ML' | 'Software';
+export const ROLE_FAMILIES = ['Software', 'Data', 'AI/ML', 'Research', 'Analyst', 'Engineering & IT', 'Design & Creative', 'Product', 'Business & Operations', 'Finance & Accounting', 'Marketing & Sales', 'Science & Healthcare'] as const;
+export type RoleFamily = typeof ROLE_FAMILIES[number];
 export interface FullTimeRole {
   id: string;
   ats: FullTimeAts;
@@ -95,20 +99,34 @@ export function boardContracts(board: FullTimeBoard, body: string): BoardContrac
 }
 
 // What the tab is for, in the order a title is classified. AI and ML comes
-// before Software so "ML Engineer" lands in AI/ML, and Research before Data so
-// "Research Scientist" lands in Research.
+// before Software so "ML Engineer" lands in AI/ML, Research before Data so
+// "Research Scientist" lands in Research, Design before Product so "Product
+// Designer" is a design role, and the broad engineering rule comes after the
+// software one.
 const FAMILY_RULES: [RoleFamily, RegExp][] = [
   ['Research', /\bresearch(?:er|ers)?\b/i],
   ['AI/ML', /\bmachine[- ]learning\b|\b(?:ai|ml|ai\/ml|aiml|genai|llm|nlp|computer vision|deep learning)\s*(?:\/\s*ml\s*)?(?:engineer|scientist|developer|specialist|researcher)\b|\bartificial intelligence\b|\bapplied scientist\b/i],
   ['Data', /\bdata (?:engineer|scientist|engineering|science)\b|\banalytics engineer\b/i],
   ['Analyst', /\banalyst\b/i],
   ['Software', /\bsoftware (?:engineer|developer|development engineer)\b|\bswe\b|\b(?:back[- ]?end|front[- ]?end|full[- ]?stack)\s+(?:software\s+)?(?:engineer|developer)\b|\bengineer,?\s+software\b/i],
+  ['Design & Creative', /\b(?:designer|design engineer|ux|ui\/ux|user experience|user interface|graphic|illustrator|animator|creative|copywriter|video editor|videographer|photographer|art director)\b/i],
+  ['Product', /\bproduct (?:manager|owner|management|operations|specialist|associate|analyst|marketing manager)\b|\b(?:program|project) (?:manager|coordinator|associate)\b|\bscrum master\b|\bdelivery manager\b/i],
+  ['Science & Healthcare', /\b(?:scientist|biolog\w*|chemist|chemistry|biochem\w*|lab(?:oratory)? (?:technician|associate|assistant|specialist)|research associate|clinical|nurse|nursing|physician|medical|pharmac\w*|therapist|healthcare|patient|bioinformatic\w*|genomic\w*|microbiolog\w*|toxicolog\w*|regulatory affairs|quality control|veterinar\w*|dental|epidemiolog\w*)\b/i],
+  ['Engineering & IT', /\b(?:devops|site reliability|sre|platform|infrastructure|cloud|security|cybersecurity|network|systems? (?:engineer|administrator|analyst)|sysadmin|it (?:support|specialist|technician|administrator|engineer)|help ?desk|desktop support|technical support|support engineer|solutions? (?:engineer|architect)|sales engineer|qa|quality assurance|test engineer|sdet|automation|firmware|embedded|hardware|electrical|mechanical|manufacturing|process engineer|civil|database administrator|dba|ios|android|mobile|web developer|developer|engineer|technician|architect)\b/i],
+  ['Finance & Accounting', /\b(?:accountant|accounting|finance|financial|fp&a|tax|audit|auditor|payroll|bookkeep\w*|treasury|billing|accounts (?:payable|receivable)|underwrit\w*|actuar\w*|investment|investor relations|credit|controller)\b/i],
+  ['Marketing & Sales', /\b(?:marketing|marketer|growth|seo|sem|content (?:writer|strategist|creator|specialist)|social media|communications|public relations|pr (?:specialist|manager|coordinator)|brand|community|partnerships?|sales|account executive|account manager|business development|bdr|sdr|lead generation|demand generation|go[- ]to[- ]market|gtm|customer acquisition)\b/i],
+  ['Business & Operations', /\b(?:operations|ops|bizops|strategy|strategic|supply chain|logistics|procurement|purchasing|buyer|planner|coordinator|administrator|administrative|office|executive assistant|assistant|recruiter|recruiting|talent|people (?:partner|operations|ops)|human resources|hr|customer success|customer support|support specialist|customer experience|implementation|onboarding|legal|paralegal|counsel|attorney|compliance|policy|specialist|associate|generalist)\b/i],
 ];
 // Seniority and non-full-time words from the search, plus their common forms.
 const EXCLUDED = /\b(?:senior|sr\.?|staff|principal|lead|leader|leads|manager|mgr|director|head of|vp|vice president|chief|intern|interns|internship|co-?op|apprentice|fellowship)\b/i;
 
+// Managers of a product, project, account or campaign are usually mid-level
+// individual roles, so those words do not count as seniority. "Lead
+// generation" is not a lead role either, and a staff accountant is an
+// early-career title.
+const NOT_SENIOR = /\b(?:product|program|project|account|marketing|content|community|social media|customer success|partner(?:ship)?s?|brand|campaign|delivery)\s+manager\b|\blead (?:generation|gen)\b|\bstaff (?:accountant|auditor|nurse|pharmacist|accounting)\b/gi;
 export function roleFamily(title: string): RoleFamily | null {
-  if (EXCLUDED.test(title)) return null;
+  if (EXCLUDED.test(title.replace(NOT_SENIOR, 'role'))) return null;
   for (const [family, rule] of FAMILY_RULES) if (rule.test(title)) return family;
   return null;
 }
