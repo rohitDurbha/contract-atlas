@@ -1,5 +1,5 @@
 {
- "updatedAt": "2026-12-28T08:50:40.904Z",
+ "updatedAt": "2026-12-28T20:19:00.480Z",
  "discoveredAt": "2026-12-27T23:43:41.542Z",
  "boards": [
   {
@@ -5689,7 +5689,8 @@
   },
   {
    "ats": "greenhouse",
-   "slug": "appodeal"
+   "slug": "appodeal",
+   "company": "Appodeal"
   },
   {
    "ats": "greenhouse",
@@ -7905,7 +7906,8 @@
   },
   {
    "ats": "greenhouse",
-   "slug": "concentricadvisors"
+   "slug": "concentricadvisors",
+   "misses": 1
   },
   {
    "ats": "greenhouse",
@@ -7933,7 +7935,8 @@
   },
   {
    "ats": "greenhouse",
-   "slug": "connectwise"
+   "slug": "connectwise",
+   "company": "‎ConnectWise"
   },
   {
    "ats": "greenhouse",
@@ -9249,7 +9252,7 @@
   {
    "ats": "greenhouse",
    "slug": "enterpret",
-   "misses": 1
+   "misses": 2
   },
   {
    "ats": "greenhouse",
@@ -14825,7 +14828,8 @@
   },
   {
    "ats": "greenhouse",
-   "slug": "parallel"
+   "slug": "parallel",
+   "company": "Parallel Systems"
   },
   {
    "ats": "greenhouse",
@@ -19910,7 +19914,7 @@
   {
    "ats": "greenhouse",
    "slug": "zetachain",
-   "misses": 1
+   "misses": 2
   },
   {
    "ats": "greenhouse",
@@ -20449,11 +20453,6 @@
    "ats": "lever",
    "slug": "kobie",
    "company": "Kobie Marketing"
-  },
-  {
-   "ats": "lever",
-   "slug": "kraken123",
-   "misses": 2
   },
   {
    "ats": "lever",
