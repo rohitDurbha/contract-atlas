@@ -23,6 +23,7 @@
     "@tanstack/react-query": "5.104.0",
     "@ui-sdk/core": "0.1.0-beta.13",
     "@ui-sdk/react": "0.1.0-beta.13",
+    "@vercel/analytics": "^2.0.1",
     "cheerio": "1.2.0",
     "drizzle-orm": "0.45.3",
     "fastembed": "3.0.0",

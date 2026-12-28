@@ -2,6 +2,7 @@ import React, { Suspense, lazy, useEffect, type ComponentType } from 'react';
 import { createRoot } from 'react-dom/client';
 import { QueryClientProvider } from '@tanstack/react-query';
 import { MotionConfig } from 'motion/react';
+import { Analytics } from '@vercel/analytics/react';
 import App from './App';
 import { ThemeContext, useThemeState } from './theme';
 import { TopNav, registerSections, useSection, type Section } from './shell';
@@ -58,6 +59,7 @@ function Root() {
         <div className="page-area"><Page section={section} /></div>
       </div>
       <SourceWatcher />
+      <Analytics />
     </ThemeContext.Provider>
   );
 }
