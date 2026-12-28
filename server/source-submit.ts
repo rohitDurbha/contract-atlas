@@ -153,8 +153,13 @@ export function createSourceSubmitHandler(deps: SubmitDeps) {
       const jobs = ((await (await github(`actions/runs/${runId}/jobs`)).json()) as { jobs?: { id: number; steps?: { name: string; conclusion: string | null }[] }[] }).jobs ?? [];
       const job = jobs[0];
       if (!job) return {};
-      const list = (await (await github(`check-runs/${job.id}/annotations`)).json()) as { annotation_level: string; title?: string; message: string }[];
-      const pick = (title: string) => Array.isArray(list) ? list.find(a => a.title === title)?.message : undefined;
+      const res = await github(`check-runs/${job.id}/annotations`);
+      const list = res.ok ? (await res.json()) as { annotation_level: string; title?: string; message: string }[] : [];
+      // A token without the Checks permission reads the same lines from the job log.
+      let log = '';
+      if (!Array.isArray(list) || !list.length) { const l = await github(`actions/jobs/${job.id}/logs`); log = l.ok ? await l.text() : ''; }
+      const fromLog = (level: string) => log.split('\n').map(line => line.match(new RegExp(`##\\[${level}\\](.*)$`))?.[1]?.trim()).find(m => m && !/^Process completed with exit code/.test(m));
+      const pick = (title: string) => (Array.isArray(list) ? list.find(a => a.title === title)?.message : undefined) ?? fromLog(title === 'Added' ? 'notice' : 'error');
       const failedStep = job.steps?.find(st => st.conclusion === 'failure')?.name ?? '';
       const fallback = /Check code/.test(failedStep) ? 'The source was read but did not pass the site\'s own checks, so it was not added.' : /Save/.test(failedStep) ? 'The source passed but could not be saved. Try again in a few minutes.' : undefined;
       return { notice: pick('Added'), error: pick('Not added') ?? fallback };

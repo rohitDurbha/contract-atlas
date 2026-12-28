@@ -318,6 +318,15 @@ describe('the Add a source endpoints', () => {
     const waiting = await (await handle(req('/api/sources/status?id=ffffffffffffffffffffffff'), { accounts: true, user: 'u1' })).json();
     expect(waiting.state).toBe('waiting');
     expect((await handle(req('/api/sources/status?id=../etc'), { accounts: true, user: 'u1' })).status).toBe(404);
+    // Without the Checks permission the reason comes from the job log.
+    const logOnly = (async (u: string) => {
+      const path = u.replace('https://api.github.com/repos/rohitdurbha/contract-atlas/', '');
+      if (path.startsWith('check-runs/')) return new Response('{}', { status: 403 });
+      if (path === 'actions/jobs/99/logs') return new Response('2026-12-28T10:00:00Z ##[error]The board has no open roles right now.\n2026-12-28T10:00:01Z ##[error]Process completed with exit code 2.', { status: 200 });
+      return new Response(JSON.stringify(responses[path] ?? {}), { status: 200 });
+    }) as unknown as typeof fetch;
+    const viaLog = createSourceSubmitHandler({ env: { GITHUB_DISPATCH_TOKEN: 'tok' }, fetch: logOnly });
+    expect(await (await viaLog(req(`/api/sources/status?id=${id}`), { accounts: true, user: 'u1' })).json()).toEqual({ state: 'failed', message: 'The board has no open roles right now.' });
   });
 });
 
