@@ -26,6 +26,7 @@
     "fastembed": "3.0.0",
     "hono": "4.13.12",
     "lucide-react": "1.49.0",
+    "motion": "^12.43.0",
     "onnxruntime-web": "1.31.1",
     "pdfjs-dist": "6.5.438",
     "react": "19.3.0",

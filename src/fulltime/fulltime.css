@@ -1,43 +1,76 @@
-/* Colour tokens were generated from the original palette. Each light value has a dark
-   counterpart with its lightness inverted in OKLab, so contrast holds in both. */
-:root{--ft1:#f7f8f5;--ft2:#49613f;--ft3:#dfe6d4;--ft4:#ffffff;--ft5:#6c7657;--ft6:#4b5e3f;--ft7:#6a735f;--ft8:#e1e6d9;--ft9:#b8c6a8;--ft10:#47633208;--ft11:#536d40;--ft12:#6b735a;--ft13:#e9ede2;--ft14:#597b37;--ft15:#6b735e}
-:root[data-theme=dark]{--ft1:#10100f;--ft2:#869c7d;--ft3:#2c3025;--ft4:#0c0c0c;--ft5:#7d866b;--ft6:#8a9c80;--ft7:#7f8675;--ft8:#2c2f27;--ft9:#404a34;--ft10:#00000012;--ft11:#7d946d;--ft12:#808771;--ft13:#282a23;--ft14:#718e55;--ft15:#7f8674}
-.ft-shell{min-height:100vh;background:var(--ft1)}
-.ft-shell .topbar{position:sticky;top:0;z-index:5}
-.ft-back{display:flex;align-items:center;gap:8px;font-size:12px;font-weight:600;color:var(--ft2)}
-.ft-back:hover{color:var(--green)}
-.ft-summary{grid-template-columns:repeat(5,1fr)}
-.ft-toolbar{display:flex;align-items:center;justify-content:space-between;gap:16px;flex-wrap:wrap}
-.ft-search{display:flex;align-items:center;gap:10px;border:1px solid var(--ft3);background:var(--ft4);border-radius:var(--r-md);padding:11px 13px;width:min(380px,100%);color:var(--ft5)}
-.ft-search input{font-size:12px;width:100%;min-width:0;border:none;outline:none;background:none;color:var(--ft6)}
-.ft-windows{display:flex;gap:7px;flex-wrap:wrap}
-.category-chips .chip small{font-size:11px;color:var(--ft7);margin-left:2px}
-.ft-list{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:12px}
-.ft-row{display:flex;justify-content:space-between;gap:20px;border:1px solid var(--ft8);background:var(--ft4);border-radius:var(--r-lg);padding:18px 20px;transition:border-color .2s,box-shadow .2s}
-.ft-row:hover{border-color:var(--ft9);box-shadow:0 6px 20px var(--ft10)}
-.ft-row-main{min-width:0}
-.ft-company{font-size:12px;font-weight:600;color:var(--ft11);display:flex;align-items:center;gap:8px}
-.ft-company span{font-size:11px;font-weight:500;color:var(--ft12);border:1px solid var(--ft13);border-radius:var(--r-sm);padding:2px 5px}
-.ft-row h3{font-family:var(--sans);font-size:14px;font-weight:600;letter-spacing:-.3px;line-height:1.5;margin:6px 0 8px}
-.ft-row h3 a:hover{color:var(--ft14)}
-.ft-meta{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
-.ft-meta .job-location{margin-right:4px}
-.ft-row-side{display:flex;flex-direction:column;align-items:flex-end;justify-content:space-between;gap:8px;flex-shrink:0;text-align:right}
-.ft-row-side strong{font-size:12px;font-weight:600;color:var(--ft11);max-width:200px}
-.ft-row-side>span{font-size:11px;color:var(--ft15);display:flex;align-items:center;gap:5px}
-@media (max-width:760px){.ft-summary{grid-template-columns:repeat(2,1fr);row-gap:18px}.ft-row{flex-direction:column}.ft-row-side{align-items:flex-start;flex-direction:row;flex-wrap:wrap;align-items:center}.ft-shell .topbar{padding:0 18px}.ft-main{padding:24px 18px}}
+/* Full-time tab. Built on the site tokens in styles.css, plus a soft tint per
+   role type so a grid of cards can be scanned by kind at a glance. */
+:root{
+  --tint-mint:#e7f2e4;--tint-sky:#e4eef7;--tint-sand:#f5eedf;--tint-coral:#f8e6e0;--tint-sage:#eaefe2;
+  --tint-ink:#24302a;
+}
+:root[data-theme=dark]{
+  --tint-mint:#13221b;--tint-sky:#121d2b;--tint-sand:#231e14;--tint-coral:#26171a;--tint-sage:#171c22;
+  --tint-ink:#e6ebf2;
+}
+.ft-shell{min-height:100vh}
+.ft-main{padding-top:var(--s5)}
 
-/* The title link covers the whole row, so any part of a row opens the role. */
-.ft-row{position:relative;cursor:pointer}
-.ft-row h3 a::after{content:'';position:absolute;inset:0;border-radius:inherit}
-.ft-row .details-button{position:relative;z-index:1}
-.ft-row:focus-within{border-color:var(--ft9)}
-.ft-skeleton{height:104px;cursor:default;animation:pulse 1.2s ease infinite}
-.ft-skeleton>div{height:14px;width:40%;background:var(--ft13);border-radius:var(--r-sm)}
-.ft-skeleton>div+div{width:12%}
-.ft-more{display:block;margin:var(--s4) auto 0;height:36px;padding:0 var(--s4);border:1px solid var(--ft3);border-radius:var(--r-md);background:var(--ft4);font-size:13px;font-weight:500;color:var(--ft6)}
-.ft-more:hover{border-color:var(--ft9)}
-.ft-search{height:36px;padding:0 13px}
-.ft-search input{font-size:14px}
-.ft-shell .page-heading h1 em{font-style:italic}
-.ft-shell main{margin-left:0}
+/* Heading with the three numbers that matter */
+.ft-head{display:flex;flex-wrap:wrap;align-items:flex-end;justify-content:space-between;gap:var(--s4) var(--s6);margin-bottom:var(--s5)}
+.ft-head h1{font-family:var(--serif);font-weight:400;font-size:40px;line-height:1.1;letter-spacing:-.01em;color:var(--deep)}
+.ft-head h1 em{font-style:italic;color:var(--green)}
+.ft-head p{margin-top:var(--s2);font-size:14px;color:var(--muted)}
+.ft-stats{display:flex;gap:var(--s6);margin:0}
+.ft-stats dt{font-size:11px;font-weight:600;letter-spacing:.08em;text-transform:uppercase;color:var(--muted)}
+.ft-stats dd{margin:4px 0 0;min-width:3ch;font-family:var(--serif);font-size:28px;line-height:1.1;color:var(--deep);font-variant-numeric:tabular-nums}
+
+/* Filters beside the results, hidden with one button */
+.ft-layout{display:grid;grid-template-columns:200px minmax(0,1fr);gap:var(--s5);align-items:start}
+.ft-layout.filters-hidden{grid-template-columns:minmax(0,1fr)}
+.ft-filters{position:sticky;top:72px}
+.ft-group{border:0;margin:0 0 var(--s5);padding:0}
+.ft-group legend{margin-bottom:var(--s2);font-size:11px;font-weight:600;letter-spacing:.08em;text-transform:uppercase;color:var(--muted)}
+.ft-option{display:flex;align-items:center;gap:8px;height:30px;font-size:13px;color:var(--deep);cursor:pointer}
+.ft-option input{accent-color:var(--green);width:15px;height:15px;margin:0}
+.ft-option span{margin-left:auto;font-size:12px;color:var(--muted);font-variant-numeric:tabular-nums}
+.ft-toolbar{display:flex;align-items:center;gap:var(--s3);margin-bottom:var(--s4)}
+.ft-search{flex:1;min-width:0;display:flex;align-items:center;gap:8px;height:36px;padding:0 10px 0 12px;border:1px solid var(--border);border-radius:var(--r-md);background:var(--paper);color:var(--muted);transition:border-color .15s}
+.ft-search:focus-within{border-color:var(--green)}
+.ft-search input{flex:1;min-width:0;border:0;outline:0;background:none;font:inherit;font-size:14px;color:var(--deep)}
+.ft-search button{display:grid;place-items:center;color:var(--muted)}
+.ft-count{min-width:8ch;text-align:right;font-size:13px;color:var(--muted);white-space:nowrap;font-variant-numeric:tabular-nums}
+
+/* Card grid: three across beside the filters, four once they are hidden */
+.ft-grid{--cols:3;display:grid;grid-template-columns:repeat(var(--cols),minmax(0,1fr));gap:var(--s4);list-style:none;margin:0;padding:0}
+.filters-hidden .ft-grid{--cols:4}
+@media(max-width:1199px){.ft-grid{--cols:2}.filters-hidden .ft-grid{--cols:3}}
+@media(max-width:900px){.ft-layout{display:block}.ft-grid,.filters-hidden .ft-grid{--cols:2}.ft-filters{position:static;margin-bottom:var(--s4);padding:var(--s4);border:1px solid var(--border);border-radius:var(--r-lg);background:var(--paper)}}
+@media(max-width:600px){.ft-grid,.filters-hidden .ft-grid{--cols:1}.ft-head h1{font-size:32px}.ft-stats{gap:var(--s5)}.ft-stats dd{font-size:22px}}
+
+.ft-card{display:flex;flex-direction:column;border:1px solid var(--border);border-radius:var(--r-lg);background:var(--paper);overflow:hidden;transition:border-color .2s,box-shadow .2s;will-change:transform}
+.ft-card:hover{border-color:var(--green);box-shadow:0 10px 28px #0000001a}
+.ft-card-top{position:relative;flex:1;display:flex;flex-direction:column;gap:var(--s2);padding:var(--s4);color:var(--tint-ink)}
+.ft-card-top.mint{background:var(--tint-mint)}.ft-card-top.sky{background:var(--tint-sky)}.ft-card-top.sand{background:var(--tint-sand)}.ft-card-top.coral{background:var(--tint-coral)}.ft-card-top.sage{background:var(--tint-sage)}
+.ft-card-where{display:flex;justify-content:space-between;gap:var(--s2);font-size:12px;opacity:.78}
+.ft-card-where span{display:flex;align-items:center;gap:4px;min-width:0}
+.ft-card-loc{overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+.ft-card-age{flex-shrink:0}
+.ft-card-pay{align-self:flex-start;padding:2px 7px;border-radius:var(--r-sm);background:var(--paper);font-size:12px;font-weight:600;color:var(--deep)}
+.ft-card h3{margin:0;font-family:var(--sans);font-size:16px;font-weight:600;line-height:1.3;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.ft-card h3 a{color:inherit;text-decoration:none}
+/* The title link covers the card, so any part of it opens the role. */
+.ft-card h3 a::after{content:'';position:absolute;inset:0;z-index:0}
+.ft-card-tags{display:flex;flex-wrap:wrap;gap:6px;margin-top:auto;padding-top:var(--s1)}
+.ft-card-tags span{max-width:100%;padding:3px 8px;border-radius:999px;background:var(--paper);font-size:11px;font-weight:500;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;opacity:.92}
+.ft-card-bottom{position:relative;display:flex;align-items:center;gap:var(--s2);padding:var(--s3) var(--s4);border-top:1px solid var(--border)}
+.ft-mark{flex-shrink:0;display:grid;place-items:center;width:30px;height:30px;border-radius:var(--r-md);background:var(--lime);color:var(--deep);font-size:13px;font-weight:700}
+.ft-card-company{display:flex;flex-direction:column;min-width:0;line-height:1.25}
+.ft-card-company strong{font-size:13px;font-weight:600;color:var(--deep);overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+.ft-card-company small{font-size:11px;color:var(--muted)}
+.ft-apply{position:relative;z-index:1;margin-left:auto;display:inline-flex;align-items:center;gap:4px;height:30px;padding:0 12px;border-radius:999px;background:var(--green);color:var(--paper);font-size:12px;font-weight:600;text-decoration:none;transition:transform .15s}
+.ft-apply:hover{transform:translateY(-1px)}
+
+/* Placeholders shaped like the cards */
+.ft-skeleton .ft-card-top{min-height:150px;background:var(--border)}
+.ft-skeleton span{display:block;height:12px;border-radius:var(--r-sm);background:var(--paper);opacity:.6;animation:pulse 1.2s ease infinite}
+.ft-skeleton .ft-card-top span:nth-child(2){width:80%;height:16px}
+.ft-skeleton .ft-card-top span:nth-child(3){width:50%}
+.ft-skeleton .ft-card-bottom span{width:60%;background:var(--border)}
+.ft-more{display:block;margin:var(--s5) auto 0;height:36px;padding:0 var(--s4);border:1px solid var(--border);border-radius:var(--r-md);background:var(--paper);font-size:13px;font-weight:500;color:var(--deep);transition:border-color .15s}
+.ft-more:hover{border-color:var(--green)}

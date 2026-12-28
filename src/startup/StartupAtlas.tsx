@@ -1,11 +1,13 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { useQuery } from '@tanstack/react-query';
-import { ArrowLeft, ArrowUpRight, Building2, Command, MapPin, Moon, Search, Sun, X } from 'lucide-react';
+import { AnimatePresence, motion } from 'motion/react';
+import { ArrowUpRight, Building2, ChevronDown, Command, Info, List, PanelLeftClose, Search, X } from 'lucide-react';
 import {
   EMPTY_FILTERS, FAMILIES, SEGMENTS, family, filterJobs, fuzzy, inSegment, payLabel, relative,
   type Family, type Filters, type StartupCompany, type StartupJob, type StartupOverview,
 } from './data';
-import { useTheme, type Theme } from '../theme';
+import { useTheme } from '../theme';
+import { SOFT, SPRING, TopNav, useMedia, useStoredFlag } from '../shell';
 import './startup.css';
 
 async function get<T>(path: string): Promise<T> {
@@ -36,62 +38,40 @@ function filtersToUrl(f: Filters) {
   history.replaceState(null, '', u);
 }
 
-function Topbar({ theme, toggleTheme, openPalette }: { theme: Theme; toggleTheme: () => void; openPalette: () => void }) {
-  return (
-    <header className="sa-top">
-      <a className="sa-wordmark" href="/" aria-label="Job Atlas home">Job <em>Atlas</em></a>
-      <nav className="sa-switch" aria-label="Atlas sections">
-        <a href="/">Contract</a>
-        <a href="/fulltime">Full-time</a>
-        <a href="/startups" aria-current="page">Startups</a>
-      </nav>
-      <div className="sa-top-actions">
-        <button className="sa-search-trigger" onClick={openPalette} aria-label="Search companies and roles">
-          <Search size={15} strokeWidth={1.5} /><span>Search</span><kbd><Command size={11} strokeWidth={1.5} />K</kbd>
-        </button>
-        <button className="sa-icon" onClick={toggleTheme} aria-label={`Switch to ${theme === 'dark' ? 'light' : 'dark'} mode`}>
-          {theme === 'dark' ? <Sun size={16} strokeWidth={1.5} /> : <Moon size={16} strokeWidth={1.5} />}
-        </button>
-      </div>
-    </header>
-  );
+// A small label that appears on hover or keyboard focus, so long company
+// descriptions stay out of the way until they are wanted.
+function Tip({ text, children }: { text: string; children: ReactNode }) {
+  return <span className="sa-tip" tabIndex={0} aria-label={text} onClick={e => e.stopPropagation()}>{children}<span className="sa-tip-body" role="tooltip">{text}</span></span>;
 }
 
 function Hero({ overview, hiring, loading }: { overview?: StartupOverview; hiring: number; loading: boolean }) {
-  const month = new Date().toLocaleString('en-US', { month: 'short', year: 'numeric' }).toUpperCase();
   const remoteShare = overview && overview.roles ? Math.round((overview.remoteRoles / overview.roles) * 100) : 0;
   // Numbers stay blank until they arrive, so nothing reads as zero while loading.
   const value = (n: number, suffix = '') => (overview && !loading ? `${n.toLocaleString()}${suffix}` : '—');
   return (
     <section className="sa-hero">
-      <div className="sa-hero-copy">
-        <p className="sa-eyebrow">Startups · {month}</p>
-        <h1>Open roles at the startups growing <em>fastest.</em></h1>
-        <p className="sa-lede">
-          {overview
-            ? <>Read straight from each company’s public job board. {overview.updatedAt ? <>Checked {relative(overview.updatedAt)} ago.</> : <>The first check is still on its way.</>}</>
-            : <>Reading each company’s public job board.</>}
-        </p>
-      </div>
+      <h1>Roles at the startups growing <em>fastest.</em></h1>
       <dl className="sa-stats">
         <div><dt>Open roles</dt><dd className="sa-num">{value(overview?.roles ?? 0)}</dd></div>
-        <div><dt>Companies hiring</dt><dd className="sa-num">{value(hiring)}{overview && !loading && <span className="sa-of">/{overview.companies}</span>}</dd></div>
-        <div><dt>Remote friendly</dt><dd className="sa-num">{value(remoteShare, '%')}</dd></div>
+        <div><dt>Hiring</dt><dd className="sa-num">{value(hiring)}{overview && !loading && <span className="sa-of">/{overview.companies}</span>}</dd></div>
+        <div><dt>Remote</dt><dd className="sa-num">{value(remoteShare, '%')}</dd></div>
       </dl>
     </section>
   );
 }
 
-function FilterBar({ filters, setFilters, count, families, loading }: { filters: Filters; setFilters: (f: Filters) => void; count: number; families: [Family, number][]; loading: boolean }) {
+function FilterBar({ filters, setFilters, count, families, loading, indexOpen, toggleIndex, selected }: { filters: Filters; setFilters: (f: Filters) => void; count: number; families: [Family, number][]; loading: boolean; indexOpen: boolean; toggleIndex: () => void; selected?: StartupCompany }) {
   const set = (patch: Partial<Filters>) => setFilters({ ...filters, ...patch });
   return (
     <div className="sa-filters" role="region" aria-label="Filters">
       <div className="sa-tabs" role="tablist" aria-label="Company group">
         {SEGMENTS.map(s => (
-          <button key={s.id} role="tab" aria-selected={filters.segment === s.id} className={filters.segment === s.id ? 'on' : ''} onClick={() => set({ segment: s.id, company: null })}>{s.label}</button>
+          <button key={s.id} role="tab" aria-selected={filters.segment === s.id} className={filters.segment === s.id ? 'on' : ''} onClick={() => set({ segment: s.id, company: null })}>{filters.segment === s.id && <motion.span layoutId="sa-tab-pill" className="sa-tab-pill" transition={SPRING} />}<span>{s.label}</span></button>
         ))}
       </div>
       <div className="sa-filter-row">
+        <button className={`sa-chip sa-index-toggle ${indexOpen ? 'on' : ''}`} aria-expanded={indexOpen} onClick={toggleIndex}>{indexOpen ? <PanelLeftClose size={14} strokeWidth={1.75}/> : <List size={14} strokeWidth={1.75}/>}Companies</button>
+        {selected && <button className="sa-chip on sa-selected" onClick={() => set({ company: null })} aria-label={`Show every company, not only ${selected.name}`}>{selected.name}<X size={13} strokeWidth={1.75}/></button>}
         <label className="sa-inline-search">
           <Search size={15} strokeWidth={1.5} aria-hidden="true" />
           <input value={filters.query} onChange={e => set({ query: e.target.value })} placeholder="Filter by title, team, place or company" aria-label="Filter roles" />
@@ -114,66 +94,26 @@ function FilterBar({ filters, setFilters, count, families, loading }: { filters:
   );
 }
 
-function Directory({ companies, selected, onSelect, segment, loading }: { companies: StartupCompany[]; selected: string | null; onSelect: (id: string | null) => void; segment: Filters['segment']; loading: boolean }) {
-  const visible = companies.filter(c => inSegment(c, segment));
-  const groups = segment === 'fastest'
-    ? [['Fastest 32', [...visible].sort((a, b) => a.fastestRank! - b.fastestRank!)] as const]
-    : [...TIER_ORDER.map(t => [`${t} people`, visible.filter(c => c.tier === t).sort((a, b) => b.roleCount - a.roleCount || a.name.localeCompare(b.name))] as const),
-       ['Fastest 32 only', visible.filter(c => !c.tier).sort((a, b) => b.roleCount - a.roleCount)] as const].filter(([, list]) => list.length);
+// A compact index of companies with their role counts. It is hidden until
+// asked for, and each company's description waits in a tooltip.
+function CompanyIndex({ companies, counts, selected, onSelect, segment }: { companies: StartupCompany[]; counts: Map<string, number>; selected: string | null; onSelect: (id: string | null) => void; segment: Filters['segment'] }) {
+  const list = companies.filter(c => inSegment(c, segment)).sort((a, b) => (counts.get(b.id) ?? 0) - (counts.get(a.id) ?? 0) || a.name.localeCompare(b.name));
   return (
-    <aside className="sa-directory" aria-label="Companies">
-      <div className="sa-dir-head">
-        <span className="sa-label">Companies{loading ? '' : ` · ${visible.length}`}</span>
-        {selected && <button className="sa-link" onClick={() => onSelect(null)}>Show all</button>}
-      </div>
-      <div className="sa-dir-scroll">
-        {loading && <ul className="sa-dir-skeleton" aria-hidden="true">{Array.from({ length: 10 }, (_, i) => <li key={i}><span /><span /></li>)}</ul>}
-        {groups.map(([label, list]) => (
-          <section key={label}>
-            <h3 className="sa-label">{label}<span className="sa-num">{list.length}</span></h3>
-            <ul>
-              {list.map(c => (
-                <li key={c.id}>
-                  <button className={selected === c.id ? 'sa-co on' : 'sa-co'} aria-pressed={selected === c.id} onClick={() => onSelect(selected === c.id ? null : c.id)}>
-                    <span className="sa-co-name">{c.fastestRank && segment !== 'fastest' && <span className="sa-co-rank sa-num">#{c.fastestRank}</span>}{c.name}</span>
-                    <span className="sa-co-focus">{c.focus}</span>
-                    <span className={c.roleCount ? 'sa-co-count sa-num' : 'sa-co-count sa-num muted'}>{c.roleCount || (c.status === 'pending' ? '…' : '0')}</span>
-                  </button>
-                </li>
-              ))}
-            </ul>
-          </section>
-        ))}
-      </div>
-    </aside>
-  );
-}
-
-function CompanyChips({ companies, selected, onSelect, segment }: { companies: StartupCompany[]; selected: string | null; onSelect: (id: string | null) => void; segment: Filters['segment'] }) {
-  const list = companies.filter(c => inSegment(c, segment) && c.roleCount > 0).sort((a, b) => b.roleCount - a.roleCount);
-  return (
-    <div className="sa-co-chips" aria-label="Companies">
-      <button className={!selected ? 'sa-chip on' : 'sa-chip'} onClick={() => onSelect(null)}>All</button>
-      {list.map(c => <button key={c.id} className={selected === c.id ? 'sa-chip on' : 'sa-chip'} onClick={() => onSelect(c.id)}>{c.name}<span className="sa-num">{c.roleCount}</span></button>)}
-    </div>
-  );
-}
-
-function CompanyCard({ company, onClear }: { company: StartupCompany; onClear: () => void }) {
-  return (
-    <div className="sa-company-card">
-      <div>
-        <p className="sa-label sa-company-kicker">{company.fastestRank ? `#${company.fastestRank} fastest growing` : ''}{company.fastestRank && company.tier ? ' · ' : ''}{company.tier ? `${company.tier} people` : ''}</p>
-        <h2>{company.name}</h2>
-        <p>{company.breakoutFocus ?? company.focus}</p>
-        <p className="sa-company-meta"><MapPin size={12} strokeWidth={1.5} />{company.location}{company.ats ? ` · via ${company.ats}` : ''}</p>
-        {company.roleCount === 0 && company.message && <p className="sa-company-note">{company.message}</p>}
-      </div>
-      <div className="sa-company-actions">
-        {(company.boardUrl || company.careersUrl) && <a className="sa-button" href={company.boardUrl ?? company.careersUrl!} target="_blank" rel="noreferrer">{company.boardUrl ? 'Job board' : 'Careers page'}<ArrowUpRight size={14} strokeWidth={1.5} /></a>}
-        <button className="sa-link" onClick={onClear}><ArrowLeft size={14} strokeWidth={1.5} />All companies</button>
-      </div>
-    </div>
+    <motion.aside className="sa-index" aria-label="Companies" initial={{ opacity: 0, x: -20 }} animate={{ opacity: 1, x: 0 }} exit={{ opacity: 0, x: -20, transition: { duration: 0.15 } }} transition={SPRING}>
+      <ul>
+        {list.map(c => {
+          const n = counts.get(c.id) ?? 0;
+          return (
+            <li key={c.id}>
+              <button className={selected === c.id ? 'sa-index-item on' : 'sa-index-item'} aria-pressed={selected === c.id} disabled={!n && selected !== c.id} onClick={() => onSelect(selected === c.id ? null : c.id)} title={c.breakoutFocus ?? c.focus}>
+                <span className="sa-index-name">{c.name}</span>
+                <span className="sa-index-count sa-num">{n || '·'}</span>
+              </button>
+            </li>
+          );
+        })}
+      </ul>
+    </motion.aside>
   );
 }
 
@@ -182,11 +122,11 @@ function JobRow({ job, company, showCompany }: { job: StartupJob; company?: Star
     <li>
       <a className="sa-row" href={job.url} target="_blank" rel="noreferrer">
         <span className="sa-row-title">
-          <strong>{job.title}</strong>
-          <span>{showCompany && company ? <>{company.name}{job.team ? ' · ' : ''}</> : null}{job.team}</span>
+          <span className="sa-row-name">{job.title}</span>
+          {(job.team || (showCompany && company)) && <span className="sa-row-team">{showCompany && company ? <>{company.name}{job.team ? ' · ' : ''}</> : null}{job.team}</span>}
         </span>
         <span className="sa-row-place">{job.remote && <span className="sa-pill">Remote</span>}<span className="sa-row-loc">{job.location}</span></span>
-        <span className="sa-row-type">{job.employmentType ?? '—'}</span>
+        <span className="sa-row-type">{job.employmentType ?? ''}</span>
         <span className="sa-row-pay sa-num">{payLabel(job)}</span>
         <span className="sa-row-age sa-num" title={job.postedAt ? new Date(job.postedAt).toLocaleDateString() : 'Posting date not listed'}>{relative(job.postedAt ?? job.firstSeenAt)}</span>
         <span className="sa-row-go" aria-hidden="true"><ArrowUpRight size={16} strokeWidth={1.5} /></span>
@@ -196,54 +136,61 @@ function JobRow({ job, company, showCompany }: { job: StartupJob; company?: Star
   );
 }
 
-function JobList({ jobs, companies, selected, onSelect }: { jobs: StartupJob[]; companies: Map<string, StartupCompany>; selected: string | null; onSelect: (id: string) => void }) {
-  const [open, setOpen] = useState<Set<string>>(new Set());
-  const [limit, setLimit] = useState(30);
-  useEffect(() => setLimit(30), [jobs]);
-  if (selected) {
-    return <ul className="sa-rows">{jobs.map(j => <JobRow key={j.id} job={j} company={companies.get(j.companyId)} showCompany={false} />)}</ul>;
-  }
+const LOGO_TONES = ['mint', 'sky', 'sand', 'coral', 'sage'];
+function tone(name: string) { let h = 0; for (const ch of name) h = (h * 31 + ch.charCodeAt(0)) >>> 0; return LOGO_TONES[h % LOGO_TONES.length]; }
+
+// Companies as an accordion. Each closed row already says how many roles a
+// company has and in which teams, so finding a company needs no scrolling
+// through its roles, and opening one shows every role at once.
+function CompanyList({ jobs, companies, open, toggle, expandAll, rankFirst }: { jobs: StartupJob[]; companies: Map<string, StartupCompany>; open: Set<string>; toggle: (id: string) => void; expandAll: boolean; rankFirst: boolean }) {
   const groups = new Map<string, StartupJob[]>();
   for (const j of jobs) groups.set(j.companyId, [...(groups.get(j.companyId) ?? []), j]);
-  const ordered = [...groups.entries()];
+  // Most roles first, or growth rank on the Fastest 32 tab.
+  const ordered = [...groups.entries()].sort(([a, x], [b, y]) => {
+    const ra = companies.get(a)?.fastestRank, rb = companies.get(b)?.fastestRank;
+    return rankFirst && ra && rb ? ra - rb : y.length - x.length;
+  });
+  const [limit, setLimit] = useState(40);
+  useEffect(() => setLimit(40), [jobs]);
   return (
-    <div className="sa-groups">
+    <div className="sa-accordion">
       {ordered.slice(0, limit).map(([id, list]) => {
         const c = companies.get(id);
-        const expanded = open.has(id);
-        const shown = expanded ? list : list.slice(0, 3);
+        const isOpen = expandAll || open.has(id);
+        const teams = new Map<string, number>();
+        for (const j of list) teams.set(family(j), (teams.get(family(j)) ?? 0) + 1);
+        const topTeams = [...teams.entries()].sort((a, b) => b[1] - a[1]).slice(0, 3);
+        const remote = list.filter(j => j.remote).length;
         return (
-          <section key={id} className="sa-group">
-            <header>
-              <button className="sa-group-name" onClick={() => onSelect(id)}>{c?.name ?? id}<span className="sa-num">{list.length}</span></button>
-              <span className="sa-group-focus">{c?.focus}</span>
-            </header>
-            <ul className="sa-rows">{shown.map(j => <JobRow key={j.id} job={j} company={c} showCompany={false} />)}</ul>
-            {list.length > 3 && (
-              <button className="sa-more" onClick={() => setOpen(prev => { const next = new Set(prev); if (expanded) next.delete(id); else next.add(id); return next; })}>
-                {expanded ? 'Show fewer' : `+${list.length - 3} more ${list.length - 3 === 1 ? 'role' : 'roles'}`}
-              </button>
-            )}
+          <section key={id} className={`sa-company ${isOpen ? 'open' : ''}`}>
+            <button className="sa-company-head" aria-expanded={isOpen} onClick={() => toggle(id)}>
+              <span className={`sa-logo ${tone(c?.name ?? id)}`} aria-hidden="true">{(c?.name ?? id).slice(0, 1)}</span>
+              <span className="sa-company-name">{c?.name ?? id}</span>
+              {c?.fastestRank && <span className="sa-rank-tag sa-num">#{c.fastestRank}</span>}
+              {c && <Tip text={`${c.breakoutFocus ?? c.focus} · ${c.location}`}><Info size={14} strokeWidth={1.75} /></Tip>}
+              <span className="sa-company-teams">{topTeams.map(([t, n]) => <span key={t}>{t} <b className="sa-num">{n}</b></span>)}{remote > 0 && <span>Remote <b className="sa-num">{remote}</b></span>}</span>
+              <span className="sa-company-count sa-num">{list.length}<small>{list.length === 1 ? 'role' : 'roles'}</small></span>
+              <motion.span className="sa-chevron" animate={{ rotate: isOpen ? 180 : 0 }} transition={SPRING}><ChevronDown size={16} strokeWidth={1.75} /></motion.span>
+            </button>
+            <AnimatePresence initial={false}>
+              {isOpen && (
+                <motion.div key="roles" className="sa-company-roles" initial={{ height: 0, opacity: 0 }} animate={{ height: 'auto', opacity: 1 }} exit={{ height: 0, opacity: 0 }} transition={SOFT}>
+                  <ul className="sa-rows">{list.map(j => <JobRow key={j.id} job={j} company={c} showCompany={false} />)}</ul>
+                  {c && (c.boardUrl || c.careersUrl) && <a className="sa-board-link" href={c.boardUrl ?? c.careersUrl!} target="_blank" rel="noreferrer">Open {c.name}’s {c.boardUrl ? 'job board' : 'careers page'}<ArrowUpRight size={13} strokeWidth={1.75} /></a>}
+                </motion.div>
+              )}
+            </AnimatePresence>
           </section>
         );
       })}
-      {ordered.length > limit && <button className="sa-button sa-load" onClick={() => setLimit(limit + 30)}>Show {Math.min(30, ordered.length - limit)} more companies</button>}
+      {ordered.length > limit && <button className="sa-button sa-load" onClick={() => setLimit(limit + 40)}>Show {Math.min(40, ordered.length - limit)} more companies</button>}
     </div>
   );
 }
 
-// Matches the grouped list it stands in for, so nothing jumps when roles arrive.
+// Shaped like the closed company rows it stands in for, so nothing jumps.
 function Skeleton() {
-  return (
-    <div className="sa-groups sa-skeleton" aria-label="Loading roles">
-      {Array.from({ length: 3 }, (_, g) => (
-        <section key={g} className="sa-group">
-          <header><span className="sa-skel-name" /></header>
-          <ul className="sa-rows">{Array.from({ length: 3 }, (_, i) => <li key={i}><div className="sa-row"><span /><span /><span /></div></li>)}</ul>
-        </section>
-      ))}
-    </div>
-  );
+  return <div className="sa-accordion sa-skeleton" aria-label="Loading roles">{Array.from({ length: 8 }, (_, i) => <div key={i} className="sa-company"><div className="sa-company-head"><span className="sa-logo" /><span className="sa-skel-name" /><span className="sa-skel-teams" /></div></div>)}</div>;
 }
 
 function Empty({ filters, clear, clearLast }: { filters: Filters; clear: () => void; clearLast: () => void }) {
@@ -319,6 +266,9 @@ function Palette({ open, onClose, companies, jobs, onPickCompany }: { open: bool
 
 export default function StartupAtlas() {
   const [theme, toggleTheme] = useTheme();
+  const isMobile = useMedia('(max-width:1023px)');
+  const [indexOpen, setIndexOpen] = useStoredFlag('atlas-startup-index', false);
+  const [open, setOpen] = useState<Set<string>>(new Set());
   const [filters, setFilters] = useState<Filters>(filtersFromUrl);
   useEffect(() => filtersToUrl(filters), [filters]);
   const [history, setHistory] = useState<Filters[]>([]);
@@ -339,6 +289,18 @@ export default function StartupAtlas() {
     return FAMILIES.filter(f => counts.get(f)).map(f => [f, counts.get(f)!] as [Family, number]);
   }, [jobs, byId, filters]);
   const hiring = companies.filter(c => c.roleCount > 0).length;
+  // Counts follow every filter except the company pick, so the index always
+  // shows how many matching roles each company has.
+  const counts = useMemo(() => {
+    const m = new Map<string, number>();
+    for (const j of filterJobs(jobs, byId, { ...filters, company: null })) m.set(j.companyId, (m.get(j.companyId) ?? 0) + 1);
+    return m;
+  }, [jobs, byId, filters]);
+  const companiesShown = new Set(filtered.map(j => j.companyId)).size;
+  // A search, a picked company or a short list opens the companies, so the
+  // matching roles show without another click.
+  const expandAll = !!filters.query.trim() || !!filters.company || companiesShown <= 2;
+  const toggle = (id: string) => setOpen(prev => { const next = new Set(prev); if (next.has(id)) next.delete(id); else next.add(id); return next; });
   const selected = filters.company ? byId.get(filters.company) : undefined;
 
   const update = (next: Filters) => { setHistory(h => [...h.slice(-20), filters]); setFilters(next); };
@@ -370,28 +332,30 @@ export default function StartupAtlas() {
   else if (loading) body = <Skeleton />;
   else if (!jobs.length) body = <div className="sa-empty"><p>No startup roles have been collected yet. The next refresh reads every company's public job board, so check back within two hours.</p></div>;
   else if (!filtered.length) body = <Empty filters={filters} clear={() => update(EMPTY_FILTERS)} clearLast={() => { const prev = history[history.length - 1]; if (prev) { setHistory(h => h.slice(0, -1)); setFilters(prev); } }} />;
-  else body = <JobList jobs={filtered} companies={byId} selected={filters.company} onSelect={id => pickCompany(id)} />;
+  else body = <CompanyList jobs={filtered} companies={byId} open={open} toggle={toggle} expandAll={expandAll} rankFirst={filters.segment === 'fastest'} />;
 
   return (
     <div className="sa-root" data-theme={theme}>
       <a className="sa-skip" href="#sa-roles">Skip to roles</a>
-      <Topbar theme={theme} toggleTheme={toggleTheme} openPalette={() => setPalette(true)} />
+      <TopNav current="startups" theme={theme} onToggleTheme={toggleTheme} trailing={<button className="sa-search-trigger" onClick={() => setPalette(true)} aria-label="Search companies and roles"><Search size={15} strokeWidth={1.5} /><span>Search</span><kbd><Command size={11} strokeWidth={1.5} />K</kbd></button>} />
       <main>
         <Hero overview={overview.data} hiring={hiring} loading={loading} />
         <div ref={listTop} className="sa-anchor" />
-        <FilterBar filters={filters} setFilters={update} count={filtered.length} families={families} loading={loading} />
-        <CompanyChips companies={companies} selected={filters.company} onSelect={pickCompany} segment={filters.segment} />
-        <div className="sa-body">
-          <Directory companies={companies} selected={filters.company} onSelect={pickCompany} segment={filters.segment} loading={loading} />
-          <div className="sa-results" id="sa-roles">
-            {selected && <CompanyCard company={selected} onClear={() => pickCompany(null)} />}
+        <FilterBar filters={filters} setFilters={update} count={filtered.length} families={families} loading={loading} indexOpen={indexOpen} toggleIndex={() => setIndexOpen(v => !v)} selected={selected} />
+        <div className={`sa-body ${indexOpen ? 'with-index' : ''}`}>
+          <AnimatePresence initial={false} mode="popLayout">
+            {indexOpen && !loading && <CompanyIndex key="index" companies={companies} counts={counts} selected={filters.company} onSelect={pickCompany} segment={filters.segment} />}
+          </AnimatePresence>
+          <motion.div layout={isMobile ? false : 'position'} transition={SPRING} className="sa-results" id="sa-roles">
+            {!loading && !error && filtered.length > 0 && !expandAll && (
+              <div className="sa-list-head"><span>{companiesShown.toLocaleString()} companies</span><button className="sa-link" onClick={() => setOpen(open.size ? new Set() : new Set(filtered.map(j => j.companyId)))}>{open.size ? 'Close all' : 'Open all'}</button></div>
+            )}
             {!selected || filtered.length ? body : <div className="sa-empty"><p>{selected.roleCount ? 'None of this company’s roles match the current filters.' : 'This company has no open roles on a public board right now.'}</p></div>}
-          </div>
+          </motion.div>
         </div>
       </main>
       <footer className="sa-footer">
-        <p>Roles come from each company’s public job board and link straight to the original posting. Job Atlas never edits a listing.</p>
-        <p>Company list from the Breakout List and the 32 fastest-growing startups of the past 30 days{overview.data?.updatedAt ? ` · checked ${new Date(overview.data.updatedAt).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' })}` : ''}</p>
+        <p>Roles link straight to each company’s public job board. Companies come from the Breakout List and the 32 fastest-growing startups of the past 30 days.</p>
       </footer>
       <Palette open={palette} onClose={() => setPalette(false)} companies={companies} jobs={jobs} onPickCompany={id => pickCompany(id)} />
     </div>
