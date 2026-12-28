@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { countryCode, jobCountry, placeCountry, titleCountry } from '../server/country';
+import { countryCode, jobCountry, jobLocation, placeCountry, titleCountry } from '../server/country';
 import { openSQLite } from '../server/sqlite';
 import { ensureDB, jobFeed, jobStatement } from '../server/db';
 import { classify, makeJob } from '../server/normalize';
@@ -54,6 +54,23 @@ describe('country names', () => {
     expect(jobCountry('US', 'Phoenix, AZ', 'US', 'SSRS Developer - INTL Brazil')).toBe('BR');
     expect(jobCountry(undefined, 'Seattle, WA', 'US', '.Net Developer - INTL')).toBe('US');
     expect(jobCountry(undefined, 'Hyderabad, TG', 'US', 'Power BI Developer')).toBe('IN');
+  });
+
+  it('shows the tagged country as the place when the location names the recruiting office', () => {
+    // Roles from the Dec 28 snapshot, listed under the US office that recruits for them.
+    expect(jobLocation('Andover, MA', 'Junior Fullstack Developer-INTL India')).toBe('India');
+    expect(jobLocation('Orlando, FL', 'Cognos Developer – INTL India')).toBe('India');
+    expect(jobLocation('Phoenix, AZ', 'SSRS Developer - INTL Brazil')).toBe('Brazil');
+    expect(jobLocation('Boston, AN', 'Power BI Analyst-INTL India')).toBe('India');
+    expect(jobLocation('Location not specified', 'Data Scientist III- India')).toBe('India');
+    // A location already in the tagged country, or a title with no country, is kept.
+    expect(jobLocation('Hyderabad , TG', 'INTL Webmethods Developer - India')).toBe('Hyderabad , TG');
+    expect(jobLocation('Mumbai, MH', 'Full Stack Java Developer - INTL India')).toBe('Mumbai, MH');
+    expect(jobLocation('Apodaca, Nuevo León', 'INTL Mexico - AI Platforms Specialist')).toBe('Apodaca, Nuevo León');
+    expect(jobLocation('Seattle, WA', '.Net Developer - INTL')).toBe('Seattle, WA');
+    expect(jobLocation('Austin, TX', 'Software Engineer')).toBe('Austin, TX');
+    // The shown place names the same country, so the rule settles after one pass.
+    expect(jobLocation(jobLocation('Orlando, FL', 'Cognos Developer – INTL India'), 'Cognos Developer – INTL India')).toBe('India');
   });
 });
 

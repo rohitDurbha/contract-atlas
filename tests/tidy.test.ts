@@ -25,7 +25,12 @@ describe('roles saved by an earlier refresh', () => {
         typo: [null, null, null, now], weekly: [20, 27.5, 'hour', now], clean: [60, null, 'hour', now],
       });
       const india = await jobFeed(db, new URLSearchParams('country=IN'));
-      expect(india.jobs.map(j => [j.sourceJobId, j.country])).toEqual([['offshore', 'IN']]);
+      expect(india.jobs.map(j => [j.sourceJobId, j.country, j.location])).toEqual([['offshore', 'IN', 'India']]);
+      const fresh = makeJob(SOURCES[0], { sourceJobId: 'new', title: 'SSRS Developer - INTL Brazil', applyUrl: 'https://example.com/new', location: 'Phoenix, AZ' }, now)!;
+      expect([fresh.location, fresh.country]).toEqual(['Brazil', 'BR']);
+      const search = await jobFeed(db, new URLSearchParams('location=India'));
+      expect(search.jobs.map(j => j.sourceJobId)).toEqual(['offshore']);
+      expect((await jobFeed(db, new URLSearchParams('location=Orlando'))).jobs).toEqual([]);
     } finally { close(); }
   });
 });

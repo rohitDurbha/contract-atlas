@@ -1,7 +1,7 @@
 import { load } from 'cheerio/slim';
 import type { Job } from '../src/types.js';
 import type { SourceConfig } from './sources.js';
-import { jobCountry } from './country.js';
+import { jobCountry, jobLocation } from './country.js';
 import { payTerms } from './pay-terms.js';
 
 export function plainText(value: unknown): string {
@@ -67,7 +67,7 @@ export function makeJob(source: SourceConfig, input: Partial<Job> & { sourceJobI
     sourceJobId: input.sourceJobId,
     company: source.company,
     title,
-    location: input.location?.trim() || 'Location not specified',
+    location: jobLocation(input.location?.trim() || 'Location not specified', title),
     country: jobCountry(input.country, input.location ?? '', source.country, title),
     workMode: input.workMode || 'Unspecified',
     employmentType: plainText(input.employmentType) || 'Contract',

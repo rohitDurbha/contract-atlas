@@ -98,6 +98,18 @@ export function titleCountry(title: string | null | undefined): string | null {
   return null;
 }
 
+const DISPLAY = new Intl.DisplayNames(['en'], { type: 'region', fallback: 'none' });
+
+/** The place shown for a role. An offshore role keeps the address of the office
+ * that recruits for it, so "Cognos Developer - INTL India" was listed in
+ * "Orlando, FL" and a location search for India missed it. When the title tags
+ * a country that the location does not name, the country is shown instead. */
+export function jobLocation(location: string, title?: string | null): string {
+  const tagged = titleCountry(title);
+  if (!tagged || placeCountry(location) === tagged) return location;
+  return DISPLAY.of(tagged) ?? location;
+}
+
 /** The country stored for a role. An offshore country tagged in the title comes
  * first, then the country the listing states, then its location, and the
  * source's own country only when the listing says nothing about where it is. */
