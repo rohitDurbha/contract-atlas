@@ -7,6 +7,9 @@ name: Add source
 # rebuild a recipe that stopped working. Start it from the Actions
 # tab or the GitHub mobile app, or from the "Add a source" form in the site's
 # source directory. The run summary shows every check and sample roles.
+# A request from the site carries a random id in the run name, so the site can
+# find this run and tell the person how it went without a link to GitHub.
+run-name: ${{ inputs.request_id && format('Add source {0}', inputs.request_id) || 'Add source' }}
 on:
   workflow_dispatch:
     inputs:
@@ -30,6 +33,10 @@ on:
         type: boolean
       repair_id:
         description: Rebuild the recipe of this saved source (used by the refresh)
+        required: false
+        type: string
+      request_id:
+        description: Random id of a request from the site (leave empty)
         required: false
         type: string
 permissions:

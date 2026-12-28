@@ -234,14 +234,14 @@ describe('the Add a source endpoints', () => {
 
   it('stays off until a passcode is set', async () => {
     const handle = createSourceSubmitHandler({ env: {} });
-    expect(await (await handle(req('/api/sources/submit'))).json()).toEqual({ enabled: false, canAdd: false });
+    expect(await (await handle(req('/api/sources/submit'))).json()).toEqual({ enabled: false, canAdd: false, needsPasscode: true, needsSignIn: false });
     expect((await handle(req('/api/sources/check', { url: 'https://jobs.ashbyhq.com/acme', passcode: 'x' }))).status).toBe(503);
   });
 
   it('checks a link with the right passcode and locks out guessing', async () => {
     const { get } = web({ [ashbyApi]: JSON.stringify(ashbyBoard) });
     const handle = createSourceSubmitHandler({ env: { SOURCE_SUBMIT_PASSCODE: 'pass' }, get });
-    expect(await (await handle(req('/api/sources/submit'))).json()).toEqual({ enabled: true, canAdd: false });
+    expect(await (await handle(req('/api/sources/submit'))).json()).toEqual({ enabled: true, canAdd: false, needsPasscode: true, needsSignIn: false });
     const ok = await handle(req('/api/sources/check', { url: 'https://jobs.ashbyhq.com/acme', passcode: 'pass' }));
     expect(ok.status).toBe(200);
     expect(await ok.json()).toMatchObject({ ok: true, contractRoles: 1, source: { provider: 'Board', ats: 'ashby' } });
@@ -274,17 +274,50 @@ describe('the Add a source endpoints', () => {
     const handle = createSourceSubmitHandler({ env: { SOURCE_SUBMIT_PASSCODE: 'pass', GITHUB_DISPATCH_TOKEN: 'tok' }, fetch: fetchMock as unknown as typeof fetch });
     const r = await handle(req('/api/sources/add', { url: 'https://jobs.ashbyhq.com/acme', company: 'Acme', passcode: 'pass' }));
     expect(r.status).toBe(202);
-    expect(await r.json()).toMatchObject({ ok: true, runsUrl: 'https://github.com/rohitdurbha/contract-atlas/actions/workflows/add-source.yml' });
+    const added = await r.json() as any;
+    expect(added).toMatchObject({ ok: true });
+    expect(added.id).toMatch(/^[a-f0-9]{24}$/);
+    expect(JSON.stringify(added)).not.toMatch(/github/i);
     const [url, init] = fetchMock.mock.calls[0] as unknown as [string, RequestInit];
     expect(url).toBe('https://api.github.com/repos/rohitdurbha/contract-atlas/actions/workflows/add-source.yml/dispatches');
     expect((init.headers as Record<string, string>).Authorization).toBe('Bearer tok');
-    expect(JSON.parse(String(init.body))).toEqual({ ref: 'main', inputs: { url: 'https://jobs.ashbyhq.com/acme', company: 'Acme', country: 'US' } });
+    expect(JSON.parse(String(init.body))).toEqual({ ref: 'main', inputs: { url: 'https://jobs.ashbyhq.com/acme', company: 'Acme', country: 'US', request_id: added.id } });
     const refused = createSourceSubmitHandler({ env: { SOURCE_SUBMIT_PASSCODE: 'pass', GITHUB_DISPATCH_TOKEN: 'tok' }, fetch: (async () => new Response('Bad credentials', { status: 401 })) as unknown as typeof fetch });
     const bad = await refused(req('/api/sources/add', { url: 'https://jobs.ashbyhq.com/acme', passcode: 'pass' }));
     expect(bad.status).toBe(502);
-    expect((await bad.json() as any).error).toBe('GitHub did not start the workflow (HTTP 401, Bad credentials).');
+    expect((await bad.json() as any).error).toBe('The check could not be started right now. Try again in a few minutes.');
     const noToken = createSourceSubmitHandler({ env: { SOURCE_SUBMIT_PASSCODE: 'pass' } });
     expect((await noToken(req('/api/sources/add', { url: 'https://jobs.ashbyhq.com/acme', passcode: 'pass' }))).status).toBe(503);
+  });
+
+  it('lets a signed-in person check and add without a passcode, a few times a day', async () => {
+    const { get } = web({ [ashbyApi]: JSON.stringify(ashbyBoard) });
+    const fetchMock = vi.fn(async () => new Response(null, { status: 204 }));
+    const handle = createSourceSubmitHandler({ env: { GITHUB_DISPATCH_TOKEN: 'tok' }, get, fetch: fetchMock as unknown as typeof fetch });
+    const signedOut = { accounts: true, user: null };
+    expect(await (await handle(req('/api/sources/submit'), signedOut)).json()).toEqual({ enabled: true, canAdd: true, needsPasscode: false, needsSignIn: true });
+    expect((await handle(req('/api/sources/check', { url: 'https://jobs.ashbyhq.com/acme' }), signedOut)).status).toBe(401);
+    let adds = 0;
+    const signedIn = { accounts: true, user: 'u1', allow: async (what: string) => what !== 'source-add' || ++adds <= 1 };
+    expect((await handle(req('/api/sources/check', { url: 'https://jobs.ashbyhq.com/acme' }), signedIn)).status).toBe(200);
+    expect((await handle(req('/api/sources/add', { url: 'https://jobs.ashbyhq.com/acme' }), signedIn)).status).toBe(202);
+    expect((await handle(req('/api/sources/add', { url: 'https://jobs.ashbyhq.com/acme' }), signedIn)).status).toBe(429);
+  });
+
+  it('reports the outcome of a run in plain words, found by its request id', async () => {
+    const id = 'a1b2c3d4e5f6a1b2c3d4e5f6';
+    const responses: Record<string, unknown> = {
+      'actions/workflows/add-source.yml/runs?event=workflow_dispatch&per_page=30': { workflow_runs: [{ id: 7, display_title: `Add source ${id}`, status: 'completed', conclusion: 'failure' }] },
+      'actions/runs/7/jobs': { jobs: [{ id: 99, steps: [{ name: 'Check the link', conclusion: 'failure' }] }] },
+      'check-runs/99/annotations': [{ annotation_level: 'failure', title: 'Not added', message: 'This page asks visitors to sign in before it shows roles.' }],
+    };
+    const fetchMock = (async (u: string) => new Response(JSON.stringify(responses[u.replace('https://api.github.com/repos/rohitdurbha/contract-atlas/', '')] ?? {}), { status: 200 })) as unknown as typeof fetch;
+    const handle = createSourceSubmitHandler({ env: { GITHUB_DISPATCH_TOKEN: 'tok' }, fetch: fetchMock });
+    const status = await (await handle(req(`/api/sources/status?id=${id}`), { accounts: true, user: 'u1' })).json();
+    expect(status).toEqual({ state: 'failed', message: 'This page asks visitors to sign in before it shows roles.' });
+    const waiting = await (await handle(req('/api/sources/status?id=ffffffffffffffffffffffff'), { accounts: true, user: 'u1' })).json();
+    expect(waiting.state).toBe('waiting');
+    expect((await handle(req('/api/sources/status?id=../etc'), { accounts: true, user: 'u1' })).status).toBe(404);
   });
 });
 

@@ -1,5 +1,5 @@
 // Reads every board in data/fulltime-boards.json through its public API and
-// writes public/fulltime.json for the Full-time tab. Each job board host gets
+// writes data/fulltime.json, which the API serves to signed-in visitors on the Full-time tab. Each job board host gets
 // its own small pool of requests, and Lever, whose robots.txt asks for one
 // request a second, is read one board at a time. A board that answers 404
 // three runs in a row is dropped from the list.
@@ -9,7 +9,7 @@ import { readFile, writeFile } from 'node:fs/promises';
 import { boardKey, mergeRoles, readBoardAll, type BoardContractRole, type FullTimeAts, type FullTimeBoard, type FullTimeRole, type FullTimeSnapshot } from '../server/fulltime';
 
 const BOARDS = 'data/fulltime-boards.json';
-const OUT = 'public/fulltime.json';
+const OUT = 'data/fulltime.json';
 // Contract roles found on the same boards go to the contract feed through the
 // Job boards source, which the refresh reads from this file.
 const CONTRACTS = 'data/board-contract-roles.json';

@@ -79,7 +79,7 @@ describe('the Startups and Full-time searches', () => {
   it('lists AI roles for "ai", not every role at an AI company', () => {
     const companies = new Map([['harvey', company('harvey', 'AI for law')], ['ramp', company('ramp', 'Finance')]]);
     const jobs = [job('1', 'harvey', 'Account Executive'), job('2', 'ramp', 'Applied AI Engineer'), job('3', 'ramp', 'Maintenance Lead')];
-    expect(searchJobs(jobs, companies, { ...EMPTY_FILTERS, query: 'ai' }).jobs.map(j => j.id)).toEqual(['2']);
+    expect(searchJobs(jobs, companies, { ...EMPTY_FILTERS, hours: 0, query: 'ai' }).jobs.map(j => j.id)).toEqual(['2']);
   });
 
   it('ranks full-time roles by the title first', () => {

@@ -17,10 +17,17 @@ export const startupQueries = {
   companies: { queryKey: ['startups', 'companies'], queryFn: () => get<StartupCompany[]>('/api/startups/companies') },
   jobs: { queryKey: ['startups', 'jobs'], queryFn: () => get<StartupJob[]>('/api/startups/jobs') },
 } as const;
-export const fulltimeQuery = { queryKey: ['fulltime'], queryFn: () => get<FullTimeSnapshot>('/fulltime.json') } as const;
+export const fulltimeQuery = { queryKey: ['fulltime'], queryFn: () => get<FullTimeSnapshot>('/api/fulltime') } as const;
 
-export function prefetchSection(section: 'contract' | 'fulltime' | 'startups'): Promise<unknown> {
-  if (section === 'fulltime') return queryClient.prefetchQuery(fulltimeQuery);
-  if (section === 'startups') return Promise.all([queryClient.prefetchQuery(startupQueries.overview), queryClient.prefetchQuery(startupQueries.companies), queryClient.prefetchQuery(startupQueries.jobs)]);
-  return Promise.resolve();
+// Roles are only fetched ahead for a signed-in visitor (or when accounts are
+// off), so a visitor who is not signed in never asks for them at all.
+async function mayFetchRoles(): Promise<boolean> {
+  const auth = await queryClient.fetchQuery({ queryKey: ['auth'], queryFn: async () => { const r = await fetch('/api/auth/me'); return r.ok ? r.json() : { enabled: false, signedIn: false }; }, staleTime: 5 * 60_000 }) as { enabled: boolean; signedIn: boolean };
+  return !auth.enabled || auth.signedIn;
+}
+export async function prefetchSection(section: string): Promise<unknown> {
+  if (section !== 'fulltime' && section !== 'startups') return;
+  const allowed = await mayFetchRoles();
+  if (section === 'fulltime') return allowed ? queryClient.prefetchQuery(fulltimeQuery) : undefined;
+  return Promise.all([queryClient.prefetchQuery(startupQueries.overview), ...(allowed ? [queryClient.prefetchQuery(startupQueries.companies), queryClient.prefetchQuery(startupQueries.jobs)] : [])]);
 }

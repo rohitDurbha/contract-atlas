@@ -1,10 +1,14 @@
-// The "Add a source" form's two endpoints. They are the only routes on the
-// site that accept POST, and both need the passcode set in Vercel.
-//   POST /api/sources/check  checks a link and returns the full report
-//   POST /api/sources/add    starts the Add source workflow, which checks the
-//                            link again, saves it and refreshes the feed
-//   GET  /api/sources/submit tells the page whether the form is set up
-import { createHash, timingSafeEqual } from 'node:crypto';
+// The "Add a source" form's endpoints. With accounts switched on, anyone who
+// is signed in may use them, a few times a day. Without accounts they need the
+// passcode set in Vercel.
+//   POST /api/sources/check   checks a link and returns the full report
+//   POST /api/sources/add     starts the Add source workflow, which checks the
+//                             link again, saves it and refreshes the feed
+//   GET  /api/sources/status  how that run went, in plain words
+//   GET  /api/sources/submit  tells the page whether the form is set up
+// The page never sees where the workflow runs. The status route reads the
+// result and the reason from GitHub and passes on only the outcome.
+import { createHash, randomBytes, timingSafeEqual } from 'node:crypto';
 import { createSafeGet } from './safe-fetch.js';
 import { SOURCES } from './sources.js';
 import { linkProblem, probeSource, type ProbeReport } from './source-probe.js';
@@ -26,7 +30,9 @@ export interface SubmitDeps {
   deadlineMs?: number;
   now?: () => number;
 }
-export const SUBMIT_PATHS = ['/api/sources/check', '/api/sources/add', '/api/sources/submit'];
+export const SUBMIT_PATHS = ['/api/sources/check', '/api/sources/add', '/api/sources/submit', '/api/sources/status'];
+/** Who is asking, when accounts are on. */
+export interface SubmitContext { accounts: boolean; user: string | null; allow?: (what: string, perDay: number) => Promise<boolean> }
 const WORKFLOW = 'add-source.yml';
 const MAX_FAILURES = 8;
 const FAILURE_WINDOW_MS = 10 * 60_000;
@@ -73,17 +79,28 @@ export function createSourceSubmitHandler(deps: SubmitDeps) {
     return { locked: false, forgive: () => { const list = failures.get(ip); const i = list?.indexOf(stamp) ?? -1; if (i >= 0) list!.splice(i, 1); } };
   }
 
-  return async function handle(request: Request): Promise<Response> {
+  const github = (path: string, init: RequestInit = {}) => doFetch(`https://api.github.com/repos/${repo}/${path}`, { ...init, headers: { Authorization: `Bearer ${deps.env.GITHUB_DISPATCH_TOKEN}`, Accept: 'application/vnd.github+json', 'X-GitHub-Api-Version': '2022-11-28', 'User-Agent': 'nautilus', ...(init.headers ?? {}) } });
+
+  return async function handle(request: Request, ctx: SubmitContext = { accounts: false, user: null }): Promise<Response> {
     const path = new URL(request.url).pathname;
-    const enabled = !!deps.env.SOURCE_SUBMIT_PASSCODE;
+    const byAccount = ctx.accounts;
+    const enabled = byAccount || !!deps.env.SOURCE_SUBMIT_PASSCODE;
     if (path === '/api/sources/submit') {
       if (request.method !== 'GET' && request.method !== 'HEAD') return json({ error: 'Use GET.' }, 405);
-      return json({ enabled, canAdd: enabled && !!deps.env.GITHUB_DISPATCH_TOKEN });
+      return json({ enabled, canAdd: enabled && !!deps.env.GITHUB_DISPATCH_TOKEN, needsPasscode: !byAccount, needsSignIn: byAccount && !ctx.user });
+    }
+    if (path === '/api/sources/status') {
+      if (request.method !== 'GET') return json({ error: 'Use GET.' }, 405);
+      if (byAccount && !ctx.user) return json({ error: 'Sign in to follow your request.' }, 401);
+      const id = new URL(request.url).searchParams.get('id') ?? '';
+      if (!/^[a-z0-9]{16,40}$/.test(id) || !deps.env.GITHUB_DISPATCH_TOKEN) return json({ error: 'That request is not known.' }, 404);
+      return json(await runStatus(id));
     }
     if (request.method !== 'POST') return json({ error: 'Use POST.' }, 405);
-    if (!enabled) return json({ error: 'Adding sources is not set up on this site yet. Set SOURCE_SUBMIT_PASSCODE in Vercel.' }, 503);
+    if (!enabled) return json({ error: 'Adding sources is not switched on for this site.' }, 503);
+    if (byAccount && !ctx.user) return json({ error: 'Sign in to add a source.' }, 401);
     const ip = clientKey(request.headers.get('x-forwarded-for'));
-    const tries = attempt(ip);
+    const tries = byAccount ? { locked: false, forgive: () => {} } : attempt(ip);
     if (tries.locked) return json({ error: 'Too many wrong passcodes. Try again in a few minutes.' }, 429);
     let body: Record<string, unknown>;
     try {
@@ -91,8 +108,9 @@ export function createSourceSubmitHandler(deps: SubmitDeps) {
       if (text.length > 4096) return json({ error: 'The request is too large.' }, 413);
       body = JSON.parse(text);
     } catch { return json({ error: 'Send the link as JSON.' }, 400); }
-    if (!passcodeMatches(body.passcode, deps.env.SOURCE_SUBMIT_PASSCODE)) return json({ error: 'That passcode is not right.' }, 401);
+    if (!byAccount && !passcodeMatches(body.passcode, deps.env.SOURCE_SUBMIT_PASSCODE)) return json({ error: 'That passcode is not right.' }, 401);
     tries.forgive();
+    if (byAccount && ctx.allow && !(await ctx.allow(path === '/api/sources/add' ? 'source-add' : 'source-check', path === '/api/sources/add' ? 5 : 40))) return json({ error: path === '/api/sources/add' ? 'You have added five sources today. Try again tomorrow.' : 'You have checked many links today. Try again tomorrow.' }, 429);
     const url = clean(body.url, 500), company = clean(body.company, 80), country = clean(body.country, 40);
     const problem = linkProblem(url);
     if (problem) return json({ error: problem }, 400);
@@ -109,18 +127,37 @@ export function createSourceSubmitHandler(deps: SubmitDeps) {
     if (path === '/api/sources/add') {
       const token = deps.env.GITHUB_DISPATCH_TOKEN;
       if (!token) return json({ error: 'Adding sources from the site needs GITHUB_DISPATCH_TOKEN in Vercel. The Add source workflow in GitHub Actions works without it.' }, 503);
-      const runsUrl = `https://github.com/${repo}/actions/workflows/${WORKFLOW}`;
-      const response = await doFetch(`https://api.github.com/repos/${repo}/actions/workflows/${WORKFLOW}/dispatches`, {
-        method: 'POST',
-        headers: { Authorization: `Bearer ${token}`, Accept: 'application/vnd.github+json', 'X-GitHub-Api-Version': '2022-11-28', 'User-Agent': 'contract-atlas' },
-        body: JSON.stringify({ ref: 'main', inputs: { url, company, country: country || 'US' } }),
-      });
-      if (!response.ok) {
-        const detail = await response.text().catch(() => '');
-        return json({ error: `GitHub did not start the workflow (HTTP ${response.status}${detail ? `, ${detail.slice(0, 160)}` : ''}).` }, 502);
-      }
-      return json({ ok: true, runsUrl, message: 'The Add source workflow has started. It checks the link again, saves it and refreshes the feed, which takes about 5 to 10 minutes.' }, 202);
+      const id = randomBytes(12).toString('hex');
+      const response = await github(`actions/workflows/${WORKFLOW}/dispatches`, { method: 'POST', body: JSON.stringify({ ref: 'main', inputs: { url, company, country: country || 'US', request_id: id } }) });
+      if (!response.ok) return json({ error: 'The check could not be started right now. Try again in a few minutes.' }, 502);
+      return json({ ok: true, id, message: 'Nautilus is checking the link again and, if it passes, adding it. This takes about 5 to 15 minutes. You can keep browsing while it runs.' }, 202);
     }
     return json({ error: 'API endpoint not found.' }, 404);
   };
+
+  // Finds the run started for a request and says how it went. The reason
+  // for a failure comes from the annotation the add-source script writes.
+  async function runStatus(id: string): Promise<{ state: 'waiting' | 'running' | 'added' | 'failed'; message: string }> {
+    const r = await github(`actions/workflows/${WORKFLOW}/runs?event=workflow_dispatch&per_page=30`);
+    if (!r.ok) return { state: 'waiting', message: 'Still waiting for the check to start.' };
+    const runs = ((await r.json()) as { workflow_runs?: { id: number; display_title?: string; status: string; conclusion: string | null }[] }).workflow_runs ?? [];
+    const run = runs.find(x => x.display_title?.includes(id));
+    if (!run) return { state: 'waiting', message: 'Waiting for the check to start.' };
+    if (run.status !== 'completed') return { state: 'running', message: run.status === 'queued' ? 'Waiting in line behind another check.' : 'Checking the link and reading its roles.' };
+    const notes = await annotations(run.id);
+    if (run.conclusion === 'success') return { state: 'added', message: notes.notice ?? 'The source passed every check and was added. Its roles appear on the site after the next refresh, in about 10 minutes.' };
+    return { state: 'failed', message: notes.error ?? 'The source did not pass the checks, so it was not added.' };
+  }
+  async function annotations(runId: number): Promise<{ notice?: string; error?: string }> {
+    try {
+      const jobs = ((await (await github(`actions/runs/${runId}/jobs`)).json()) as { jobs?: { id: number; steps?: { name: string; conclusion: string | null }[] }[] }).jobs ?? [];
+      const job = jobs[0];
+      if (!job) return {};
+      const list = (await (await github(`check-runs/${job.id}/annotations`)).json()) as { annotation_level: string; title?: string; message: string }[];
+      const pick = (title: string) => Array.isArray(list) ? list.find(a => a.title === title)?.message : undefined;
+      const failedStep = job.steps?.find(st => st.conclusion === 'failure')?.name ?? '';
+      const fallback = /Check code/.test(failedStep) ? 'The source was read but did not pass the site\'s own checks, so it was not added.' : /Save/.test(failedStep) ? 'The source passed but could not be saved. Try again in a few minutes.' : undefined;
+      return { notice: pick('Added'), error: pick('Not added') ?? fallback };
+    } catch { return {}; }
+  }
 }

@@ -10,6 +10,9 @@ import { matchResume, MAX_MATCHES, MAX_RESUME_CHARS, MIN_RESUME_CHARS } from './
 import { MAX_DESCRIPTION_CHARS, semanticFeed, type QueryEmbedder } from './semantic-feed.js';
 import type { Job } from '../src/types.js';
 import type { Database } from './database.js';
+import type { FullTimeSnapshot } from './fulltime.js';
+import { startupCompanies, startupJobs } from './startups/collect.js';
+import { rank } from './relevance.js';
 
 export const SERVER_INFO = { name: 'contract-atlas', title: 'Nautilus', version: '1.0.0' };
 const READ_ONLY = { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false };
@@ -72,7 +75,25 @@ export interface AtlasMcpOptions {
   payModel?: () => PayModel | null;
   // Embeds a described role for semantic_search. Without it the tool falls back to keyword search.
   embedder?: QueryEmbedder | null;
+  // Returns the Full-time snapshot for search_fulltime_roles.
+  fulltime?: () => FullTimeSnapshot;
 }
+
+export const FAMILY_NAMES = ['Data', 'Analyst', 'Research', 'AI/ML', 'Software'] as const;
+export const searchFulltimeInput = z.object({
+  query: z.string().trim().max(150).optional().describe('Words matched against the title first, then the team, company and location, for example "data engineer remote".'),
+  postedWithinHours: z.number().int().min(1).max(168).optional().describe('Only roles posted within this many hours. Defaults to 24. Roles are kept for seven days.'),
+  family: z.array(z.enum(FAMILY_NAMES)).max(5).optional().describe('Role families to keep.'),
+  remote: z.boolean().optional().describe('Only remote roles.'),
+  limit: z.number().int().min(1).max(50).optional().describe('How many roles to return, up to 50. Defaults to 20.'),
+});
+export const searchStartupsInput = z.object({
+  query: z.string().trim().max(150).optional().describe('Words matched against the title first, then the team, company and location, for example "founding engineer".'),
+  postedWithinHours: z.number().int().min(1).max(8760).optional().describe('Only roles posted or first seen within this many hours, for example 24, 72 or 168. Leave out for every open role.'),
+  company: z.string().trim().max(100).optional().describe('Part of a company name, for example "Ramp".'),
+  remote: z.boolean().optional().describe('Only remote roles.'),
+  limit: z.number().int().min(1).max(50).optional().describe('How many roles to return, up to 50. Defaults to 20.'),
+});
 
 const { query: _query, sort: _sort, ...searchFilters } = searchJobsInput.shape;
 export const semanticSearchInput = z.object({
@@ -95,7 +116,7 @@ const errorResult = (text: string) => ({ content: [{ type: 'text' as const, text
 
 export function buildMcpServer(db: Database, options: AtlasMcpOptions = {}): McpServer {
   const server = new McpServer(SERVER_INFO, {
-    instructions: 'Nautilus lists technical contract roles from public staffing and vendor-management boards over the last 90 days. All tools are read-only. Use search_jobs to find roles by keyword and filters, semantic_search to find roles from a plain-language description of the work, get_job for the full posting and list_sources to see which boards are covered and how fresh they are, market_trends for posting volume, skill demand, category mix and hourly pay ranges over time, estimate_pay for a modelled hourly range when a role does not list pay, and match_resume to rank current roles against resume text.',
+    instructions: 'Nautilus lists technical contract roles from public staffing and vendor-management boards over the last 90 days, full-time roles from company boards (search_fulltime_roles) and open roles at fast-growing startups (search_startup_roles). All tools are read-only. Use search_jobs to find roles by keyword and filters, semantic_search to find roles from a plain-language description of the work, get_job for the full posting and list_sources to see which boards are covered and how fresh they are, market_trends for posting volume, skill demand, category mix and hourly pay ranges over time, estimate_pay for a modelled hourly range when a role does not list pay, and match_resume to rank current roles against resume text.',
   });
 
   server.registerTool('search_jobs', {
@@ -210,6 +231,36 @@ export function buildMcpServer(db: Database, options: AtlasMcpOptions = {}): Mcp
       skillGaps: found.skillGaps,
       notes: found.notes,
     });
+  });
+
+  server.registerTool('search_fulltime_roles', {
+    title: 'Search full-time roles',
+    description: 'Search entry and mid-level full-time roles in the US or remote, read from company boards on Ashby, Greenhouse and Lever. Newest first unless a query ranks them. Each role has its company, title, team, location, pay when listed, posting time and a link to the posting.',
+    inputSchema: searchFulltimeInput,
+    annotations: READ_ONLY,
+  }, async input => {
+    const snapshot = options.fulltime?.();
+    if (!snapshot) return errorResult('Full-time roles are not available on this server.');
+    const since = Date.now() - (input.postedWithinHours ?? 24) * 3_600_000;
+    let roles = snapshot.roles.filter(r => Date.parse(r.postedAt) >= since && (!input.family?.length || (input.family as string[]).includes(r.family)) && (!input.remote || r.remote));
+    roles = input.query ? rank(roles, input.query, r => [{ text: r.title, weight: 10 }, { text: r.team, weight: 4 }, { text: r.company, weight: 3 }, { text: r.location, weight: 3 }]).results.map(x => x.item) : roles.sort((a, b) => Date.parse(b.postedAt) - Date.parse(a.postedAt));
+    return result({ total: roles.length, updatedAt: snapshot.updatedAt, roles: roles.slice(0, input.limit ?? 20).map(r => ({ id: r.id, title: r.title, company: r.company, team: r.team, family: r.family, location: r.location, remote: r.remote, pay: r.pay, postedAt: r.postedAt, url: r.url })) });
+  });
+
+  server.registerTool('search_startup_roles', {
+    title: 'Search startup roles',
+    description: 'Search open roles at fast-growing startups, read from their public job boards. Newest first unless a query ranks them. Each role has its company, title, team, location, pay when listed, when it was posted or first seen, and a link to the posting.',
+    inputSchema: searchStartupsInput,
+    annotations: READ_ONLY,
+  }, async input => {
+    const [jobs, companies] = await Promise.all([startupJobs(db), startupCompanies(db)]);
+    const byId = new Map(companies.map(c => [c.id, c]));
+    const when = (j: { postedAt: string | null; firstSeenAt: string }) => Date.parse(j.postedAt ?? j.firstSeenAt);
+    const since = input.postedWithinHours ? Date.now() - input.postedWithinHours * 3_600_000 : 0;
+    const name = input.company?.toLowerCase();
+    let found = jobs.filter(j => when(j) >= since && (!input.remote || j.remote) && (!name || (byId.get(j.companyId)?.name ?? '').toLowerCase().includes(name)));
+    found = input.query ? rank(found, input.query, j => [{ text: j.title, weight: 10 }, { text: j.team, weight: 4 }, { text: byId.get(j.companyId)?.name, weight: 3 }, { text: j.location, weight: 3 }]).results.map(x => x.item) : found.sort((a, b) => when(b) - when(a));
+    return result({ total: found.length, roles: found.slice(0, input.limit ?? 20).map(j => ({ id: j.id, title: j.title, company: byId.get(j.companyId)?.name ?? j.companyId, team: j.team, location: j.location, remote: j.remote, employmentType: j.employmentType, pay: j.payMin == null && j.payMax == null ? null : [j.currency, j.payMin === j.payMax || j.payMax == null ? j.payMin ?? j.payMax : `${j.payMin}-${j.payMax}`, j.payInterval ? `per ${j.payInterval}` : null].filter(v => v != null).join(' '), postedAt: j.postedAt, firstSeenAt: j.firstSeenAt, url: j.url })) });
   });
 
   return server;

@@ -10,12 +10,12 @@ export interface ProbeReport {
 }
 export interface SubmitFields { url: string; company: string; country: string; passcode: string }
 
-export const WORKFLOW_URL = 'https://github.com/rohitdurbha/contract-atlas/actions/workflows/add-source.yml';
 const PASSCODE_KEY = 'atlas-source-passcode';
 
 /** The JSON body both endpoints take. Empty optional fields are left out. */
 export function submitBody(fields: SubmitFields): string {
-  const body: Record<string, string> = { url: fields.url.trim(), passcode: fields.passcode };
+  const body: Record<string, string> = { url: fields.url.trim() };
+  if (fields.passcode) body.passcode = fields.passcode;
   if (fields.company.trim()) body.company = fields.company.trim();
   if (fields.country.trim()) body.country = fields.country.trim();
   return JSON.stringify(body);

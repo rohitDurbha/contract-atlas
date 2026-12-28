@@ -7,6 +7,8 @@ import { ThemeContext, useThemeState } from './theme';
 import { TopNav, registerSections, useSection, type Section } from './shell';
 import { Sidebar } from './sidebar';
 import { prefetchSection, queryClient } from './prefetch';
+import { authQuery, countVisit } from './auth';
+import { SourceWatcher } from './sourceWatch';
 import '@fontsource/cooper-hewitt/400.css';
 import '@fontsource/cooper-hewitt/500.css';
 import '@fontsource/cooper-hewitt/600.css';
@@ -18,9 +20,9 @@ import './glass.css';
 // Startups and Full-time load as their own chunks. Once a chunk has arrived
 // its component is kept here, so switching to it renders at once without a
 // suspense fallback in between.
-const loaders = { startups: () => import('./startup/StartupAtlas'), fulltime: () => import('./fulltime/FullTime') };
+const loaders = { startups: () => import('./startup/StartupAtlas'), fulltime: () => import('./fulltime/FullTime'), account: () => import('./account/Account') };
 const loaded: Partial<Record<keyof typeof loaders, ComponentType>> = {};
-const lazyPages = { startups: lazy(loaders.startups), fulltime: lazy(loaders.fulltime) };
+const lazyPages = { startups: lazy(loaders.startups), fulltime: lazy(loaders.fulltime), account: lazy(loaders.account) };
 async function prepare(section: Section) {
   if (section === 'contract') return;
   const [mod] = await Promise.all([loaders[section](), prefetchSection(section)]);
@@ -39,6 +41,7 @@ function Page({ section }: { section: Section }) {
 function Root() {
   const section = useSection();
   const theme = useThemeState();
+  useEffect(() => { countVisit(); void queryClient.prefetchQuery(authQuery); }, []);
   // The other pages and their data load quietly once this one has settled.
   useEffect(() => {
     const w = window as Window & { requestIdleCallback?: (cb: () => void) => number };
@@ -51,9 +54,10 @@ function Root() {
     <ThemeContext.Provider value={theme}>
       <TopNav current={section} theme={theme[0]} onToggleTheme={theme[1]} />
       <div className="shell-body">
-        <Sidebar section={section} />
+        {section !== 'account' && <Sidebar section={section} />}
         <div className="page-area"><Page section={section} /></div>
       </div>
+      <SourceWatcher />
     </ThemeContext.Provider>
   );
 }

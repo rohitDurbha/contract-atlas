@@ -1,7 +1,9 @@
+import type React from 'react';
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { createPortal, flushSync } from 'react-dom';
 import { AnimatePresence, motion } from 'motion/react';
-import { Menu, Moon, Sun } from 'lucide-react';
+import { LogIn, LogOut, Menu, Moon, Sun, UserRound } from 'lucide-react';
+import { signOut, useAuth } from './auth';
 import { GlassButton, GlassTabs } from './components/liquid-glass';
 import type { Theme } from './theme';
 import { refract, startGlassLight } from './glass';
@@ -110,7 +112,19 @@ export function Brand({ autoplay = false }: { autoplay?: boolean }) {
   );
 }
 
-export function ThemeButton({ theme, onToggle }: { theme: Theme; onToggle: () => void }) {
+export // Sign in, or the account and sign-out buttons once signed in. Shown only
+// when accounts are switched on.
+function AccountButtons() {
+  const auth = useAuth();
+  if (!auth.enabled) return null;
+  if (!auth.signedIn) return <GlassButton size="sm" className="account-nav" icon={<LogIn size={14} />} iconPosition="start" onClick={() => void navigate(`/login?next=${encodeURIComponent(window.location.pathname + window.location.search)}`)}>Sign in</GlassButton>;
+  return <>
+    <GlassButton size="sm" className="!w-8 !px-0 account-nav" aria-label="Your account" onClick={() => void navigate('/account')}><UserRound size={15} /></GlassButton>
+    <GlassButton size="sm" className="account-nav" icon={<LogOut size={14} />} iconPosition="start" onClick={async () => { await signOut(); void navigate('/'); }}>Sign out</GlassButton>
+  </>;
+}
+
+function ThemeButton({ theme, onToggle }: { theme: Theme; onToggle: () => void }) {
   const next = theme === 'dark' ? 'light' : 'dark';
   return (
     <GlassButton size="sm" className="theme-toggle !w-8 !px-0" aria-label={`Switch to ${next} mode`} title={`${next[0].toUpperCase()}${next.slice(1)} mode`} onClick={onToggle}>
@@ -123,9 +137,22 @@ export function ThemeButton({ theme, onToggle }: { theme: Theme; onToggle: () =>
   );
 }
 
-export type Section = 'contract' | 'fulltime' | 'startups';
-export const sectionOf = (path: string): Section => (/^\/startups(\/|$)/.test(path) ? 'startups' : /^\/fulltime(\/|$)/.test(path) ? 'fulltime' : 'contract');
+export type Section = 'contract' | 'fulltime' | 'startups' | 'account';
+export const sectionOf = (path: string): Section => (/^\/startups(\/|$)/.test(path) ? 'startups' : /^\/fulltime(\/|$)/.test(path) ? 'fulltime' : /^\/(signup|login|account)(\/|$)/.test(path) ? 'account' : 'contract');
 export const NAVIGATE = 'nautilus:navigate';
+/** The contract feed's tool pages, opened from the sidebar. No top tab is lit on them. */
+export const TOOL_PATHS = ['/saved', '/resume', '/trends', '/sources', '/activity'];
+export const isToolPath = (path: string) => TOOL_PATHS.includes(path.replace(/\/+$/, '') || '/');
+/** The current path, kept up to date across in-app moves and the back button. */
+export function usePath(): string {
+  const [path, setPath] = useState(() => window.location.pathname);
+  useEffect(() => {
+    const on = () => setPath(window.location.pathname);
+    window.addEventListener('popstate', on); window.addEventListener(NAVIGATE, on);
+    return () => { window.removeEventListener('popstate', on); window.removeEventListener(NAVIGATE, on); };
+  }, []);
+  return path;
+}
 /** The top bar's menu button opens the sidebar as a drawer on phones. */
 export const MENU_EVENT = 'nautilus:menu';
 
@@ -168,7 +195,7 @@ export function NavSlot({ side, children }: { side: 'leading' | 'trailing'; chil
   return el ? createPortal(children, el) : null;
 }
 
-const LINKS: { value: Section; label: string; href: string }[] = [
+const LINKS: { value: Exclude<Section, 'account'>; label: string; href: string }[] = [
   { value: 'contract', label: 'Contract', href: '/' },
   { value: 'fulltime', label: 'Full-time', href: '/fulltime' },
   { value: 'startups', label: 'Startups', href: '/startups' },
@@ -177,11 +204,21 @@ const LINKS: { value: Section; label: string; href: string }[] = [
 // The site's top bar, rendered once at the root and kept across pages. The
 // sections are a glass segmented control whose lens travels to the new one.
 export function TopNav({ current, theme, onToggleTheme }: { current: Section; theme: Theme; onToggleTheme: () => void }) {
-  const [value, setValue] = useState<Section>(current);
-  useEffect(() => setValue(current), [current]);
-  const go = (next: Section) => {
+  const path = usePath();
+  // A sidebar tool page is not one of the three feeds, so no tab is lit there.
+  const lit: Exclude<Section, 'account'> | null = isToolPath(path) || current === 'account' ? null : current;
+  const [value, setValue] = useState<Exclude<Section, 'account'> | null>(lit);
+  useEffect(() => setValue(lit), [lit]);
+  const go = (next: Exclude<Section, 'account'>) => {
     setValue(next);
     void navigate(LINKS.find(l => l.value === next)!.href);
+  };
+  // The tabs only report a change, so a click on the lit tab is caught here and
+  // takes you back to the top of that feed, without its filters or a tool page.
+  const again = (e: React.MouseEvent) => {
+    const tab = (e.target as HTMLElement).closest('button,[role=radio],[role=tab]');
+    const link = tab && LINKS.find(l => tab.textContent?.trim() === l.label);
+    if (link && link.value === value && path + window.location.search !== link.href) void navigate(link.href);
   };
   const bar = useRef<HTMLElement>(null);
   useEffect(() => { startGlassLight(); return bar.current ? refract(bar.current, 'glass-topnav', { bezel: 14, lens: 0.45, scale: 16, blur: 1.5, saturate: 1.8 }) : undefined; }, []);
@@ -190,11 +227,12 @@ export function TopNav({ current, theme, onToggleTheme }: { current: Section; th
       <span id="nav-leading" className="nav-slot" />
       <button className="mobile-menu icon-button" aria-label="Open navigation" onClick={() => window.dispatchEvent(new Event(MENU_EVENT))}><Menu size={20} /></button>
       <Brand autoplay />
-      <nav className="topnav-links" aria-label="Job types" onPointerEnter={() => { void prepare('fulltime'); void prepare('startups'); }}>
-        <GlassTabs<Section> size="sm" aria-label="Job types" value={value} onValueChange={go} options={LINKS.map(l => ({ value: l.value, label: l.label }))} />
+      <nav className="topnav-links" aria-label="Job types" onClickCapture={again} onPointerEnter={() => { void prepare('contract'); void prepare('fulltime'); void prepare('startups'); }}>
+        <GlassTabs<Exclude<Section, 'account'>> size="sm" aria-label="Job types" value={value} onValueChange={go} options={LINKS.map(l => ({ value: l.value, label: l.label }))} />
       </nav>
       <div className="topnav-end">
         <span id="nav-trailing" className="nav-slot" />
+        <AccountButtons />
         <ThemeButton theme={theme} onToggle={onToggleTheme} />
       </div>
     </header>

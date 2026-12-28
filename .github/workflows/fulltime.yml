@@ -1,6 +1,6 @@
 name: Full-time roles
 # Reads Ashby, Greenhouse and Lever company boards through their public APIs
-# and writes public/fulltime.json for the Full-time tab. The board list is
+# and writes data/fulltime.json, served by the API for the Full-time tab. The board list is
 # rebuilt from Common Crawl's public URL index once a month, or on demand.
 on:
   schedule:
@@ -57,7 +57,7 @@ jobs:
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add public/fulltime.json data/fulltime-boards.json data/board-contract-roles.json
+          git add data/fulltime.json data/fulltime-boards.json data/board-contract-roles.json
           if git diff --cached --quiet; then echo "changed=false" >> "$GITHUB_OUTPUT"; exit 0; fi
           git commit -m "Refresh full-time roles"
           # Only this workflow writes these two files, so replaying its commit

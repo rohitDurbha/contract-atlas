@@ -1,5 +1,6 @@
 // The trends page. Loaded on demand from App, so Recharts only downloads when
 // someone opens it.
+import { PillSelect } from './components/PillSelect';
 import { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { Bar, BarChart, CartesianGrid, Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis, Scatter, ComposedChart } from 'recharts';
@@ -59,10 +60,7 @@ export default function Trends() {
     <WeeklyNote />
     <div className="trends-toolbar">
       <div className="search-mode" role="group" aria-label="Time window">{TREND_WEEK_OPTIONS.map(w => <button key={w} className={weeks === w ? 'active' : ''} aria-pressed={weeks === w} onClick={() => setWeeks(w)}>{w === 13 ? 'Last 90 days' : `Last ${w} weeks`}</button>)}</div>
-      <select className="filter-select trends-category" value={category} onChange={e => setCategory(e.target.value)} aria-label="Filter trends by category">
-        <option value="">All categories</option>
-        {(all.data?.categories ?? t.categories).map(c => <option key={c.name} value={c.name}>{c.name}</option>)}
-      </select>
+      <PillSelect label="Category" hideLabel value={category} onChange={setCategory} options={[{ value: '', label: 'All categories' }, ...(all.data?.categories ?? t.categories).map(c => ({ value: c.name, label: c.name }))]} />
     </div>
 
     <div className="source-summary trends-summary">

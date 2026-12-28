@@ -2,7 +2,7 @@ import { useEffect, useState, type ReactNode } from 'react';
 import { motion } from 'motion/react';
 import { useQuery } from '@tanstack/react-query';
 import { Activity, Bookmark, CircleHelp, FileText, Globe2, PanelLeftClose, PanelLeftOpen, RefreshCw, TrendingUp } from 'lucide-react';
-import { MENU_EVENT, NAVIGATE, SPRING, navigate, useMedia, useStoredFlag, type Section } from './shell';
+import { MENU_EVENT, SPRING, navigate, useMedia, usePath, useStoredFlag, type Section } from './shell';
 import { queryClient } from './prefetch';
 import { useSavedIds } from './saved';
 
@@ -27,15 +27,6 @@ export function registerContractPage(a: ContractActions): () => void {
   return () => { if (actions === a) actions = null; };
 }
 
-function usePath(): string {
-  const [path, setPath] = useState(() => window.location.pathname);
-  useEffect(() => {
-    const on = () => setPath(window.location.pathname);
-    window.addEventListener('popstate', on); window.addEventListener(NAVIGATE, on);
-    return () => { window.removeEventListener('popstate', on); window.removeEventListener(NAVIGATE, on); };
-  }, []);
-  return path;
-}
 
 function ago(iso: string | null): string {
   if (!iso) return 'not yet';

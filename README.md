@@ -249,6 +249,29 @@ A board that stops answering keeps its roles for one day, and its status message
 
 The tab has its own monochrome look with Instrument Serif, Geist and Geist Mono. It offers a live count of roles, the fastest growing list as a marquee and bento grid, group tabs by company size, filters for remote roles, listed pay and role family, a company directory and a command palette that opens with Ctrl or Cmd and K. It follows the system light or dark setting, remembers a manual choice in the browser and respects reduced motion. The three read-only routes behind it are `/api/startups/overview`, `/api/startups/companies` and `/api/startups/jobs`.
 
+## Accounts and privacy
+
+Roles are shown only to people who are signed in, once accounts are switched on. A visitor who is not signed in sees a few blurred cards that carry only a place, a kind of work and a time, and the API refuses every route that returns roles until there is a session.
+
+The site keeps as little as it can. Each account is a keyed fingerprint of the email (HMAC-SHA256 with `AUTH_SECRET`) next to a salted scrypt hash of the password. The name asked for at sign-up is checked and then dropped, and the email itself is never written anywhere, which also means there is no password reset by email. Visits are plain counters with no detail about who visited. Sign-in lasts thirty days in a signed HttpOnly cookie, and people can delete their account from the account page at any time.
+
+Accounts switch on when these three values are set in the Vercel project, and the site stays open to everyone until then.
+
+```text
+AUTH_SECRET          a random string of at least 32 characters (openssl rand -base64 48)
+KV_REST_API_URL      added for you when an Upstash for Redis database is connected in Vercel Storage
+KV_REST_API_TOKEN    added with it
+STATS_TOKEN          optional, a random string that unlocks the counts below
+```
+
+The counts of accounts and visits come from one request.
+
+```bash
+curl -H "Authorization: Bearer $STATS_TOKEN" https://YOUR-SITE/api/admin/stats
+```
+
+People who are signed in can add sources from the source directory without the passcode, up to five a day, and a pop-up tells them whether the source passed or why it did not. MCP clients need a connection key, which signed-in people create from the MCP pill above the roles on any page.
+
 ## Adding a source
 
 You can add a new source from any public job board or careers page, and Nautilus checks the link before anything reaches the feed. The checker first looks for a portal it already reads, such as a Magnit, TalentNet, KellyOCG or Raise board. Then it looks for a direct board link on Ashby, Greenhouse, Lever, Workable, Gem, Teamtailor, Rippling, Recruitee or Manatal. When the link is a careers page, it reads the page (if robots.txt allows that) and follows any board link it finds there. It also reads WordPress sites that run the WP Job Manager plugin through their public REST API, keeping only the job types that name contract work. When a page still shows no job data, the checker looks at schema.org JobPosting data on the page and on the job pages it links to, and then follows up to three careers or jobs links on the same site to check each of them the same way. A plain company home page is often enough, because the checker can find the job board from there by itself.

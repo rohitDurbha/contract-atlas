@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { EMPTY_FILTERS, family, filterJobs, fuzzy, inSegment, payLabel, relative, type StartupCompany, type StartupJob } from '../src/startup/data';
+import { EMPTY_FILTERS, roleTime, searchJobs, family, filterJobs, fuzzy, inSegment, payLabel, relative, type StartupCompany, type StartupJob } from '../src/startup/data';
 
 const company = (id: string, extra: Partial<StartupCompany> = {}): StartupCompany => ({
   id, name: id[0].toUpperCase() + id.slice(1), focus: 'AI agents', location: 'SF', ats: 'ashby', board: id, boardUrl: null,
@@ -37,13 +37,14 @@ describe('StartupAtlas view helpers', () => {
   });
 
   it('combines every filter', () => {
-    expect(filterJobs(jobs, companies, EMPTY_FILTERS).map(j => j.id)).toEqual(['1', '2', '3']);
-    expect(filterJobs(jobs, companies, { ...EMPTY_FILTERS, remote: true }).map(j => j.id)).toEqual(['1']);
-    expect(filterJobs(jobs, companies, { ...EMPTY_FILTERS, withPay: true }).map(j => j.id)).toEqual(['2']);
-    expect(filterJobs(jobs, companies, { ...EMPTY_FILTERS, family: 'Research' }).map(j => j.id)).toEqual(['3']);
-    expect(filterJobs(jobs, companies, { ...EMPTY_FILTERS, query: 'ramp backend' }).map(j => j.id)).toEqual(['2']);
-    expect(filterJobs(jobs, companies, { ...EMPTY_FILTERS, segment: 'fastest' }).map(j => j.id)).toEqual(['1']);
-    expect(filterJobs(jobs, companies, { ...EMPTY_FILTERS, company: 'hone' }).map(j => j.id)).toEqual(['3']);
+    const ANY = { ...EMPTY_FILTERS, hours: 0 };
+    expect(filterJobs(jobs, companies, ANY).map(j => j.id).sort()).toEqual(['1', '2', '3']);
+    expect(filterJobs(jobs, companies, { ...ANY, remote: true }).map(j => j.id)).toEqual(['1']);
+    expect(filterJobs(jobs, companies, { ...ANY, withPay: true }).map(j => j.id)).toEqual(['2']);
+    expect(filterJobs(jobs, companies, { ...ANY, family: 'Research' }).map(j => j.id)).toEqual(['3']);
+    expect(filterJobs(jobs, companies, { ...ANY, query: 'ramp backend' }).map(j => j.id)).toEqual(['2']);
+    expect(filterJobs(jobs, companies, { ...ANY, segment: 'fastest' }).map(j => j.id)).toEqual(['1']);
+    expect(filterJobs(jobs, companies, { ...ANY, company: 'hone' }).map(j => j.id)).toEqual(['3']);
   });
 
   it('formats pay and age compactly', () => {
@@ -60,5 +61,19 @@ describe('StartupAtlas view helpers', () => {
   it('ranks fuzzy matches by word starts and runs', () => {
     expect(fuzzy('Factory', 'fact')).toBeGreaterThan(fuzzy('Fractile', 'fact'));
     expect(fuzzy('Baseten', 'xyz')).toBe(-1);
+  });
+});
+
+describe('posted within', () => {
+  const companies = new Map<string, StartupCompany>([['a', { id: 'a', name: 'A', focus: '', location: '', ats: 'ashby', board: 'a', boardUrl: null, status: 'ok', message: null, roleCount: 3, remoteCount: 0, checkedAt: null }]]);
+  const now = Date.parse('2026-12-28T12:00:00Z');
+  const at = (hoursAgo: number) => new Date(now - hoursAgo * 3_600_000).toISOString();
+  const role = (id: string, posted: string | null, seen: string): StartupJob => ({ id, companyId: 'a', title: `Role ${id}`, team: null, location: 'SF', remote: false, employmentType: null, postedAt: posted, firstSeenAt: seen, url: '#', payMin: null, payMax: null, currency: null, payInterval: null });
+  const jobs = [role('old', at(200), at(200)), role('seen', null, at(5)), role('day', at(30), at(30)), role('fresh', at(2), at(40))];
+  it('keeps roles from the window, newest first, by posting date or first sighting', () => {
+    expect(searchJobs(jobs, companies, { ...EMPTY_FILTERS }, now).jobs.map(j => j.id)).toEqual(['fresh', 'seen']);
+    expect(searchJobs(jobs, companies, { ...EMPTY_FILTERS, hours: 72 }, now).jobs.map(j => j.id)).toEqual(['fresh', 'seen', 'day']);
+    expect(searchJobs(jobs, companies, { ...EMPTY_FILTERS, hours: 0 }, now).jobs.map(j => j.id)).toEqual(['fresh', 'seen', 'day', 'old']);
+    expect(roleTime(jobs[1])).toBe(jobs[1].firstSeenAt);
   });
 });

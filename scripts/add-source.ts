@@ -116,14 +116,27 @@ async function main() {
   if (report.ok && report.source) {
     await output(report.source);
     if (!dryRun) await save(report.source);
+    annotate('notice', 'Added', `${report.source.company} passed every check and was added. Its roles appear on the site after the next refresh, in about 10 minutes.`);
     return;
   }
   // A link that is already a source, or that robots.txt or a sign-in rules
   // out, is not something the AI should work around.
   const ruledOut = report.checks.some(c => !c.ok && /Not already a source|robots|Public https link/i.test(c.name));
   const investigateOn = process.env.SOURCE_INVESTIGATE !== 'false' && !args.includes('--no-ai');
-  if (!ruledOut && investigateOn && await runInvestigator(url, company, country, dryRun)) return;
+  if (!ruledOut && investigateOn && await runInvestigator(url, company, country, dryRun)) {
+    annotate('notice', 'Added', `${company || 'The source'} could not be read by the built-in readers, so the AI investigator built a reader for it. It passed and was added, and its roles appear after the next refresh.`);
+    return;
+  }
+  annotate('error', 'Not added', ruledOut || !investigateOn ? report.message : `${report.message} The AI investigator also tried and could not find a reliable way to read the roles on this page.`);
   process.exit(2);
+}
+
+// The site shows these lines to the person who asked, as the outcome of their
+// request. GitHub keeps them as annotations on the run.
+function annotate(level: 'notice' | 'error', title: string, message: string) {
+  if (!process.env.GITHUB_ACTIONS) return;
+  const clean = message.replace(/%/g, '%25').replace(/\r/g, '%0D').replace(/\n/g, '%0A');
+  console.log(`::${level} title=${title}::${clean}`);
 }
 
 if (import.meta.url === `file://${process.argv[1]}`) await main();

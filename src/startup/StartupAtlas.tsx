@@ -1,9 +1,9 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { AnimatePresence, motion } from 'motion/react';
-import { ArrowUpRight, Building2, ChevronDown, Command, Info, List, PanelLeftClose, Search, X } from 'lucide-react';
+import { ArrowUpRight, Building2, ChevronDown, Command, Info, List, PanelLeftClose, Search, Wifi, X } from 'lucide-react';
 import {
-  EMPTY_FILTERS, FAMILIES, SEGMENTS, family, filterJobs, fuzzy, inSegment, payLabel, relative, searchJobs,
+  EMPTY_FILTERS, FAMILIES, POSTED_WINDOWS, roleTime, SEGMENTS, family, filterJobs, fuzzy, inSegment, payLabel, relative, searchJobs,
   type Family, type Filters, type StartupCompany, type StartupJob, type StartupOverview,
 } from './data';
 import { useTheme } from '../theme';
@@ -12,6 +12,11 @@ import { startupQueries } from '../prefetch';
 import { refract } from '../glass';
 import { GlassButton, GlassTabs } from '../components/liquid-glass';
 import { GlassInput } from '../components/liquid-glass/glass-input';
+import { PillSelect } from '../components/PillSelect';
+import { RoleCard, type RoleTag } from '../RoleCard';
+import { useAuth } from '../auth';
+import { LockedRoles } from '../LockedRoles';
+import { McpPill } from '../McpPill';
 import './startup.css';
 
 const reducedMotion = () => typeof window !== 'undefined' && window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
@@ -22,7 +27,9 @@ function filtersFromUrl(): Filters {
   const p = new URLSearchParams(window.location.search);
   const segment = SEGMENTS.find(s => s.id === p.get('group'))?.id ?? EMPTY_FILTERS.segment;
   const fam = (FAMILIES as readonly string[]).includes(p.get('team') ?? '') ? (p.get('team') as Family) : null;
-  return { segment, company: p.get('company'), remote: p.get('remote') === '1', withPay: p.get('pay') === '1', family: fam, query: p.get('q') ?? '' };
+  const posted = Number(p.get('posted'));
+  const hours = POSTED_WINDOWS.some(w => w.hours === posted) && p.has('posted') ? posted : EMPTY_FILTERS.hours;
+  return { segment, company: p.get('company'), remote: p.get('remote') === '1', withPay: p.get('pay') === '1', family: fam, query: p.get('q') ?? '', hours };
 }
 function filtersToUrl(f: Filters) {
   const u = new URL(window.location.href);
@@ -33,6 +40,7 @@ function filtersToUrl(f: Filters) {
   set('pay', f.withPay ? '1' : null);
   set('team', f.family);
   set('q', f.query.trim() || null);
+  set('posted', f.hours === EMPTY_FILTERS.hours ? null : String(f.hours));
   history.replaceState(null, '', u);
 }
 
@@ -42,7 +50,7 @@ function Tip({ text, children }: { text: string; children: ReactNode }) {
   return <span className="sa-tip" tabIndex={0} aria-label={text} onClick={e => e.stopPropagation()}>{children}<span className="sa-tip-body" role="tooltip">{text}</span></span>;
 }
 
-function Hero({ overview, hiring, loading }: { overview?: StartupOverview; hiring: number; loading: boolean }) {
+function Hero({ overview, hiring, loading }: { overview?: StartupOverview; hiring: number | null; loading: boolean }) {
   const remoteShare = overview && overview.roles ? Math.round((overview.remoteRoles / overview.roles) * 100) : 0;
   // Numbers stay blank until they arrive, so nothing reads as zero while loading.
   const value = (n: number, suffix = '') => (overview && !loading ? `${n.toLocaleString()}${suffix}` : '—');
@@ -51,14 +59,14 @@ function Hero({ overview, hiring, loading }: { overview?: StartupOverview; hirin
       <h1>Roles at the fastest-growing startups</h1>
       <dl className="sa-stats">
         <div><dt>Open roles</dt><dd className="sa-num">{value(overview?.roles ?? 0)}</dd></div>
-        <div><dt>Hiring</dt><dd className="sa-num">{value(hiring)}{overview && !loading && <span className="sa-of">/{overview.companies}</span>}</dd></div>
+        <div><dt>{hiring == null ? 'Companies' : 'Hiring'}</dt><dd className="sa-num">{hiring == null ? value(overview?.companies ?? 0) : <>{value(hiring)}{overview && !loading && <span className="sa-of">/{overview.companies}</span>}</>}</dd></div>
         <div><dt>Remote</dt><dd className="sa-num">{value(remoteShare, '%')}</dd></div>
       </dl>
     </section>
   );
 }
 
-function FilterBar({ filters, setFilters, count, families, loading, indexOpen, toggleIndex, selected }: { filters: Filters; setFilters: (f: Filters) => void; count: number; families: [Family, number][]; loading: boolean; indexOpen: boolean; toggleIndex: () => void; selected?: StartupCompany }) {
+function FilterBar({ filters, setFilters, count, families, loading, indexOpen, toggleIndex, selected, view, setView }: { filters: Filters; setFilters: (f: Filters) => void; count: number; families: [Family, number][]; loading: boolean; indexOpen: boolean; toggleIndex: () => void; selected?: StartupCompany; view: 'roles' | 'companies'; setView: (v: 'roles' | 'companies') => void }) {
   const set = (patch: Partial<Filters>) => setFilters({ ...filters, ...patch });
   const bar = useRef<HTMLDivElement>(null);
   useEffect(() => {
@@ -77,20 +85,17 @@ function FilterBar({ filters, setFilters, count, families, loading, indexOpen, t
         <div className="sa-tabs">
           <GlassTabs<Filters['segment']> size="sm" aria-label="Company group" value={filters.segment} onValueChange={v => set({ segment: v, company: null })} options={SEGMENTS.map(s => ({ value: s.id, label: s.label }))} />
         </div>
+        <GlassTabs<'roles' | 'companies'> size="sm" aria-label="Show roles as" value={view} onValueChange={setView} options={[{ value: 'roles', label: 'Roles' }, { value: 'companies', label: 'By company' }]} />
         <GlassButton size="sm" className="sa-index-toggle" iconPosition="start" icon={indexOpen ? <PanelLeftClose size={14} strokeWidth={1.75}/> : <List size={14} strokeWidth={1.75}/>} aria-expanded={indexOpen} onClick={toggleIndex}>{indexOpen ? 'Hide companies' : 'Companies'}</GlassButton>
         {selected && <button className="sa-chip on sa-selected" onClick={() => set({ company: null })} aria-label={`Show every company, not only ${selected.name}`}>{selected.name}<X size={13} strokeWidth={1.75}/></button>}
         <GlassInput size="sm" className="sa-search-field w-full" start={<Search size={14} strokeWidth={1.75} aria-hidden="true" />} value={filters.query} onValueChange={v => set({ query: v })} placeholder="Search roles, teams, places or companies" aria-label="Search roles" clearLabel="Clear the search" />
         <div className="sa-chips">
           <button className={filters.remote ? 'sa-chip on' : 'sa-chip'} aria-pressed={filters.remote} onClick={() => set({ remote: !filters.remote })}>Remote</button>
           <button className={filters.withPay ? 'sa-chip on' : 'sa-chip'} aria-pressed={filters.withPay} onClick={() => set({ withPay: !filters.withPay })}>Pay listed</button>
-          <label className={filters.family ? 'sa-chip sa-select on' : 'sa-chip sa-select'}>
-            <span className="sr-only">Role family</span>
-            <select value={filters.family ?? ''} onChange={e => set({ family: (e.target.value || null) as Family | null })}>
-              <option value="">Any team</option>
-              {families.map(([f, n]) => <option key={f} value={f}>{f} ({n})</option>)}
-            </select>
-          </label>
+          <PillSelect label="Role family" hideLabel className="sa-pill-select" value={filters.family ?? ''} onChange={v => set({ family: (v || null) as Family | null })} options={[{ value: '', label: 'Any team' }, ...families.map(([f, n]) => ({ value: f, label: `${f} (${n})` }))]} />
+          <PillSelect label="Posted within" hideLabel className="sa-pill-select" value={String(filters.hours)} onChange={v => set({ hours: Number(v) })} options={POSTED_WINDOWS.map(w => ({ value: String(w.hours), label: w.label }))} />
         </div>
+        <McpPill page="startups" />
         <p className="sa-count sa-num" aria-live="polite">{loading ? '—' : `${count.toLocaleString()} ${count === 1 ? 'role' : 'roles'}`}</p>
       </div>
     </div>
@@ -216,6 +221,31 @@ function SearchResults({ jobs, companies, partial, onPickCompany }: { jobs: Star
   );
 }
 
+const ATS_NAME: Record<string, string> = { ashby: 'Ashby', greenhouse: 'Greenhouse', lever: 'Lever', site: 'careers page', workable: 'Workable', rippling: 'Rippling' };
+// Startup roles use the same card as contract and full-time roles.
+function StartupCard({ job, company, index }: { job: StartupJob; company?: StartupCompany; index: number }) {
+  const tags: RoleTag[] = [];
+  if (job.remote) tags.push({ label: 'Remote', remote: true, icon: <Wifi size={11} /> });
+  tags.push({ label: family(job) });
+  if (job.employmentType) tags.push({ label: job.employmentType });
+  const pay = payLabel(job);
+  return <RoleCard index={index} title={job.title} company={company?.name ?? job.companyId} source={company?.ats ? `via ${ATS_NAME[company.ats] ?? company.ats}` : 'Startup'} subtitle={job.team} location={job.location} tags={tags} pay={pay === '—' ? null : pay} postedAt={job.postedAt} seenAt={job.firstSeenAt} href={job.url} />;
+}
+
+// The roles as cards, newest first, a page at a time.
+function RoleCards({ jobs, companies, partial }: { jobs: StartupJob[]; companies: Map<string, StartupCompany>; partial: boolean }) {
+  const PAGE = 24;
+  const [limit, setLimit] = useState(PAGE);
+  useEffect(() => setLimit(PAGE), [jobs]);
+  return (
+    <div className="sa-cards">
+      {partial && <p className="search-note">No role matches every word, so these are the roles that match the most of them.</p>}
+      <div className="job-grid">{jobs.slice(0, limit).map((j, i) => <StartupCard key={j.id} job={j} company={companies.get(j.companyId)} index={i % PAGE} />)}</div>
+      {jobs.length > limit && <button className="sa-button sa-load" onClick={() => setLimit(limit + PAGE)}>Show {Math.min(PAGE, jobs.length - limit)} more of {(jobs.length - limit).toLocaleString()}</button>}
+    </div>
+  );
+}
+
 // Shaped like the closed company rows it stands in for, so nothing jumps.
 function Skeleton() {
   return <div className="sa-accordion sa-skeleton" aria-label="Loading roles">{Array.from({ length: 8 }, (_, i) => <div key={i} className="sa-company"><div className="sa-company-head"><span className="sa-logo" /><span className="sa-skel-name" /><span className="sa-skel-teams" /></div></div>)}</div>;
@@ -299,14 +329,17 @@ export default function StartupAtlas() {
   const [indexOpen, setIndexOpen] = useStoredFlag('atlas-startup-index', false);
   const [open, setOpen] = useState<Set<string>>(new Set());
   const [filters, setFilters] = useState<Filters>(filtersFromUrl);
+  const [view, setView] = useState<'roles' | 'companies'>(() => new URLSearchParams(window.location.search).get('view') === 'companies' ? 'companies' : 'roles');
+  useEffect(() => { const u = new URL(window.location.href); if (view === 'companies') u.searchParams.set('view', 'companies'); else u.searchParams.delete('view'); window.history.replaceState(null, '', u); }, [view]);
   useEffect(() => filtersToUrl(filters), [filters]);
   const [history, setHistory] = useState<Filters[]>([]);
   const [palette, setPalette] = useState(false);
   const listTop = useRef<HTMLDivElement>(null);
 
   const overview = useQuery(startupQueries.overview);
-  const companiesQuery = useQuery(startupQueries.companies);
-  const jobsQuery = useQuery(startupQueries.jobs);
+  const auth = useAuth();
+  const companiesQuery = useQuery({ ...startupQueries.companies, enabled: auth.ready && !auth.locked });
+  const jobsQuery = useQuery({ ...startupQueries.jobs, enabled: auth.ready && !auth.locked });
 
   const companies = companiesQuery.data ?? [];
   const jobs = jobsQuery.data ?? [];
@@ -356,13 +389,16 @@ export default function StartupAtlas() {
     return () => window.removeEventListener('keydown', onKey);
   }, []);
 
-  const loading = companiesQuery.isLoading || jobsQuery.isLoading;
+  const loading = !auth.ready || companiesQuery.isLoading || jobsQuery.isLoading;
   const error = companiesQuery.error || jobsQuery.error;
   let body: ReactNode;
-  if (error) body = <div className="sa-error"><p className="sa-mono">{(error as Error).message}</p><button className="sa-button" onClick={() => { companiesQuery.refetch(); jobsQuery.refetch(); }}>Retry</button></div>;
+  if (auth.locked) body = <LockedRoles section="startups" noun="startup roles" />;
+  else if (error) body = <div className="sa-error"><p className="sa-mono">{(error as Error).message}</p><button className="sa-button" onClick={() => { companiesQuery.refetch(); jobsQuery.refetch(); }}>Retry</button></div>;
   else if (loading) body = <Skeleton />;
   else if (!jobs.length) body = <div className="sa-empty"><p>No startup roles have been collected yet. The next refresh reads every company's public job board, so check back within two hours.</p></div>;
+  else if (!filtered.length && filters.hours) body = <div className="sa-empty"><p>No startup roles were posted in this window. Widen it to see every open role.</p><GlassButton size="sm" onClick={() => update({ ...filters, hours: 0 })}>Show all open roles</GlassButton></div>;
   else if (!filtered.length) body = <Empty filters={filters} clear={() => update(EMPTY_FILTERS)} clearLast={() => { const prev = history[history.length - 1]; if (prev) { setHistory(h => h.slice(0, -1)); setFilters(prev); } }} />;
+  else if (view === 'roles') body = <RoleCards jobs={filtered} companies={byId} partial={searched.partial} />;
   else if (searching && !filters.company) body = <SearchResults jobs={filtered} companies={byId} partial={searched.partial} onPickCompany={id => pickCompany(id)} />;
   else body = <CompanyList jobs={filtered} companies={byId} open={open} toggle={toggle} expandAll={expandAll} rankFirst={filters.segment === 'fastest'} />;
 
@@ -371,15 +407,15 @@ export default function StartupAtlas() {
       <a className="sa-skip" href="#sa-roles">Skip to roles</a>
       <NavSlot side="trailing"><button className="sa-search-trigger" onClick={() => setPalette(true)} aria-label="Search companies and roles"><Search size={15} strokeWidth={1.5} /><span>Search</span><kbd><Command size={11} strokeWidth={1.5} />K</kbd></button></NavSlot>
       <main>
-        <Hero overview={overview.data} hiring={hiring} loading={loading} />
+        <Hero overview={overview.data} hiring={auth.locked ? null : hiring} loading={loading} />
         <div ref={listTop} className="sa-anchor" />
-        <FilterBar filters={filters} setFilters={update} count={filtered.length} families={families} loading={loading} indexOpen={indexOpen} toggleIndex={() => setIndexOpen(v => !v)} selected={selected} />
+        <FilterBar filters={filters} setFilters={update} count={filtered.length} families={families} loading={loading || auth.locked} indexOpen={indexOpen} toggleIndex={() => setIndexOpen(v => !v)} selected={selected} view={view} setView={setView} />
         <div className={`sa-body ${indexOpen ? 'with-index' : ''}`}>
           <AnimatePresence initial={false} mode="popLayout">
             {indexOpen && !loading && <CompanyIndex key="index" companies={companies} counts={counts} selected={filters.company} onSelect={pickCompany} segment={filters.segment} />}
           </AnimatePresence>
           <motion.div layout={isMobile ? false : 'position'} transition={SPRING} className="sa-results" id="sa-roles">
-            {!loading && !error && filtered.length > 0 && !expandAll && !searching && (
+            {!loading && !error && filtered.length > 0 && !expandAll && !searching && view === 'companies' && (
               <div className="sa-list-head"><span>{companiesShown.toLocaleString()} companies</span><button className="sa-link" onClick={() => setOpen(open.size ? new Set() : new Set(filtered.map(j => j.companyId)))}>{open.size ? 'Close all' : 'Open all'}</button></div>
             )}
             {!selected || filtered.length ? body : <div className="sa-empty"><p>{selected.roleCount ? 'None of this company’s roles match the current filters.' : 'This company has no open roles on a public board right now.'}</p></div>}

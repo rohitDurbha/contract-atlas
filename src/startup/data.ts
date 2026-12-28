@@ -52,8 +52,12 @@ export function family(job: Pick<StartupJob, 'title' | 'team'>): Family {
   return 'Other';
 }
 
-export interface Filters { segment: Segment; company: string | null; remote: boolean; family: Family | null; withPay: boolean; query: string }
-export const EMPTY_FILTERS: Filters = { segment: 'all', company: null, remote: false, family: null, withPay: false, query: '' };
+/** hours: roles posted or first seen within this many hours, 0 for any time. */
+export interface Filters { segment: Segment; company: string | null; remote: boolean; family: Family | null; withPay: boolean; query: string; hours: number }
+export const POSTED_WINDOWS = [{ hours: 24, label: 'Last 24 hours' }, { hours: 72, label: 'Last 3 days' }, { hours: 168, label: 'Last 7 days' }, { hours: 720, label: 'Last 30 days' }, { hours: 0, label: 'Any time' }] as const;
+export const EMPTY_FILTERS: Filters = { segment: 'all', company: null, remote: false, family: null, withPay: false, query: '', hours: 24 };
+/** When a role appeared: its posting date, or when the collector first saw it. */
+export const roleTime = (j: Pick<StartupJob, 'postedAt' | 'firstSeenAt'>): string => j.postedAt ?? j.firstSeenAt;
 
 /** Where a search word counts: most in the title, least in the company's description. */
 export function jobFields(job: StartupJob, company: StartupCompany | undefined): Field[] {
@@ -64,8 +68,10 @@ export function jobFields(job: StartupJob, company: StartupCompany | undefined):
  * word only found in a company's description counts for little, so a search
  * for "ai" lists AI roles, not every role at an AI company.
  */
-export function searchJobs(jobs: StartupJob[], companies: Map<string, StartupCompany>, f: Filters): { jobs: StartupJob[]; partial: boolean } {
+export function searchJobs(jobs: StartupJob[], companies: Map<string, StartupCompany>, f: Filters, now = Date.now()): { jobs: StartupJob[]; partial: boolean } {
+  const since = f.hours ? now - f.hours * 3_600_000 : 0;
   const base = jobs.filter(j => {
+    if (since && Date.parse(roleTime(j)) < since) return false;
     const c = companies.get(j.companyId);
     if (!c || !inSegment(c, f.segment)) return false;
     if (f.company && j.companyId !== f.company) return false;
@@ -74,7 +80,8 @@ export function searchJobs(jobs: StartupJob[], companies: Map<string, StartupCom
     if (f.family && family(j) !== f.family) return false;
     return true;
   });
-  if (!f.query.trim()) return { jobs: base, partial: false };
+  // Newest first, so the latest roles lead unless a search ranks them.
+  if (!f.query.trim()) return { jobs: [...base].sort((a, b) => Date.parse(roleTime(b)) - Date.parse(roleTime(a))), partial: false };
   const { results, partial } = rank(base, f.query, j => jobFields(j, companies.get(j.companyId)));
   return { jobs: results.map(r => r.item), partial };
 }
