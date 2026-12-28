@@ -3,19 +3,16 @@ import { useQuery } from '@tanstack/react-query';
 import { AnimatePresence, motion } from 'motion/react';
 import { ArrowUpRight, Building2, ChevronDown, Command, Info, List, PanelLeftClose, Search, X } from 'lucide-react';
 import {
-  EMPTY_FILTERS, FAMILIES, SEGMENTS, family, filterJobs, fuzzy, inSegment, payLabel, relative,
+  EMPTY_FILTERS, FAMILIES, SEGMENTS, family, filterJobs, fuzzy, inSegment, payLabel, relative, searchJobs,
   type Family, type Filters, type StartupCompany, type StartupJob, type StartupOverview,
 } from './data';
 import { useTheme } from '../theme';
-import { SOFT, SPRING, TopNav, useMedia, useStoredFlag, useTitle } from '../shell';
+import { NavSlot, SOFT, SPRING, useMedia, useStoredFlag, useTitle } from '../shell';
+import { startupQueries } from '../prefetch';
+import { refract } from '../glass';
 import { GlassButton, GlassTabs } from '../components/liquid-glass';
+import { GlassInput } from '../components/liquid-glass/glass-input';
 import './startup.css';
-
-async function get<T>(path: string): Promise<T> {
-  const response = await fetch(path);
-  if (!response.ok) throw new Error(`The StartupAtlas service answered with HTTP ${response.status}.`);
-  return response.json() as Promise<T>;
-}
 
 const reducedMotion = () => typeof window !== 'undefined' && window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
 const TIER_ORDER = ['1-10', '11-25', '26-50', '51-100', '101-250', '250+'];
@@ -63,19 +60,26 @@ function Hero({ overview, hiring, loading }: { overview?: StartupOverview; hirin
 
 function FilterBar({ filters, setFilters, count, families, loading, indexOpen, toggleIndex, selected }: { filters: Filters; setFilters: (f: Filters) => void; count: number; families: [Family, number][]; loading: boolean; indexOpen: boolean; toggleIndex: () => void; selected?: StartupCompany }) {
   const set = (patch: Partial<Filters>) => setFilters({ ...filters, ...patch });
+  const bar = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const el = bar.current;
+    if (!el) return;
+    const stop = refract(el, 'glass-sa-filters', { bezel: 12, lens: 0.3, scale: 14, blur: 1.5, saturate: 1.8 });
+    // The bar wraps onto two rows on narrow screens; sticky offsets follow its height.
+    const root = el.closest<HTMLElement>('.sa-root');
+    const ro = new ResizeObserver(() => root?.style.setProperty('--filters-h', `${Math.round(el.offsetHeight)}px`));
+    ro.observe(el);
+    return () => { stop(); ro.disconnect(); };
+  }, []);
   return (
-    <div className="sa-filters" role="region" aria-label="Filters">
-      <div className="sa-tabs">
-        <GlassTabs<Filters['segment']> size="sm" aria-label="Company group" value={filters.segment} onValueChange={v => set({ segment: v, company: null })} options={SEGMENTS.map(s => ({ value: s.id, label: s.label }))} />
-      </div>
+    <div className="sa-filters" role="region" aria-label="Filters" ref={bar}>
       <div className="sa-filter-row">
+        <div className="sa-tabs">
+          <GlassTabs<Filters['segment']> size="sm" aria-label="Company group" value={filters.segment} onValueChange={v => set({ segment: v, company: null })} options={SEGMENTS.map(s => ({ value: s.id, label: s.label }))} />
+        </div>
         <GlassButton size="sm" className="sa-index-toggle" iconPosition="start" icon={indexOpen ? <PanelLeftClose size={14} strokeWidth={1.75}/> : <List size={14} strokeWidth={1.75}/>} aria-expanded={indexOpen} onClick={toggleIndex}>{indexOpen ? 'Hide companies' : 'Companies'}</GlassButton>
         {selected && <button className="sa-chip on sa-selected" onClick={() => set({ company: null })} aria-label={`Show every company, not only ${selected.name}`}>{selected.name}<X size={13} strokeWidth={1.75}/></button>}
-        <label className="sa-inline-search">
-          <Search size={15} strokeWidth={1.5} aria-hidden="true" />
-          <input value={filters.query} onChange={e => set({ query: e.target.value })} placeholder="Filter by title, team, place or company" aria-label="Filter roles" />
-          {filters.query && <button onClick={() => set({ query: '' })} aria-label="Clear the text filter"><X size={14} strokeWidth={1.5} /></button>}
-        </label>
+        <GlassInput size="sm" className="sa-search-field w-full" start={<Search size={14} strokeWidth={1.75} aria-hidden="true" />} value={filters.query} onValueChange={v => set({ query: v })} placeholder="Search roles, teams, places or companies" aria-label="Search roles" clearLabel="Clear the search" />
         <div className="sa-chips">
           <button className={filters.remote ? 'sa-chip on' : 'sa-chip'} aria-pressed={filters.remote} onClick={() => set({ remote: !filters.remote })}>Remote</button>
           <button className={filters.withPay ? 'sa-chip on' : 'sa-chip'} aria-pressed={filters.withPay} onClick={() => set({ withPay: !filters.withPay })}>Pay listed</button>
@@ -116,9 +120,10 @@ function CompanyIndex({ companies, counts, selected, onSelect, segment }: { comp
   );
 }
 
-function JobRow({ job, company, showCompany }: { job: StartupJob; company?: StartupCompany; showCompany: boolean }) {
+function JobRow({ job, company, showCompany, index }: { job: StartupJob; company?: StartupCompany; showCompany: boolean; index?: number }) {
+  const enter = index === undefined ? {} : { initial: { opacity: 0, y: 6 }, animate: { opacity: 1, y: 0 }, transition: { ...SPRING, delay: Math.min(index, 10) * 0.02 } };
   return (
-    <li>
+    <motion.li {...enter}>
       <a className="sa-row" href={job.url} target="_blank" rel="noreferrer">
         <span className="sa-row-title">
           <span className="sa-row-name">{job.title}</span>
@@ -131,7 +136,7 @@ function JobRow({ job, company, showCompany }: { job: StartupJob; company?: Star
         <span className="sa-row-go" aria-hidden="true"><ArrowUpRight size={16} strokeWidth={1.5} /></span>
         <span className="sr-only">(opens the application page)</span>
       </a>
-    </li>
+    </motion.li>
   );
 }
 
@@ -183,6 +188,30 @@ function CompanyList({ jobs, companies, open, toggle, expandAll, rankFirst }: { 
         );
       })}
       {ordered.length > limit && <button className="sa-button sa-load" onClick={() => setLimit(limit + 40)}>Show {Math.min(40, ordered.length - limit)} more companies</button>}
+    </div>
+  );
+}
+
+// A search lists the best matching roles first, across companies, a page at a
+// time, with the companies that have the most matches above as shortcuts.
+function SearchResults({ jobs, companies, partial, onPickCompany }: { jobs: StartupJob[]; companies: Map<string, StartupCompany>; partial: boolean; onPickCompany: (id: string) => void }) {
+  const PAGE = 25;
+  const [limit, setLimit] = useState(PAGE);
+  useEffect(() => setLimit(PAGE), [jobs]);
+  const top = useMemo(() => {
+    const m = new Map<string, number>();
+    for (const j of jobs) m.set(j.companyId, (m.get(j.companyId) ?? 0) + 1);
+    return [...m.entries()].sort((a, b) => b[1] - a[1]).slice(0, 8);
+  }, [jobs]);
+  return (
+    <div className="sa-search-results">
+      <div className="sa-search-head">
+        <span className="sa-label">Best matches</span>
+        {top.length > 1 && <div className="sa-search-companies" aria-label="Companies with matching roles">{top.map(([id, n]) => <button key={id} className="sa-chip" onClick={() => onPickCompany(id)}>{companies.get(id)?.name ?? id}<b className="sa-num">{n}</b></button>)}</div>}
+      </div>
+      {partial && <p className="search-note">No role matches every word, so these are the roles that match the most of them.</p>}
+      <ul className="sa-rows sa-ranked">{jobs.slice(0, limit).map((j, i) => <JobRow key={j.id} job={j} company={companies.get(j.companyId)} showCompany index={i % PAGE} />)}</ul>
+      {jobs.length > limit && <button className="sa-button sa-load" onClick={() => setLimit(limit + PAGE)}>Show {Math.min(PAGE, jobs.length - limit)} more of {(jobs.length - limit).toLocaleString()}</button>}
     </div>
   );
 }
@@ -264,7 +293,7 @@ function Palette({ open, onClose, companies, jobs, onPickCompany }: { open: bool
 }
 
 export default function StartupAtlas() {
-  const [theme, toggleTheme] = useTheme();
+  const [theme] = useTheme();
   useTitle('Startups');
   const isMobile = useMedia('(max-width:1023px)');
   const [indexOpen, setIndexOpen] = useStoredFlag('atlas-startup-index', false);
@@ -275,14 +304,16 @@ export default function StartupAtlas() {
   const [palette, setPalette] = useState(false);
   const listTop = useRef<HTMLDivElement>(null);
 
-  const overview = useQuery({ queryKey: ['startups', 'overview'], queryFn: () => get<StartupOverview>('/api/startups/overview') });
-  const companiesQuery = useQuery({ queryKey: ['startups', 'companies'], queryFn: () => get<StartupCompany[]>('/api/startups/companies') });
-  const jobsQuery = useQuery({ queryKey: ['startups', 'jobs'], queryFn: () => get<StartupJob[]>('/api/startups/jobs') });
+  const overview = useQuery(startupQueries.overview);
+  const companiesQuery = useQuery(startupQueries.companies);
+  const jobsQuery = useQuery(startupQueries.jobs);
 
   const companies = companiesQuery.data ?? [];
   const jobs = jobsQuery.data ?? [];
   const byId = useMemo(() => new Map(companies.map(c => [c.id, c])), [companies]);
-  const filtered = useMemo(() => filterJobs(jobs, byId, filters), [jobs, byId, filters]);
+  const searched = useMemo(() => searchJobs(jobs, byId, filters), [jobs, byId, filters]);
+  const filtered = searched.jobs;
+  const searching = !!filters.query.trim();
   const families = useMemo(() => {
     const counts = new Map<Family, number>();
     for (const j of filterJobs(jobs, byId, { ...filters, family: null })) counts.set(family(j), (counts.get(family(j)) ?? 0) + 1);
@@ -299,7 +330,7 @@ export default function StartupAtlas() {
   const companiesShown = new Set(filtered.map(j => j.companyId)).size;
   // A search, a picked company or a short list opens the companies, so the
   // matching roles show without another click.
-  const expandAll = !!filters.query.trim() || !!filters.company || companiesShown <= 2;
+  const expandAll = !!filters.company || companiesShown <= 2;
   const toggle = (id: string) => setOpen(prev => { const next = new Set(prev); if (next.has(id)) next.delete(id); else next.add(id); return next; });
   const selected = filters.company ? byId.get(filters.company) : undefined;
 
@@ -332,12 +363,13 @@ export default function StartupAtlas() {
   else if (loading) body = <Skeleton />;
   else if (!jobs.length) body = <div className="sa-empty"><p>No startup roles have been collected yet. The next refresh reads every company's public job board, so check back within two hours.</p></div>;
   else if (!filtered.length) body = <Empty filters={filters} clear={() => update(EMPTY_FILTERS)} clearLast={() => { const prev = history[history.length - 1]; if (prev) { setHistory(h => h.slice(0, -1)); setFilters(prev); } }} />;
+  else if (searching && !filters.company) body = <SearchResults jobs={filtered} companies={byId} partial={searched.partial} onPickCompany={id => pickCompany(id)} />;
   else body = <CompanyList jobs={filtered} companies={byId} open={open} toggle={toggle} expandAll={expandAll} rankFirst={filters.segment === 'fastest'} />;
 
   return (
     <div className="sa-root" data-theme={theme}>
       <a className="sa-skip" href="#sa-roles">Skip to roles</a>
-      <TopNav current="startups" theme={theme} onToggleTheme={toggleTheme} trailing={<button className="sa-search-trigger" onClick={() => setPalette(true)} aria-label="Search companies and roles"><Search size={15} strokeWidth={1.5} /><span>Search</span><kbd><Command size={11} strokeWidth={1.5} />K</kbd></button>} />
+      <NavSlot side="trailing"><button className="sa-search-trigger" onClick={() => setPalette(true)} aria-label="Search companies and roles"><Search size={15} strokeWidth={1.5} /><span>Search</span><kbd><Command size={11} strokeWidth={1.5} />K</kbd></button></NavSlot>
       <main>
         <Hero overview={overview.data} hiring={hiring} loading={loading} />
         <div ref={listTop} className="sa-anchor" />
@@ -347,7 +379,7 @@ export default function StartupAtlas() {
             {indexOpen && !loading && <CompanyIndex key="index" companies={companies} counts={counts} selected={filters.company} onSelect={pickCompany} segment={filters.segment} />}
           </AnimatePresence>
           <motion.div layout={isMobile ? false : 'position'} transition={SPRING} className="sa-results" id="sa-roles">
-            {!loading && !error && filtered.length > 0 && !expandAll && (
+            {!loading && !error && filtered.length > 0 && !expandAll && !searching && (
               <div className="sa-list-head"><span>{companiesShown.toLocaleString()} companies</span><button className="sa-link" onClick={() => setOpen(open.size ? new Set() : new Set(filtered.map(j => j.companyId)))}>{open.size ? 'Close all' : 'Open all'}</button></div>
             )}
             {!selected || filtered.length ? body : <div className="sa-empty"><p>{selected.roleCount ? 'None of this company’s roles match the current filters.' : 'This company has no open roles on a public board right now.'}</p></div>}

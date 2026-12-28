@@ -34,6 +34,7 @@ export interface SearchStatus { tone: 'semantic' | 'fallback'; text: string }
 // The line shown above the results after a described search, so a visitor
 // knows whether the order reflects meaning or fell back to keywords.
 export function searchStatus(mode: SearchMode, text: string, search?: FeedSearch): SearchStatus | null {
+  if (mode === 'keyword' && text.trim() && search?.partial) return { tone: 'fallback', text: 'No role matches every word, so these are the roles that match the most of them.' };
   if (mode !== 'describe' || !text.trim() || !search) return null;
   if (search.mode === 'semantic') {
     const waiting = search.rolesWithoutVectors ?? 0;

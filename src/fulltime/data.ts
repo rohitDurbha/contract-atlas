@@ -1,6 +1,7 @@
 // Shapes and pure helpers for the Full-time tab, kept apart from the component
 // so they can be tested without a browser.
 import type { FullTimeRole, FullTimeSnapshot, RoleFamily } from '../../server/fulltime';
+import { rank } from '../../server/relevance';
 export type { FullTimeRole, FullTimeSnapshot, RoleFamily };
 
 export const FAMILIES: RoleFamily[] = ['Data', 'Analyst', 'Research', 'AI/ML', 'Software'];
@@ -8,13 +9,19 @@ export const WINDOWS = [{ hours: 24, label: 'Last 24 hours' }, { hours: 72, labe
 export interface Filters { hours: number; families: RoleFamily[]; remote: boolean; query: string }
 export const DEFAULT_FILTERS: Filters = { hours: 24, families: [], remote: false, query: '' };
 
-export function filterRoles(roles: FullTimeRole[], f: Filters, now = Date.now()): FullTimeRole[] {
-  const words = f.query.toLowerCase().split(/\s+/).filter(Boolean);
-  return roles.filter(r =>
+// The time window, families and remote pick narrow the list, then a search
+// ranks what is left by relevance (server/relevance.ts).
+export function searchRoles(roles: FullTimeRole[], f: Filters, now = Date.now()): { roles: FullTimeRole[]; partial: boolean } {
+  const base = roles.filter(r =>
     now - Date.parse(r.postedAt) <= f.hours * 3_600_000 &&
     (!f.families.length || f.families.includes(r.family)) &&
-    (!f.remote || r.remote) &&
-    words.every(w => `${r.title} ${r.company} ${r.location} ${r.team ?? ''}`.toLowerCase().includes(w)));
+    (!f.remote || r.remote));
+  if (!f.query.trim()) return { roles: base, partial: false };
+  const { results, partial } = rank(base, f.query, r => [{ text: r.title, weight: 10 }, { text: r.team, weight: 4 }, { text: r.company, weight: 3 }, { text: r.location, weight: 3 }]);
+  return { roles: results.map(r => r.item), partial };
+}
+export function filterRoles(roles: FullTimeRole[], f: Filters, now = Date.now()): FullTimeRole[] {
+  return searchRoles(roles, f, now).roles;
 }
 
 /** "3 hours ago", "Just now" or "2 days ago". */

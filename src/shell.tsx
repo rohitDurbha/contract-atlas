@@ -1,8 +1,10 @@
-import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
+import { createPortal, flushSync } from 'react-dom';
 import { AnimatePresence, motion } from 'motion/react';
 import { Moon, Sun } from 'lucide-react';
 import { GlassButton, GlassTabs } from './components/liquid-glass';
 import type { Theme } from './theme';
+import { refract, startGlassLight } from './glass';
 
 // One spring for panels and layout changes across the site, so sidebars,
 // filters and cards all settle with the same feel.
@@ -46,6 +48,7 @@ export function useTitle(section?: string) {
 // The logo's animation, cut from the brand video into two frame sheets: the
 // line art, drawn in the text colour through a mask, and the warm light.
 const LOGO = { frames: 66, fps: 18, cols: 8, rows: 9 };
+let introPlayed = false;
 export function Brand({ autoplay = false }: { autoplay?: boolean }) {
   const ink = useRef<HTMLSpanElement>(null);
   const beam = useRef<HTMLSpanElement>(null);
@@ -76,11 +79,11 @@ export function Brand({ autoplay = false }: { autoplay?: boolean }) {
   }, []);
   useEffect(() => {
     show(0);
-    const id = autoplay ? window.setTimeout(play, 400) : 0;
+    const id = autoplay && !introPlayed ? window.setTimeout(() => { introPlayed = true; play(); }, 400) : 0;
     return () => { window.clearTimeout(id); cancelAnimationFrame(raf.current); };
   }, [autoplay, play]);
   return (
-    <a className="brand" href="/" aria-label="Nautilus, your job navigator" onPointerEnter={play} onFocus={play}>
+    <a className="brand" href="/" aria-label="Nautilus, your job navigator" onPointerEnter={play} onFocus={play} onClick={e => { if (!e.metaKey && !e.ctrlKey) { e.preventDefault(); void navigate('/'); } }}>
       <span className="brand-mark" aria-hidden="true"><span ref={ink} className="brand-ink" /><span ref={beam} className="brand-beam" /></span>
       <span className="brand-name">Nautilus</span>
     </a>
@@ -101,34 +104,74 @@ export function ThemeButton({ theme, onToggle }: { theme: Theme; onToggle: () =>
 }
 
 export type Section = 'contract' | 'fulltime' | 'startups';
+export const sectionOf = (path: string): Section => (/^\/startups(\/|$)/.test(path) ? 'startups' : /^\/fulltime(\/|$)/.test(path) ? 'fulltime' : 'contract');
+export const NAVIGATE = 'nautilus:navigate';
+
+// The root registers how to load each page and its first data, so a page
+// switch can have both ready before anything on screen changes.
+let prepare: (section: Section) => Promise<unknown> = () => Promise.resolve();
+export function registerSections(fn: typeof prepare) { prepare = fn; }
+
+// Moves to another page without reloading. The new page is prepared first,
+// then swapped in inside a view transition, so the top bar stays put and the
+// content crossfades in place of a blank flash and a skeleton.
+export async function navigate(href: string) {
+  const url = new URL(href, window.location.href);
+  if (url.origin !== window.location.origin) { window.location.href = href; return; }
+  await Promise.race([prepare(sectionOf(url.pathname)), new Promise(r => setTimeout(r, 1500))]).catch(() => undefined);
+  const swap = () => {
+    if (url.pathname + url.search !== window.location.pathname + window.location.search) history.pushState(null, '', url);
+    window.dispatchEvent(new Event(NAVIGATE));
+    window.scrollTo(0, 0);
+  };
+  const doc = document as Document & { startViewTransition?: (cb: () => void) => unknown };
+  if (doc.startViewTransition && !window.matchMedia('(prefers-reduced-motion: reduce)').matches) doc.startViewTransition(() => flushSync(swap));
+  else swap();
+}
+
+export function useSection(): Section {
+  const [section, setSection] = useState<Section>(() => sectionOf(window.location.pathname));
+  useEffect(() => {
+    const on = () => setSection(sectionOf(window.location.pathname));
+    window.addEventListener('popstate', on); window.addEventListener(NAVIGATE, on);
+    return () => { window.removeEventListener('popstate', on); window.removeEventListener(NAVIGATE, on); };
+  }, []);
+  return section;
+}
+
+// A page puts its own controls into the persistent top bar through a slot.
+export function NavSlot({ side, children }: { side: 'leading' | 'trailing'; children: ReactNode }) {
+  const [el, setEl] = useState<HTMLElement | null>(null);
+  useLayoutEffect(() => setEl(document.getElementById(`nav-${side}`)), [side]);
+  return el ? createPortal(children, el) : null;
+}
+
 const LINKS: { value: Section; label: string; href: string }[] = [
   { value: 'contract', label: 'Contract', href: '/' },
   { value: 'fulltime', label: 'Full-time', href: '/fulltime' },
   { value: 'startups', label: 'Startups', href: '/startups' },
 ];
 
-// The site's top bar, on every page. The sections are a glass segmented
-// control: the selection travels to a new section as a lens, then the page opens.
-export function TopNav({ current, theme, onToggleTheme, leading, trailing, onCurrent }: {
-  current: Section; theme: Theme; onToggleTheme: () => void; leading?: ReactNode; trailing?: ReactNode; onCurrent?: () => void;
-}) {
+// The site's top bar, rendered once at the root and kept across pages. The
+// sections are a glass segmented control whose lens travels to the new one.
+export function TopNav({ current, theme, onToggleTheme }: { current: Section; theme: Theme; onToggleTheme: () => void }) {
   const [value, setValue] = useState<Section>(current);
   useEffect(() => setValue(current), [current]);
   const go = (next: Section) => {
-    if (next === current) { onCurrent?.(); return; }
     setValue(next);
-    const href = LINKS.find(l => l.value === next)!.href;
-    window.setTimeout(() => { window.location.href = href; }, 220);
+    void navigate(LINKS.find(l => l.value === next)!.href);
   };
+  const bar = useRef<HTMLElement>(null);
+  useEffect(() => { startGlassLight(); return bar.current ? refract(bar.current, 'glass-topnav', { bezel: 14, lens: 0.45, scale: 16, blur: 1.5, saturate: 1.8 }) : undefined; }, []);
   return (
-    <header className="topnav">
-      {leading}
+    <header className="topnav" ref={bar}>
+      <span id="nav-leading" className="nav-slot" />
       <Brand autoplay={current === 'contract'} />
-      <nav className="topnav-links" aria-label="Job types">
+      <nav className="topnav-links" aria-label="Job types" onPointerEnter={() => { void prepare('fulltime'); void prepare('startups'); }}>
         <GlassTabs<Section> size="sm" aria-label="Job types" value={value} onValueChange={go} options={LINKS.map(l => ({ value: l.value, label: l.label }))} />
       </nav>
       <div className="topnav-end">
-        {trailing}
+        <span id="nav-trailing" className="nav-slot" />
         <ThemeButton theme={theme} onToggle={onToggleTheme} />
       </div>
     </header>

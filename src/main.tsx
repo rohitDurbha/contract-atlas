@@ -1,21 +1,57 @@
-import React, { Suspense, lazy } from 'react';
+import React, { Suspense, lazy, useEffect, type ComponentType } from 'react';
 import { createRoot } from 'react-dom/client';
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { QueryClientProvider } from '@tanstack/react-query';
 import { MotionConfig } from 'motion/react';
 import App from './App';
+import { ThemeContext, useThemeState } from './theme';
+import { TopNav, registerSections, useSection, type Section } from './shell';
+import { prefetchSection, queryClient } from './prefetch';
 import '@fontsource/cooper-hewitt/400.css';
 import '@fontsource/cooper-hewitt/500.css';
 import '@fontsource/cooper-hewitt/600.css';
 import '@fontsource/cooper-hewitt/700.css';
 import '@fontsource/instrument-serif/400.css';
-import '@fontsource/instrument-serif/400-italic.css';
 import './styles.css';
-// StartupAtlas is its own tab with its own look, loaded only on /startups so
-// the contract feed's bundle and styles stay as they were.
-const StartupAtlas=lazy(()=>import('./startup/StartupAtlas'));
-const startups=/^\/startups(\/|$)/.test(window.location.pathname);
-// The Full-time tab is loaded the same way, only on /fulltime.
-const FullTime=lazy(()=>import('./fulltime/FullTime'));
-const fulltime=/^\/fulltime(\/|$)/.test(window.location.pathname);
-const queryClient=new QueryClient({defaultOptions:{queries:{staleTime:30_000,retry:1,refetchOnWindowFocus:true}}});
-createRoot(document.getElementById('root')!).render(<React.StrictMode><MotionConfig reducedMotion="user"><QueryClientProvider client={queryClient}>{startups?<Suspense fallback={null}><StartupAtlas/></Suspense>:fulltime?<Suspense fallback={null}><FullTime/></Suspense>:<App/>}</QueryClientProvider></MotionConfig></React.StrictMode>);
+import './glass.css';
+
+// Startups and Full-time load as their own chunks. Once a chunk has arrived
+// its component is kept here, so switching to it renders at once without a
+// suspense fallback in between.
+const loaders = { startups: () => import('./startup/StartupAtlas'), fulltime: () => import('./fulltime/FullTime') };
+const loaded: Partial<Record<keyof typeof loaders, ComponentType>> = {};
+const lazyPages = { startups: lazy(loaders.startups), fulltime: lazy(loaders.fulltime) };
+async function prepare(section: Section) {
+  if (section === 'contract') return;
+  const [mod] = await Promise.all([loaders[section](), prefetchSection(section)]);
+  loaded[section] = mod.default;
+}
+registerSections(prepare);
+
+function Page({ section }: { section: Section }) {
+  if (section === 'contract') return <App />;
+  const Ready = loaded[section];
+  if (Ready) return <Ready />;
+  const Lazy = lazyPages[section];
+  return <Suspense fallback={<div className="page-fallback" />}><Lazy /></Suspense>;
+}
+
+function Root() {
+  const section = useSection();
+  const theme = useThemeState();
+  // The other pages and their data load quietly once this one has settled.
+  useEffect(() => {
+    const w = window as Window & { requestIdleCallback?: (cb: () => void) => number };
+    const idle = (cb: () => void) => (w.requestIdleCallback ? w.requestIdleCallback(cb) : window.setTimeout(cb, 1200));
+    const id = window.setTimeout(() => idle(() => { (['fulltime', 'startups'] as const).filter(s => s !== section).forEach(s => void prepare(s)); }), 2500);
+    return () => window.clearTimeout(id);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+  return (
+    <ThemeContext.Provider value={theme}>
+      <TopNav current={section} theme={theme[0]} onToggleTheme={theme[1]} />
+      <Page section={section} />
+    </ThemeContext.Provider>
+  );
+}
+
+createRoot(document.getElementById('root')!).render(<React.StrictMode><MotionConfig reducedMotion="user"><QueryClientProvider client={queryClient}><Root /></QueryClientProvider></MotionConfig></React.StrictMode>);

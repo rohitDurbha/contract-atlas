@@ -42,7 +42,7 @@
 
 /* Filters */
 .sa-anchor{scroll-margin-top:var(--top-h)}
-.sa-filters{position:sticky;top:var(--top-h);z-index:20;height:var(--filters-h);padding:12px var(--gutter);border-block:1px solid color-mix(in srgb,var(--line) 70%,transparent);background:color-mix(in srgb,var(--bg) 58%,transparent);backdrop-filter:blur(24px) saturate(1.8);-webkit-backdrop-filter:blur(24px) saturate(1.8);box-shadow:inset 0 -1px 0 color-mix(in srgb,#fff 30%,transparent)}
+.sa-filters{position:sticky;top:var(--top-h);z-index:20;height:var(--filters-h);padding:12px var(--gutter);border-block:1px solid color-mix(in srgb,var(--line) 70%,transparent);background:color-mix(in srgb,var(--bg) 58%,transparent);backdrop-filter:blur(24px) saturate(1.8);box-shadow:inset 0 -1px 0 color-mix(in srgb,#fff 30%,transparent)}
 .sa-tabs{display:flex;overflow-x:auto;scrollbar-width:none;margin-bottom:10px;height:34px;align-items:center}
 .sa-tabs::-webkit-scrollbar{display:none}
 .sa-tabs button{scroll-snap-align:start;white-space:nowrap;height:32px;font-size:13px;font-weight:500;padding:0 12px;border-radius:var(--r-md);color:var(--fg-2);transition:color .2s var(--ease),background .2s var(--ease)}
@@ -93,7 +93,7 @@
 .sa-company{border:1px solid var(--line);border-radius:var(--r-lg);background:var(--surface);transition:border-color .2s var(--ease)}
 .sa-company:hover,.sa-company.open{border-color:var(--line-2)}
 .sa-company-head{position:relative;width:100%;display:flex;align-items:center;gap:12px;min-height:56px;padding:10px 14px;text-align:left;border-radius:var(--r-lg)}
-.sa-company.open .sa-company-head{position:sticky;top:calc(var(--top-h) + var(--filters-h));z-index:5;background:color-mix(in srgb,var(--surface) 62%,transparent);backdrop-filter:blur(20px) saturate(1.6);-webkit-backdrop-filter:blur(20px) saturate(1.6);border-bottom:1px solid var(--line);border-radius:var(--r-lg) var(--r-lg) 0 0}
+.sa-company.open .sa-company-head{position:sticky;top:calc(var(--top-h) + var(--filters-h));z-index:5;background:color-mix(in srgb,var(--surface) 62%,transparent);backdrop-filter:blur(20px) saturate(1.6);border-bottom:1px solid var(--line);border-radius:var(--r-lg) var(--r-lg) 0 0}
 .sa-logo{flex-shrink:0;display:grid;place-items:center;width:32px;height:32px;border-radius:var(--r-md);font-size:14px;font-weight:700;text-transform:uppercase}
 .sa-logo.mint{background:var(--t-mint)}.sa-logo.sky{background:var(--t-sky)}.sa-logo.sand{background:var(--t-sand)}.sa-logo.coral{background:var(--t-coral)}.sa-logo.sage{background:var(--t-sage)}
 .sa-company-name{font-size:17px;font-weight:700;letter-spacing:-.01em;white-space:nowrap}

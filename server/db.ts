@@ -6,6 +6,7 @@ import { SOURCES, RETIRED_SOURCE_IDS } from './sources.js';
 import seed from './seed.json' with { type: 'json' };
 import type { Job, Feed, Source } from '../src/types.js';
 import { feedCutoff, permanentRoleSql } from './policy.js';
+import { rank, sqlTerms, type Field } from './relevance.js';
 import type { Database, Statement } from './database.js';
 
 const DDL = [
@@ -218,7 +219,12 @@ export async function feedFilters(db: Database, p: URLSearchParams, options: { t
   const active=and(sql.raw(feedScopeSql()),inArray(j.sourceId,SOURCES.map(s=>s.id)))!;
   const filters=[active];
   const query=options.textQuery===false?'':p.get('q')?.trim().slice(0,150);
-  if (query) { const term=`%${query.replace(/[\\%_]/g,'\\$&')}%`; filters.push(sql`(${j.title} LIKE ${term} ESCAPE '\\' OR ${j.company} LIKE ${term} ESCAPE '\\' OR ${j.location} LIKE ${term} ESCAPE '\\' OR ${j.data} LIKE ${term} ESCAPE '\\')`); }
+  // A quick text prefilter for the ranking in jobFeed: any form of any query
+  // word in the title, company, place, category or skills.
+  if (query) {
+    const alts=[...new Set(sqlTerms(query).flat())].slice(0,40);
+    if (alts.length) filters.push(or(...alts.map(a=>{ const term=`%${a.replace(/[\\%_]/g,'\\$&')}%`; return sql`(${j.title} LIKE ${term} ESCAPE '\\' OR ${j.company} LIKE ${term} ESCAPE '\\' OR ${j.location} LIKE ${term} ESCAPE '\\' OR ${j.category} LIKE ${term} ESCAPE '\\' OR json_extract(${j.data},'$.skills') LIKE ${term} ESCAPE '\\')`; }))!);
+  }
   if (p.get('location')) filters.push(like(j.location,`%${p.get('location')!.slice(0,100)}%`));
   for (const [key,column] of [['company',j.company],['category',j.category],['country',j.country]] as const) {
     const asked=p.getAll(key).filter(Boolean); const values=key==='country'?asked.map(v=>countryCode(v)??v):asked; if(values.length) filters.push(inArray(column,values.slice(0,60)));
@@ -250,13 +256,37 @@ export const FEED_PAGE_SIZE=18;
 export async function jobFeed(db: Database, p: URLSearchParams): Promise<Feed> {
   const orm=drizzleFor(db),j=schema.jobs;
   const {active,where}=await feedFilters(db,p);
+  const order=p.get('sort')==='company'?[j.company,desc(j.postedAt)]:p.get('sort')==='pay'?[desc(sql`coalesce(${j.payMax},${j.payMin})`),desc(j.payMin)]:p.get('sort')==='discovered'?[desc(j.firstSeenAt)]:[desc(j.postedAt),desc(j.firstSeenAt)];
+  const query=p.get('q')?.trim().slice(0,150);
+  if (query) return rankedFeed(db,p,query,where,active,order);
   const limit=FEED_PAGE_SIZE;
   const count=await orm.select({count:sql<number>`count(*)`}).from(j).where(where);
   const total=Number(count[0]?.count||0), pages=Math.max(1,Math.ceil(total/limit));
   const page=Math.min(pages,Math.max(1,Math.floor(Number(p.get('page'))||1)));
-  const order=p.get('sort')==='company'?[j.company,desc(j.postedAt)]:p.get('sort')==='pay'?[desc(sql`coalesce(${j.payMax},${j.payMin})`),desc(j.payMin)]:p.get('sort')==='discovered'?[desc(j.firstSeenAt)]:[desc(j.postedAt),desc(j.firstSeenAt)];
   const rows=await orm.select().from(j).where(where).orderBy(...order).limit(limit).offset((page-1)*limit);
   return {jobs:await withEnrichment(db,rows.map(hydrate)),total,page,pages,facets:await feedFacets(db,active)};
+}
+/** Where a search word counts most: the title, then skills, the company and the place. */
+export function roleFields(r: { title: string; company: string; location: string; category: string | null; skills: string | null }): Field[] {
+  return [{text:r.title,weight:10},{text:r.skills,weight:4},{text:r.company,weight:3},{text:r.location,weight:3},{text:r.category,weight:2}];
+}
+// A keyword search ranks the prefiltered rows in code, so a role that carries
+// every word in its title comes first and one that only mentions a word in
+// passing is left out. Another sort keeps that set and orders it.
+async function rankedFeed(db: Database, p: URLSearchParams, query: string, where: SQL, active: SQL, order: Parameters<ReturnType<ReturnType<ReturnType<typeof drizzleFor>["select"]>["from"]>["orderBy"]>): Promise<Feed> {
+  const orm=drizzleFor(db),j=schema.jobs;
+  const light=await orm.select({id:j.id,title:j.title,company:j.company,location:j.location,category:j.category,skills:sql<string|null>`json_extract(${j.data},'$.skills')`}).from(j).where(where).orderBy(...order);
+  const {results,partial}=rank(light,query,roleFields);
+  const sort=p.get('sort');
+  const position=new Map(light.map((r,i)=>[r.id,i]));
+  const ids=(!sort||sort==='relevance'?results:[...results].sort((a,b)=>position.get(a.item.id)!-position.get(b.item.id)!)).map(r=>r.item.id);
+  const limit=FEED_PAGE_SIZE,total=ids.length,pages=Math.max(1,Math.ceil(total/limit));
+  const page=Math.min(pages,Math.max(1,Math.floor(Number(p.get('page'))||1)));
+  const pageIds=ids.slice((page-1)*limit,page*limit);
+  const rows=pageIds.length?await orm.select().from(j).where(inArray(j.id,pageIds)):[];
+  const at=new Map(pageIds.map((id,i)=>[id,i]));
+  rows.sort((a,b)=>at.get(a.id)!-at.get(b.id)!);
+  return {jobs:await withEnrichment(db,rows.map(hydrate)),total,page,pages,facets:await feedFacets(db,active),...(partial?{search:{mode:'keyword',partial:true}}:{})} as Feed;
 }
 const retiredSql=RETIRED_SOURCE_IDS.map(()=>'?').join(',');
 // One role from the public feed, or null when it is outside the feed policy.

@@ -1,5 +1,6 @@
 // Shapes and pure helpers for the StartupAtlas tab. Kept apart from the
 // component so they can be tested without a browser.
+import { rank, type Field } from '../../server/relevance';
 export interface StartupCompany {
   id: string; name: string; focus: string; location: string; careersUrl?: string;
   fastestRank?: number; tier?: string; breakoutFocus?: string;
@@ -54,25 +55,31 @@ export function family(job: Pick<StartupJob, 'title' | 'team'>): Family {
 export interface Filters { segment: Segment; company: string | null; remote: boolean; family: Family | null; withPay: boolean; query: string }
 export const EMPTY_FILTERS: Filters = { segment: 'all', company: null, remote: false, family: null, withPay: false, query: '' };
 
-export function tokens(query: string): string[] {
-  return query.toLowerCase().split(/\s+/).filter(Boolean);
+/** Where a search word counts: most in the title, least in the company's description. */
+export function jobFields(job: StartupJob, company: StartupCompany | undefined): Field[] {
+  return [{ text: job.title, weight: 10 }, { text: job.team, weight: 4 }, { text: company?.name, weight: 3 }, { text: job.location, weight: 3 }, { text: company?.breakoutFocus ?? company?.focus, weight: 1 }];
 }
-export function matchesQuery(job: StartupJob, company: StartupCompany | undefined, words: string[]): boolean {
-  if (!words.length) return true;
-  const hay = `${job.title} ${job.team ?? ''} ${job.location} ${company?.name ?? ''} ${company?.focus ?? ''}`.toLowerCase();
-  return words.every(w => hay.includes(w));
-}
-export function filterJobs(jobs: StartupJob[], companies: Map<string, StartupCompany>, f: Filters): StartupJob[] {
-  const words = tokens(f.query);
-  return jobs.filter(j => {
+/**
+ * The roles left by the filters, ranked by the search when there is one. A
+ * word only found in a company's description counts for little, so a search
+ * for "ai" lists AI roles, not every role at an AI company.
+ */
+export function searchJobs(jobs: StartupJob[], companies: Map<string, StartupCompany>, f: Filters): { jobs: StartupJob[]; partial: boolean } {
+  const base = jobs.filter(j => {
     const c = companies.get(j.companyId);
     if (!c || !inSegment(c, f.segment)) return false;
     if (f.company && j.companyId !== f.company) return false;
     if (f.remote && !j.remote) return false;
     if (f.withPay && j.payMin == null && j.payMax == null) return false;
     if (f.family && family(j) !== f.family) return false;
-    return matchesQuery(j, c, words);
+    return true;
   });
+  if (!f.query.trim()) return { jobs: base, partial: false };
+  const { results, partial } = rank(base, f.query, j => jobFields(j, companies.get(j.companyId)));
+  return { jobs: results.map(r => r.item), partial };
+}
+export function filterJobs(jobs: StartupJob[], companies: Map<string, StartupCompany>, f: Filters): StartupJob[] {
+  return searchJobs(jobs, companies, f).jobs;
 }
 
 export function relative(iso: string | null, now = Date.now()): string {

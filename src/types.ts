@@ -85,6 +85,8 @@ export interface Feed {
 export interface FeedSearch {
   /** "semantic" when roles were ranked by meaning, "keyword" when the request fell back to text matching. */
   mode: 'semantic' | 'keyword';
+  /** True when no role matched every search word, so the closest roles are shown. */
+  partial?: boolean;
   /** Why a semantic request fell back to keyword search. */
   fallback?: string;
   /** Roles that matched the filters but had no stored vector, so they could not be ranked. */
