@@ -1,7 +1,7 @@
 {
   "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
   "name": "io.github.rohitDurbha/contract-atlas",
-  "title": "Contract Atlas",
+  "title": "Job Atlas",
   "description": "Search recent tech contract roles, market trends, hourly pay estimates and resume matches.",
   "version": "1.0.0",
   "websiteUrl": "https://contract-atlas-amber.vercel.app",
