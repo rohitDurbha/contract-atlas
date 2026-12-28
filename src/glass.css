@@ -346,3 +346,7 @@ button:focus-visible,a:focus-visible,[role=radio]:focus-visible,[role=tab]:focus
   :root .main-content{padding-top:16px}
 }
 @media(max-width:385px){:root .phone-tools .phone-label{display:none}:root .phone-tools .phone-pill:has(.phone-label){padding-inline:10px!important}}
+/* Select menus are as wide as their longest option and never narrower than
+   their pill, so a short pill on a phone still opens a readable menu. */
+[data-glass-popup]{min-width:max-content!important;max-width:calc(100vw - 24px)}
+[data-glass-popup] [role=option]{white-space:nowrap}
