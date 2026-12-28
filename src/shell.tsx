@@ -164,11 +164,16 @@ export function registerSections(fn: typeof prepare) { prepare = fn; }
 // Moves to another page without reloading. The new page is prepared first,
 // then swapped in inside a view transition, so the top bar stays put and the
 // content crossfades in place of a blank flash and a skeleton.
+// The last page outside the account pages, so closing one returns there.
+let lastPage: string | null = null;
+export const pageBeforeAccount = () => lastPage;
+
 export async function navigate(href: string) {
   const url = new URL(href, window.location.href);
   if (url.origin !== window.location.origin) { window.location.href = href; return; }
   await Promise.race([prepare(sectionOf(url.pathname)), new Promise(r => setTimeout(r, 1500))]).catch(() => undefined);
   const swap = () => {
+    if (!/^\/(signup|login|account)(\/|$)/.test(window.location.pathname)) lastPage = window.location.pathname + window.location.search;
     if (url.pathname + url.search !== window.location.pathname + window.location.search) history.pushState(null, '', url);
     window.dispatchEvent(new Event(NAVIGATE));
     window.scrollTo(0, 0);

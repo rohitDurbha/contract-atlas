@@ -3,7 +3,7 @@ import { motion } from 'motion/react';
 import { Check, Eye, EyeOff, LockKeyhole, X } from 'lucide-react';
 import { GlassButton, GlassTabs } from '../components/liquid-glass';
 import { GlassInput } from '../components/liquid-glass/glass-input';
-import { SPRING, navigate, usePath, useTitle } from '../shell';
+import { SPRING, navigate, pageBeforeAccount, usePath, useTitle } from '../shell';
 import { authPost, refreshAfterAuth, signOut, useAuth } from '../auth';
 import { PASSWORD_MAX, emailProblem, nameProblem, normalizeEmail, passwordProblem, passwordRules } from '../../server/password-policy';
 import './account.css';
@@ -32,6 +32,16 @@ export default function Account() {
   useEffect(() => { setError(''); setDone(''); }, [mode]);
   // A signed-in visitor has no use for the sign-in forms.
   useEffect(() => { if (auth.signedIn && mode !== 'account') void navigate(nextPath()); }, [auth.signedIn, mode]);
+
+  // A click anywhere outside the card, the Escape key or the close button
+  // leaves for the page you came from.
+  const leave = () => void navigate(mode === 'account' ? pageBeforeAccount() ?? '/' : nextPath() !== '/' ? nextPath() : pageBeforeAccount() ?? '/');
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape' && !busy) leave(); };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  });
+  const outside = (e: React.MouseEvent) => { if (e.target === e.currentTarget && !busy) leave(); };
 
   const rules = useMemo(() => passwordRules(password, { email, name }), [password, email, name]);
   const go = (m: Mode) => void navigate(`/${m}${window.location.search}`);
@@ -62,12 +72,13 @@ export default function Account() {
   }
 
   if (auth.ready && !auth.enabled) return (
-    <main className="account-page"><div className="account-card"><h1>Accounts are not switched on</h1><p className="account-lede">Every role on this site is open to browse without an account right now.</p><button className="view-pill" onClick={() => void navigate('/')}>Browse roles</button></div></main>
+    <main className="account-page" onClick={outside}><div className="account-card"><h1>Accounts are not switched on</h1><p className="account-lede">Every role on this site is open to browse without an account right now.</p><button className="view-pill" onClick={() => void navigate('/')}>Browse roles</button></div></main>
   );
 
   return (
-    <main className="account-page">
+    <main className="account-page" onClick={outside}>
       <motion.div className="account-card" initial={{ opacity: 0, y: 14, scale: 0.98 }} animate={{ opacity: 1, y: 0, scale: 1 }} transition={SPRING}>
+        <GlassButton size="sm" className="account-close !w-8 !px-0" aria-label="Close" title="Close" onClick={leave}><X size={15} /></GlassButton>
         {mode !== 'account' ? <>
           <div className="account-tabs"><GlassTabs<Mode> size="sm" aria-label="Account" value={mode} onValueChange={go} options={[{ value: 'signup', label: 'Create account' }, { value: 'login', label: 'Sign in' }]} /></div>
           <h1>{mode === 'signup' ? 'Create your Nautilus account' : 'Welcome back'}</h1>

@@ -310,13 +310,39 @@ button:focus-visible,a:focus-visible,[role=radio]:focus-visible,[role=tab]:focus
 :root .ft-stats dd{margin:4px 0 0;min-width:3ch;font-family:var(--serif);font-size:28px;line-height:1.1;color:var(--deep);font-variant-numeric:tabular-nums}
 :root .contract-head .coverage-chip{margin:10px 0 0}
 @media(max-width:600px){:root .ft-stats{gap:var(--s5)}:root .ft-stats dd{font-size:22px}}
-/* The sidebar rests as a rail of icons and opens over the page on hover */
-@media(min-width:901px){
-  .sidebar-rail{position:sticky;top:var(--nav-h);height:calc(100vh - var(--nav-h));width:56px;flex-shrink:0;z-index:35}
-  :root .sidebar-rail>.sidebar{position:absolute!important;inset:0 auto 0 0!important;height:100%;width:56px;overflow:hidden;transition:width .42s linear(0,.0519,.1675,.3051,.4412,.5637,.6678,.7527,.8196,.8711,.9097,.9381,.9586,.973,.983,.9897,.9942,.997,.9988,.9998,1.0003,1.0006,1.0006,1.0006,1),box-shadow .3s ease,border-radius .3s ease}
-  :root .sidebar-rail>.sidebar.is-open{width:228px;border-radius:0 22px 22px 0;background:linear-gradient(180deg,color-mix(in srgb,var(--c2) 70%,transparent),color-mix(in srgb,var(--c2) 56%,transparent))!important;backdrop-filter:blur(22px) saturate(1.7);-webkit-backdrop-filter:blur(22px) saturate(1.7);box-shadow:inset 0 1px 0 var(--glass-hi),inset -1px 0 0 var(--glass-hi),22px 0 48px -26px #0b1a2b73!important}
-  :root[data-theme=dark] .sidebar-rail>.sidebar.is-open{box-shadow:inset 0 1px 0 #ffffff14,inset -1px 0 0 #ffffff12,22px 0 48px -22px #000000b3!important}
-  :root .sidebar-rail .sidebar-bottom,:root .sidebar-rail .side-about{border-color:var(--glass-line)}
+/* The sidebar keeps its glass look in the page and widens while hovered */
+.sidebar-rail{display:contents}
+/* ===== Phones: the roles come first, and the controls fold into small glass pills ===== */
+.phone-tools{display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin:0 0 10px}
+:root .phone-tools .phone-pill,:root .phone-tools .mcp-wrap>button,:root .phone-tools .pill-select button{padding-inline:11px!important;gap:6px}
+.phone-tools .mcp-wrap{margin-left:auto}
+:root .phone-pill .filters-count{margin-left:6px}
+.phone-pill-text{display:inline-block;max-width:104px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;vertical-align:bottom}
+:root .pill-select.phone-select{max-width:168px;min-width:0}
+:root .pill-select.phone-select button{min-width:0}
+:root .pill-select.phone-select span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.phone-panel{overflow:hidden}
+.phone-panel-inner{display:flex;flex-direction:column;gap:10px;padding:2px 2px 12px}
+.phone-panel>.search-mode{margin:2px 2px 10px}
+.phone-panel>.search-bar{margin:0 2px 14px}
+.phone-row{display:flex;flex-wrap:wrap;align-items:center;gap:8px}
+.phone-count{margin:0 0 10px;font-size:12px;color:var(--muted)}
+:root .phone-status{margin-top:2px}
+:root .phone-status .sa-count{display:block;margin-left:auto;font-size:12px}
+:root .sa-filters.is-phone .phone-tools{margin-bottom:4px}
+:root .sa-filters.is-phone .sa-chips{display:flex;flex-wrap:wrap;gap:8px;flex:none;overflow:visible}
+@media(max-width:767px){
+  :root .ft-head{margin-bottom:12px;gap:8px 16px}
+  :root .ft-head p,:root .contract-head .coverage-chip{display:none}
+  :root .ft-head h1,:root .sa-hero h1{font-size:26px;margin-top:0}
+  :root .ft-stats,:root .sa-stats{gap:16px}
+  :root .ft-stats>div,:root .sa-stats>div{display:flex;flex-direction:row-reverse;align-items:baseline;gap:5px}
+  :root .ft-stats dd,:root .sa-stats dd{font-size:18px;margin:0;min-width:0}
+  :root .ft-stats dt,:root .sa-stats dt{font-size:10px;letter-spacing:.06em}
+  :root .sa-hero{padding-bottom:8px;gap:8px}
+  :root .results-toolbar .filters-toggle,:root .results-toolbar .result-controls{display:none}
+  :root .results-toolbar{margin-bottom:8px;min-height:0}
+  :root .results-toolbar h2{font-size:13px}
+  :root .main-content{padding-top:16px}
 }
-@media(max-width:900px){.sidebar-rail{display:contents}}
-@media(prefers-reduced-motion:reduce){:root .sidebar-rail>.sidebar{transition:none}}
+@media(max-width:385px){:root .phone-tools .phone-label{display:none}:root .phone-tools .phone-pill:has(.phone-label){padding-inline:10px!important}}

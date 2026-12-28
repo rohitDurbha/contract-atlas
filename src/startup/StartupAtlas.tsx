@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { AnimatePresence, motion } from 'motion/react';
-import { ArrowUpRight, Building2, ChevronDown, Command, Info, List, PanelLeftClose, Search, Wifi, X } from 'lucide-react';
+import { ArrowUpRight, Building2, ChevronDown, Command, Info, List, PanelLeftClose, Search, SlidersHorizontal, Wifi, X } from 'lucide-react';
 import {
   EMPTY_FILTERS, FAMILIES, POSTED_WINDOWS, roleTime, SEGMENTS, family, filterJobs, fuzzy, inSegment, payLabel, relative, searchJobs,
   type Family, type Filters, type StartupCompany, type StartupJob, type StartupOverview,
@@ -69,6 +69,25 @@ function Hero({ overview, hiring, loading }: { overview?: StartupOverview; hirin
 function FilterBar({ filters, setFilters, count, families, loading, indexOpen, toggleIndex, selected, view, setView }: { filters: Filters; setFilters: (f: Filters) => void; count: number; families: [Family, number][]; loading: boolean; indexOpen: boolean; toggleIndex: () => void; selected?: StartupCompany; view: 'roles' | 'companies'; setView: (v: 'roles' | 'companies') => void }) {
   const set = (patch: Partial<Filters>) => setFilters({ ...filters, ...patch });
   const bar = useRef<HTMLDivElement>(null);
+  // On a phone the controls fold into small pills so the roles come first.
+  const phone = useMedia('(max-width:767px)');
+  const [panel, setPanel] = useState<'search' | 'filters' | null>(null);
+  const applied = Number(filters.remote) + Number(filters.withPay) + Number(!!filters.family) + Number(filters.hours !== EMPTY_FILTERS.hours) + Number(view !== 'roles');
+  const fold = { initial: { opacity: 0, height: 0 }, animate: { opacity: 1, height: 'auto' }, exit: { opacity: 0, height: 0 }, transition: { duration: 0.28, ease: [0.2, 0.8, 0.2, 1] as const } };
+  const segmentMenu = <PillSelect label="Company group" hideLabel className={`sa-segment-menu sa-pill-select ${phone ? 'phone-select' : ''}`} value={filters.segment} onChange={v => set({ segment: v as Filters['segment'], company: null })} options={SEGMENTS.map(s => ({ value: s.id, label: s.label }))} />;
+  const viewTabs = <GlassTabs<'roles' | 'companies'> size="sm" aria-label="Show roles as" value={view} onValueChange={setView} options={[{ value: 'roles', label: 'Roles' }, { value: 'companies', label: 'By company' }]} />;
+  const indexButton = <GlassButton size="sm" className="sa-index-toggle" iconPosition="start" icon={indexOpen ? <PanelLeftClose size={14} strokeWidth={1.75}/> : <List size={14} strokeWidth={1.75}/>} aria-expanded={indexOpen} onClick={toggleIndex}>{indexOpen ? 'Hide companies' : 'Companies'}</GlassButton>;
+  const selectedChip = selected && <button className="sa-chip on sa-selected" onClick={() => set({ company: null })} aria-label={`Show every company, not only ${selected.name}`}>{selected.name}<X size={13} strokeWidth={1.75}/></button>;
+  const searchField = (focus: boolean) => <GlassInput size="sm" className="sa-search-field w-full" autoFocus={focus} start={<Search size={14} strokeWidth={1.75} aria-hidden="true" />} value={filters.query} onValueChange={v => set({ query: v })} placeholder="Search roles, teams, places or companies" aria-label="Search roles" clearLabel="Clear the search" onKeyDown={e => { if (focus && e.key === 'Enter') setPanel(null); }} />;
+  const chips = (
+    <div className="sa-chips">
+      <button className={filters.remote ? 'sa-chip on' : 'sa-chip'} aria-pressed={filters.remote} onClick={() => set({ remote: !filters.remote })}>Remote</button>
+      <button className={filters.withPay ? 'sa-chip on' : 'sa-chip'} aria-pressed={filters.withPay} onClick={() => set({ withPay: !filters.withPay })}>Pay listed</button>
+      <PillSelect label="Role family" hideLabel className="sa-pill-select" value={filters.family ?? ''} onChange={v => set({ family: (v || null) as Family | null })} options={[{ value: '', label: 'Any team' }, ...families.map(([f, n]) => ({ value: f, label: `${f} (${n})` }))]} />
+      <PillSelect label="Posted within" hideLabel className="sa-pill-select" value={String(filters.hours)} onChange={v => set({ hours: Number(v) })} options={POSTED_WINDOWS.map(w => ({ value: String(w.hours), label: w.label }))} />
+    </div>
+  );
+  const countText = <p className="sa-count sa-num" aria-live="polite">{loading ? '—' : `${count.toLocaleString()} ${count === 1 ? 'role' : 'roles'}`}</p>;
   useEffect(() => {
     const el = bar.current;
     if (!el) return;
@@ -80,25 +99,34 @@ function FilterBar({ filters, setFilters, count, families, loading, indexOpen, t
     return () => { stop(); ro.disconnect(); };
   }, []);
   return (
-    <div className="sa-filters" role="region" aria-label="Filters" ref={bar}>
-      <div className="sa-filter-row">
-        <div className="sa-tabs">
-          <GlassTabs<Filters['segment']> size="sm" aria-label="Company group" value={filters.segment} onValueChange={v => set({ segment: v, company: null })} options={SEGMENTS.map(s => ({ value: s.id, label: s.label }))} />
+    <div className={`sa-filters ${phone ? 'is-phone' : ''}`} role="region" aria-label="Filters" ref={bar}>
+      {phone ? <>
+        <div className="phone-tools" aria-label="Search and filters">
+          {segmentMenu}
+          <GlassButton size="sm" className="phone-pill" aria-label="Search" iconPosition="start" icon={<Search size={14}/>} aria-expanded={panel === 'search'} onClick={() => setPanel(p => p === 'search' ? null : 'search')}>{filters.query.trim() ? <span className="phone-pill-text">{filters.query.trim()}</span> : <span className="phone-label">Search</span>}</GlassButton>
+          <GlassButton size="sm" className="phone-pill" iconPosition="start" icon={<SlidersHorizontal size={14}/>} aria-expanded={panel === 'filters'} onClick={() => setPanel(p => p === 'filters' ? null : 'filters')}>Filters{applied > 0 && <span className="filters-count">{applied}</span>}</GlassButton>
+          <McpPill page="startups" />
         </div>
-        <PillSelect label="Company group" hideLabel className="sa-segment-menu sa-pill-select" value={filters.segment} onChange={v => set({ segment: v as Filters['segment'], company: null })} options={SEGMENTS.map(s => ({ value: s.id, label: s.label }))} />
-        <GlassTabs<'roles' | 'companies'> size="sm" aria-label="Show roles as" value={view} onValueChange={setView} options={[{ value: 'roles', label: 'Roles' }, { value: 'companies', label: 'By company' }]} />
-        <GlassButton size="sm" className="sa-index-toggle" iconPosition="start" icon={indexOpen ? <PanelLeftClose size={14} strokeWidth={1.75}/> : <List size={14} strokeWidth={1.75}/>} aria-expanded={indexOpen} onClick={toggleIndex}>{indexOpen ? 'Hide companies' : 'Companies'}</GlassButton>
-        {selected && <button className="sa-chip on sa-selected" onClick={() => set({ company: null })} aria-label={`Show every company, not only ${selected.name}`}>{selected.name}<X size={13} strokeWidth={1.75}/></button>}
-        <GlassInput size="sm" className="sa-search-field w-full" start={<Search size={14} strokeWidth={1.75} aria-hidden="true" />} value={filters.query} onValueChange={v => set({ query: v })} placeholder="Search roles, teams, places or companies" aria-label="Search roles" clearLabel="Clear the search" />
-        <div className="sa-chips">
-          <button className={filters.remote ? 'sa-chip on' : 'sa-chip'} aria-pressed={filters.remote} onClick={() => set({ remote: !filters.remote })}>Remote</button>
-          <button className={filters.withPay ? 'sa-chip on' : 'sa-chip'} aria-pressed={filters.withPay} onClick={() => set({ withPay: !filters.withPay })}>Pay listed</button>
-          <PillSelect label="Role family" hideLabel className="sa-pill-select" value={filters.family ?? ''} onChange={v => set({ family: (v || null) as Family | null })} options={[{ value: '', label: 'Any team' }, ...families.map(([f, n]) => ({ value: f, label: `${f} (${n})` }))]} />
-          <PillSelect label="Posted within" hideLabel className="sa-pill-select" value={String(filters.hours)} onChange={v => set({ hours: Number(v) })} options={POSTED_WINDOWS.map(w => ({ value: String(w.hours), label: w.label }))} />
+        <AnimatePresence initial={false}>
+          {panel === 'search' && <motion.div key="search" className="phone-panel" {...fold}><div className="phone-panel-inner">{searchField(true)}</div></motion.div>}
+          {panel === 'filters' && <motion.div key="filters" className="phone-panel" {...fold}><div className="phone-panel-inner"><div className="phone-row">{viewTabs}{indexButton}</div>{chips}</div></motion.div>}
+        </AnimatePresence>
+        {(selectedChip || !loading) && <div className="phone-row phone-status">{selectedChip}{countText}</div>}
+      </> : (
+        <div className="sa-filter-row">
+          <div className="sa-tabs">
+            <GlassTabs<Filters['segment']> size="sm" aria-label="Company group" value={filters.segment} onValueChange={v => set({ segment: v, company: null })} options={SEGMENTS.map(s => ({ value: s.id, label: s.label }))} />
+          </div>
+          {segmentMenu}
+          {viewTabs}
+          {indexButton}
+          {selectedChip}
+          {searchField(false)}
+          {chips}
+          <McpPill page="startups" />
+          {countText}
         </div>
-        <McpPill page="startups" />
-        <p className="sa-count sa-num" aria-live="polite">{loading ? '—' : `${count.toLocaleString()} ${count === 1 ? 'role' : 'roles'}`}</p>
-      </div>
+      )}
     </div>
   );
 }

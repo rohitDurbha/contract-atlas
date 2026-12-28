@@ -41,6 +41,9 @@ export default function FullTime() {
   const [panel, setPanel] = useStoredFlag('atlas-ft-filters-shown', true);
   const [mobilePanel, setMobilePanel] = useState(false);
   const open = isMobile ? mobilePanel : panel;
+  // On a phone the search and filters fold into small pills so the roles come first.
+  const isPhone = useMedia('(max-width:767px)');
+  const [phoneSearch, setPhoneSearch] = useState(false);
   const [shown, setShown] = useState(PAGE);
   useEffect(() => {
     setShown(PAGE);
@@ -75,6 +78,21 @@ export default function FullTime() {
           </dl>
         </section>
 
+        {isPhone && <div className="phone-tools" aria-label="Search and filters">
+          <GlassButton size="sm" className="phone-pill" aria-label="Search" iconPosition="start" icon={<Search size={14}/>} aria-expanded={phoneSearch} onClick={() => setPhoneSearch(v => !v)}>{filters.query.trim() ? <span className="phone-pill-text">{filters.query.trim()}</span> : <span className="phone-label">Search</span>}</GlassButton>
+          <PillSelect label="Posted within" hideLabel className="phone-select" value={String(filters.hours)} onChange={v => setFilters(s => ({ ...s, hours: Number(v) }))} options={WINDOWS.map(w => ({ value: String(w.hours), label: w.label.replace(/^Last (\w)/, (_, c: string) => c.toUpperCase()) }))} />
+          <GlassButton size="sm" className="phone-pill" iconPosition="start" icon={<SlidersHorizontal size={14}/>} aria-expanded={open} onClick={() => setMobilePanel(v => !v)}>Filters{applied > 0 && <span className="filters-count">{applied}</span>}</GlassButton>
+          <McpPill page="fulltime" />
+        </div>}
+        <AnimatePresence initial={false}>
+          {isPhone && phoneSearch && (
+            <motion.div key="ft-search" className="phone-panel" initial={{ opacity: 0, height: 0 }} animate={{ opacity: 1, height: 'auto' }} exit={{ opacity: 0, height: 0 }} transition={{ duration: 0.28, ease: [0.2, 0.8, 0.2, 1] }}>
+              <div className="phone-panel-inner">
+                <GlassInput size="sm" className="w-full" autoFocus start={<Search size={14} strokeWidth={1.75} aria-hidden="true"/>} value={filters.query} placeholder="Search title, team, company or place" aria-label="Search roles" clearLabel="Clear the search" onValueChange={v => setFilters(s => ({ ...s, query: v }))} onKeyDown={e => { if (e.key === 'Enter') setPhoneSearch(false); }}/>
+              </div>
+            </motion.div>
+          )}
+        </AnimatePresence>
         <div className={`ft-layout ${open ? '' : 'filters-hidden'}`}>
           <AnimatePresence initial={false} mode="popLayout">
             {open && (
@@ -94,12 +112,12 @@ export default function FullTime() {
           </AnimatePresence>
 
           <motion.section layout="position" transition={SPRING} className="ft-results">
-            <div className="ft-toolbar">
+            {isPhone ? (data ? <p className="phone-count">{`${roles.length.toLocaleString()} ${roles.length === 1 ? 'role' : 'roles'}`}</p> : null) : <div className="ft-toolbar">
               <GlassButton size="sm" className="filters-toggle" iconPosition="start" icon={<SlidersHorizontal size={14}/>} aria-expanded={open} onClick={() => isMobile ? setMobilePanel(v => !v) : setPanel(v => !v)}>{open ? 'Hide filters' : 'Filters'}{applied > 0 && <span className="filters-count">{applied}</span>}</GlassButton>
               <GlassInput size="sm" className="ft-search-field w-full" start={<Search size={14} strokeWidth={1.75} aria-hidden="true"/>} value={filters.query} placeholder="Search title, team, company or place" aria-label="Search roles" clearLabel="Clear the search" onValueChange={v => setFilters(s => ({ ...s, query: v }))}/>
               <McpPill page="fulltime" />
               <span className="ft-count">{data ? `${roles.length.toLocaleString()} ${roles.length === 1 ? 'role' : 'roles'}` : '—'}</span>
-            </div>
+            </div>}
 
             {auth.locked && <LockedRoles section="fulltime" noun="full-time roles from the last day" />}
             {!auth.locked && isLoading && <div className="job-grid" aria-hidden="true">{Array.from({ length: 9 }, (_, i) => <div key={i} className="skeleton-card" />)}</div>}

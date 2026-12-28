@@ -42,8 +42,8 @@ const getJson = async <T,>(path: string): Promise<T> => { const r = await fetch(
 export function Sidebar({ section }: { section: Section }) {
   const path = usePath();
   const isMobile = useMedia('(max-width:900px)');
-  // On a wide screen the sidebar rests as a rail of icons and opens over the
-  // page while the pointer or keyboard focus is inside it.
+  // On a wide screen the sidebar rests as a rail of icons and widens while the
+  // pointer or keyboard focus is inside it.
   const [hovered, setHovered] = useState(false);
   const timer = useRef<number | undefined>(undefined);
   const hover = (on: boolean) => {
