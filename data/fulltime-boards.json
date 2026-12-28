@@ -1,5 +1,5 @@
 {
- "updatedAt": "2026-12-28T01:05:29.479Z",
+ "updatedAt": "2026-12-28T08:50:40.904Z",
  "discoveredAt": "2026-12-27T23:43:41.542Z",
  "boards": [
   {
@@ -9248,7 +9248,8 @@
   },
   {
    "ats": "greenhouse",
-   "slug": "enterpret"
+   "slug": "enterpret",
+   "misses": 1
   },
   {
    "ats": "greenhouse",
@@ -10947,7 +10948,8 @@
   },
   {
    "ats": "greenhouse",
-   "slug": "hermansoncompany"
+   "slug": "hermansoncompany",
+   "company": "Hermanson Company"
   },
   {
    "ats": "greenhouse",
@@ -17297,11 +17299,6 @@
   },
   {
    "ats": "greenhouse",
-   "slug": "sourcingcour",
-   "misses": 2
-  },
-  {
-   "ats": "greenhouse",
    "slug": "southernpovertylawcenter"
   },
   {
@@ -19912,7 +19909,8 @@
   },
   {
    "ats": "greenhouse",
-   "slug": "zetachain"
+   "slug": "zetachain",
+   "misses": 1
   },
   {
    "ats": "greenhouse",
@@ -20455,7 +20453,7 @@
   {
    "ats": "lever",
    "slug": "kraken123",
-   "misses": 1
+   "misses": 2
   },
   {
    "ats": "lever",
