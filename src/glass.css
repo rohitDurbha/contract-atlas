@@ -350,3 +350,18 @@ button:focus-visible,a:focus-visible,[role=radio]:focus-visible,[role=tab]:focus
    their pill, so a short pill on a phone still opens a readable menu. */
 [data-glass-popup]{min-width:max-content!important;max-width:calc(100vw - 24px)}
 [data-glass-popup] [role=option]{white-space:nowrap}
+/* Startups cards are the same size as those on Contract and Full-time: the
+   companies list takes the place of the filters column, with the same width,
+   gap and page padding, and without it the grid gains a column as the other
+   feeds do when their filters are hidden. */
+:root .sa-body.with-index{grid-template-columns:184px minmax(0,1fr);gap:22px}
+:root .sa-body:not(.with-index) .job-grid{--cols:4}
+@media(max-width:1250px){:root .sa-root{--gutter:28px}:root .sa-body.with-index{grid-template-columns:170px minmax(0,1fr);gap:18px}}
+@media(max-width:1199px){:root .sa-body:not(.with-index) .job-grid{--cols:3}}
+@media(max-width:1023px){:root .sa-body.with-index{grid-template-columns:minmax(0,1fr)}}
+@media(max-width:900px){:root .sa-root{--gutter:20px}:root .sa-body .job-grid{--cols:2}}
+@media(max-width:600px){:root .sa-body .job-grid{--cols:1}}
+@media(min-width:1500px){:root .sa-root{--gutter:50px}}
+/* The companies list keeps its own sticky place beside the cards */
+:root .sa-index{position:sticky;border-radius:18px;padding:6px}
+@media(max-width:1023px){:root .sa-index{position:static}}

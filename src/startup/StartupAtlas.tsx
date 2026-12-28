@@ -355,7 +355,10 @@ export default function StartupAtlas() {
   const [theme] = useTheme();
   useTitle('Startups');
   const isMobile = useMedia('(max-width:1023px)');
-  const [indexOpen, setIndexOpen] = useStoredFlag('atlas-startup-index', false);
+  // The companies list is this page's side column, as the filters are on the
+  // other feeds, so on a wide screen it starts open and the cards come out the
+  // same size on every page.
+  const [indexOpen, setIndexOpen] = useStoredFlag('atlas-startup-index-v2', typeof window !== 'undefined' && window.matchMedia('(min-width:1024px)').matches);
   const [open, setOpen] = useState<Set<string>>(new Set());
   const [filters, setFilters] = useState<Filters>(filtersFromUrl);
   const [view, setView] = useState<'roles' | 'companies'>(() => new URLSearchParams(window.location.search).get('view') === 'companies' ? 'companies' : 'roles');
