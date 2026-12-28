@@ -6,7 +6,8 @@
 //
 // Run with: node --import tsx scripts/fulltime-collect.ts
 import { readFile, writeFile } from 'node:fs/promises';
-import { boardKey, mergeRoles, readBoardAll, type BoardContractRole, type FullTimeAts, type FullTimeBoard, type FullTimeRole, type FullTimeSnapshot } from '../server/fulltime';
+import { boardKey, mergeBoards, mergeRoles, readBoardAll, type BoardContractRole, type FullTimeAts, type FullTimeBoard, type FullTimeRole, type FullTimeSnapshot } from '../server/fulltime';
+import { knownBoards } from './fulltime-discover';
 
 const BOARDS = 'data/fulltime-boards.json';
 const OUT = 'data/fulltime.json';
@@ -46,6 +47,9 @@ async function boardName(board: FullTimeBoard): Promise<string | undefined> {
 async function main() {
   const now = new Date().toISOString();
   const file = JSON.parse(await readFile(BOARDS, 'utf8')) as { discoveredAt?: string; updatedAt?: string; boards: FullTimeBoard[] };
+  // Boards added through the Add a source form are read on the next run, not
+  // only after the monthly rebuild of the list.
+  file.boards = mergeBoards(file.boards, await knownBoards());
   let previous: FullTimeRole[] = [];
   try { previous = (JSON.parse(await readFile(OUT, 'utf8')) as FullTimeSnapshot).roles; } catch { /* first run */ }
   const fresh: FullTimeRole[] = [];
