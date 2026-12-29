@@ -1,6 +1,7 @@
 // Shapes and pure helpers for the StartupAtlas tab. Kept apart from the
 // component so they can be tested without a browser.
 import { rank, type Field } from '../../server/relevance';
+import { placeMatches } from '../place';
 export interface StartupCompany {
   id: string; name: string; focus: string; location: string; careersUrl?: string;
   fastestRank?: number; tier?: string; breakoutFocus?: string;
@@ -16,12 +17,12 @@ export interface StartupOverview { companies: number; withBoards: number; roles:
 
 export type Segment = 'all' | 'fastest' | 'early' | 'growth' | 'scale' | 'large';
 export const SEGMENTS: { id: Segment; label: string; tiers?: string[] }[] = [
-  { id: 'all', label: 'All' },
-  { id: 'fastest', label: 'Fastest 32' },
-  { id: 'early', label: '1–25', tiers: ['1-10', '11-25'] },
-  { id: 'growth', label: '26–100', tiers: ['26-50', '51-100'] },
-  { id: 'scale', label: '101–250', tiers: ['101-250'] },
-  { id: 'large', label: '250+', tiers: ['250+'] },
+  { id: 'all', label: 'All startups' },
+  { id: 'fastest', label: 'Fastest-growing 32' },
+  { id: 'early', label: '1–25 employees', tiers: ['1-10', '11-25'] },
+  { id: 'growth', label: '26–100 employees', tiers: ['26-50', '51-100'] },
+  { id: 'scale', label: '101–250 employees', tiers: ['101-250'] },
+  { id: 'large', label: '250+ employees', tiers: ['250+'] },
 ];
 export function inSegment(c: StartupCompany, segment: Segment): boolean {
   if (segment === 'all') return true;
@@ -53,9 +54,12 @@ export function family(job: Pick<StartupJob, 'title' | 'team'>): Family {
 }
 
 /** hours: roles posted or first seen within this many hours, 0 for any time. */
-export interface Filters { segment: Segment; company: string | null; remote: boolean; family: Family | null; withPay: boolean; query: string; hours: number }
+export interface Filters { segment: Segment; companies: string[]; remote: boolean; family: Family | null; withPay: boolean; query: string; hours: number; place: string }
 export const POSTED_WINDOWS = [{ hours: 24, label: 'Last 24 hours' }, { hours: 72, label: 'Last 3 days' }, { hours: 168, label: 'Last 7 days' }, { hours: 720, label: 'Last 30 days' }, { hours: 0, label: 'Any time' }] as const;
-export const EMPTY_FILTERS: Filters = { segment: 'all', company: null, remote: false, family: null, withPay: false, query: '', hours: 24 };
+export const EMPTY_FILTERS: Filters = { segment: 'all', companies: [], remote: false, family: null, withPay: false, query: '', hours: 24, place: '' };
+/** The main teams shown as chips; the rest sit in the More categories menu. */
+export const CHIP_FAMILIES: Family[] = ['Engineering', 'Research', 'Product', 'Design'];
+export type Sort = 'best' | 'newest' | 'company';
 /** When a role appeared: its posting date, or when the collector first saw it. */
 export const roleTime = (j: Pick<StartupJob, 'postedAt' | 'firstSeenAt'>): string => j.postedAt ?? j.firstSeenAt;
 
@@ -74,7 +78,8 @@ export function searchJobs(jobs: StartupJob[], companies: Map<string, StartupCom
     if (since && Date.parse(roleTime(j)) < since) return false;
     const c = companies.get(j.companyId);
     if (!c || !inSegment(c, f.segment)) return false;
-    if (f.company && j.companyId !== f.company) return false;
+    if (f.companies?.length && !f.companies.includes(j.companyId)) return false;
+    if (!placeMatches(j.location, f.place ?? '')) return false;
     if (f.remote && !j.remote) return false;
     if (f.withPay && j.payMin == null && j.payMax == null) return false;
     if (f.family && family(j) !== f.family) return false;
@@ -84,6 +89,13 @@ export function searchJobs(jobs: StartupJob[], companies: Map<string, StartupCom
   if (!f.query.trim()) return { jobs: [...base].sort((a, b) => Date.parse(roleTime(b)) - Date.parse(roleTime(a))), partial: false };
   const { results, partial } = rank(base, f.query, j => jobFields(j, companies.get(j.companyId)));
   return { jobs: results.map(r => r.item), partial };
+}
+/** Best match keeps the search's order; without a search it means newest first. */
+export function sortJobs(jobs: StartupJob[], sort: Sort, companies: Map<string, StartupCompany>): StartupJob[] {
+  const newest = (a: StartupJob, b: StartupJob) => Date.parse(roleTime(b)) - Date.parse(roleTime(a));
+  if (sort === 'company') return [...jobs].sort((a, b) => (companies.get(a.companyId)?.name ?? a.companyId).localeCompare(companies.get(b.companyId)?.name ?? b.companyId) || newest(a, b));
+  if (sort === 'newest') return [...jobs].sort(newest);
+  return jobs;
 }
 export function filterJobs(jobs: StartupJob[], companies: Map<string, StartupCompany>, f: Filters): StartupJob[] {
   return searchJobs(jobs, companies, f).jobs;

@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { EMPTY_FILTERS, roleTime, searchJobs, family, filterJobs, fuzzy, inSegment, payLabel, relative, type StartupCompany, type StartupJob } from '../src/startup/data';
+import { EMPTY_FILTERS, roleTime, searchJobs, sortJobs, family, filterJobs, fuzzy, inSegment, payLabel, relative, type StartupCompany, type StartupJob } from '../src/startup/data';
 
 const company = (id: string, extra: Partial<StartupCompany> = {}): StartupCompany => ({
   id, name: id[0].toUpperCase() + id.slice(1), focus: 'AI agents', location: 'SF', ats: 'ashby', board: id, boardUrl: null,
@@ -44,7 +44,21 @@ describe('StartupAtlas view helpers', () => {
     expect(filterJobs(jobs, companies, { ...ANY, family: 'Research' }).map(j => j.id)).toEqual(['3']);
     expect(filterJobs(jobs, companies, { ...ANY, query: 'ramp backend' }).map(j => j.id)).toEqual(['2']);
     expect(filterJobs(jobs, companies, { ...ANY, segment: 'fastest' }).map(j => j.id)).toEqual(['1']);
-    expect(filterJobs(jobs, companies, { ...ANY, company: 'hone' }).map(j => j.id)).toEqual(['3']);
+    expect(filterJobs(jobs, companies, { ...ANY, companies: ['hone'] }).map(j => j.id)).toEqual(['3']);
+    expect(filterJobs(jobs, companies, { ...ANY, companies: ['hone', 'omni'] }).map(j => j.id).sort()).toEqual(['1', '3']);
+  });
+
+  it('matches a place inside the role location', () => {
+    const ANY = { ...EMPTY_FILTERS, hours: 0 };
+    const placed = [job('a', 'omni', { location: 'New York, NY' }), job('b', 'ramp', { location: 'San Francisco, CA' })];
+    expect(filterJobs(placed, companies, { ...ANY, place: 'new york' }).map(j => j.id)).toEqual(['a']);
+    expect(filterJobs(placed, companies, { ...ANY, place: '' }).map(j => j.id).sort()).toEqual(['a', 'b']);
+  });
+
+  it('sorts by newest or by company name', () => {
+    const list = [job('r', 'ramp', { postedAt: '2026-11-18T00:00:00Z' }), job('o', 'omni', { postedAt: '2026-11-21T00:00:00Z' }), job('h', 'hone', { postedAt: '2026-11-19T00:00:00Z' })];
+    expect(sortJobs(list, 'newest', companies).map(j => j.id)).toEqual(['o', 'h', 'r']);
+    expect(sortJobs(list, 'company', companies).map(j => j.id)).toEqual(['h', 'o', 'r']);
   });
 
   it('formats pay and age compactly', () => {

@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
 import { Check, Copy, KeyRound, Plug } from 'lucide-react';
 import { GlassButton, GlassTabs } from './components/liquid-glass';
@@ -33,9 +33,35 @@ export function McpPill({ page }: { page: Page }) {
   const [key, setKey] = useState('');
   const [error, setError] = useState('');
   const box = useRef<HTMLDivElement>(null);
+  const panel = useRef<HTMLDivElement>(null);
+  // The panel hangs from the pill's right edge; when the pill sits far to the
+  // left it slides right so the whole panel stays on screen.
+  const [shift, setShift] = useState(0);
+  useLayoutEffect(() => {
+    if (!open) { setShift(0); return; }
+    const el = panel.current;
+    if (!el) return;
+    const place = () => {
+      const wrap = box.current?.getBoundingClientRect();
+      if (!wrap) return;
+      const left = wrap.right - el.offsetWidth;
+      setShift(left < 12 ? Math.round(12 - left) : 0);
+    };
+    place();
+    window.addEventListener('resize', place);
+    return () => window.removeEventListener('resize', place);
+  }, [open]);
   useEffect(() => {
     if (!open) return;
-    const away = (e: PointerEvent) => { if (!box.current?.contains(e.target as Node)) setOpen(false); };
+    const away = (e: PointerEvent) => {
+      if (box.current?.contains(e.target as Node)) return;
+      setOpen(false);
+      // The tap that closes the panel does nothing else, so a role card under
+      // the finger does not open as well.
+      const swallow = (c: MouseEvent) => { c.preventDefault(); c.stopPropagation(); };
+      window.addEventListener('click', swallow, { capture: true, once: true });
+      window.setTimeout(() => window.removeEventListener('click', swallow, { capture: true }), 600);
+    };
     const esc = (e: KeyboardEvent) => { if (e.key === 'Escape') setOpen(false); };
     window.addEventListener('pointerdown', away); window.addEventListener('keydown', esc);
     return () => { window.removeEventListener('pointerdown', away); window.removeEventListener('keydown', esc); };
@@ -57,10 +83,10 @@ export function McpPill({ page }: { page: Page }) {
 
   return (
     <div className="mcp-wrap" ref={box}>
-      <GlassButton size="sm" icon={<Plug size={14} strokeWidth={1.75} />} iconPosition="start" aria-expanded={open} onClick={() => setOpen(o => !o)}>MCP</GlassButton>
+      <GlassButton size="sm" icon={<Plug size={14} strokeWidth={1.75} />} iconPosition="start" aria-expanded={open} aria-label="MCP" onClick={() => setOpen(o => !o)}><span className="mcp-label">MCP</span></GlassButton>
       <AnimatePresence>
         {open && (
-          <motion.div className="mcp-panel" role="dialog" aria-label="Connect your AI agent with MCP" initial={{ opacity: 0, y: -6, scale: 0.97 }} animate={{ opacity: 1, y: 0, scale: 1 }} exit={{ opacity: 0, y: -6, scale: 0.97 }} transition={SPRING}>
+          <motion.div ref={panel} style={shift ? { right: -shift } : undefined} className="mcp-panel" role="dialog" aria-label="Connect your AI agent with MCP" initial={{ opacity: 0, y: -6, scale: 0.97 }} animate={{ opacity: 1, y: 0, scale: 1 }} exit={{ opacity: 0, y: -6, scale: 0.97 }} transition={SPRING}>
             <h3>Connect your AI agent</h3>
             <p>Nautilus is an MCP server. Add it to your agent and ask it for roles in plain words.</p>
             <ul className="mcp-tools">{TOOLS[page].map(([name, text]) => <li key={name}><code>{name}</code><span>{text}</span></li>)}</ul>

@@ -1,26 +1,25 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { AnimatePresence, motion } from 'motion/react';
-import { ArrowUpRight, Building2, ChevronDown, Command, Info, List, PanelLeftClose, Search, SlidersHorizontal, Wifi, X } from 'lucide-react';
+import { ArrowRight, ArrowUpRight, BriefcaseBusiness, Building2, ChevronDown, Info, LayoutGrid, List, Search, Wifi } from 'lucide-react';
 import {
-  EMPTY_FILTERS, FAMILIES, POSTED_WINDOWS, roleTime, SEGMENTS, family, filterJobs, fuzzy, inSegment, payLabel, relative, searchJobs,
-  type Family, type Filters, type StartupCompany, type StartupJob, type StartupOverview,
+  CHIP_FAMILIES, EMPTY_FILTERS, FAMILIES, POSTED_WINDOWS, SEGMENTS, family, filterJobs, fuzzy, inSegment, payLabel, relative, searchJobs, sortJobs,
+  type Family, type Filters, type Sort, type StartupCompany, type StartupJob,
 } from './data';
 import { useTheme } from '../theme';
-import { NavSlot, SOFT, SPRING, useMedia, useTitle } from '../shell';
+import { NavSlot, SOFT, SPRING, useMedia, useStoredFlag, useTitle } from '../shell';
 import { startupQueries } from '../prefetch';
-import { refract } from '../glass';
-import { GlassButton, GlassTabs } from '../components/liquid-glass';
-import { GlassInput } from '../components/liquid-glass/glass-input';
+import { GlassTabs } from '../components/liquid-glass';
 import { PillSelect } from '../components/PillSelect';
 import { RoleCard, type RoleTag } from '../RoleCard';
 import { useAuth } from '../auth';
 import { LockedRoles } from '../LockedRoles';
 import { McpPill } from '../McpPill';
+import { ActiveFilters, CategoryChips, CompanyFilter, FilterSection, PhoneTools, ResultsToolbar, SearchBar } from '../FeedControls';
 import './startup.css';
 
 const reducedMotion = () => typeof window !== 'undefined' && window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
-const TIER_ORDER = ['1-10', '11-25', '26-50', '51-100', '101-250', '250+'];
+type View = 'grid' | 'list' | 'companies';
 
 // Filters live in the address, so refreshing or sharing the link keeps the view.
 function filtersFromUrl(): Filters {
@@ -29,17 +28,19 @@ function filtersFromUrl(): Filters {
   const fam = (FAMILIES as readonly string[]).includes(p.get('team') ?? '') ? (p.get('team') as Family) : null;
   const posted = Number(p.get('posted'));
   const hours = POSTED_WINDOWS.some(w => w.hours === posted) && p.has('posted') ? posted : EMPTY_FILTERS.hours;
-  return { segment, company: p.get('company'), remote: p.get('remote') === '1', withPay: p.get('pay') === '1', family: fam, query: p.get('q') ?? '', hours };
+  return { segment, companies: p.getAll('company'), remote: p.get('remote') === '1', withPay: p.get('pay') === '1', family: fam, query: p.get('q') ?? '', hours, place: p.get('location') ?? '' };
 }
 function filtersToUrl(f: Filters) {
   const u = new URL(window.location.href);
   const set = (k: string, v: string | null) => (v ? u.searchParams.set(k, v) : u.searchParams.delete(k));
   set('group', f.segment === EMPTY_FILTERS.segment ? null : f.segment);
-  set('company', f.company);
+  u.searchParams.delete('company');
+  f.companies.forEach(c => u.searchParams.append('company', c));
   set('remote', f.remote ? '1' : null);
   set('pay', f.withPay ? '1' : null);
   set('team', f.family);
   set('q', f.query.trim() || null);
+  set('location', f.place.trim() || null);
   set('posted', f.hours === EMPTY_FILTERS.hours ? null : String(f.hours));
   history.replaceState(null, '', u);
 }
@@ -48,112 +49,6 @@ function filtersToUrl(f: Filters) {
 // descriptions stay out of the way until they are wanted.
 function Tip({ text, children }: { text: string; children: ReactNode }) {
   return <span className="sa-tip" tabIndex={0} aria-label={text} onClick={e => e.stopPropagation()}>{children}<span className="sa-tip-body" role="tooltip">{text}</span></span>;
-}
-
-function Hero({ overview, hiring, loading }: { overview?: StartupOverview; hiring: number | null; loading: boolean }) {
-  const remoteShare = overview && overview.roles ? Math.round((overview.remoteRoles / overview.roles) * 100) : 0;
-  // Numbers stay blank until they arrive, so nothing reads as zero while loading.
-  const value = (n: number, suffix = '') => (overview && !loading ? `${n.toLocaleString()}${suffix}` : '—');
-  return (
-    <section className="sa-hero">
-      <h1>Roles at the fastest-growing startups</h1>
-      <dl className="sa-stats">
-        <div><dt>Open roles</dt><dd className="sa-num">{value(overview?.roles ?? 0)}</dd></div>
-        <div><dt>{hiring == null ? 'Companies' : 'Hiring'}</dt><dd className="sa-num">{hiring == null ? value(overview?.companies ?? 0) : <>{value(hiring)}{overview && !loading && <span className="sa-of">/{overview.companies}</span>}</>}</dd></div>
-        <div><dt>Remote</dt><dd className="sa-num">{value(remoteShare, '%')}</dd></div>
-      </dl>
-    </section>
-  );
-}
-
-const INDEX_KEY = 'atlas-startup-index-v3';
-
-function FilterBar({ filters, setFilters, count, families, loading, indexOpen, toggleIndex, selected, view, setView }: { filters: Filters; setFilters: (f: Filters) => void; count: number; families: [Family, number][]; loading: boolean; indexOpen: boolean; toggleIndex: () => void; selected?: StartupCompany; view: 'roles' | 'companies'; setView: (v: 'roles' | 'companies') => void }) {
-  const set = (patch: Partial<Filters>) => setFilters({ ...filters, ...patch });
-  const bar = useRef<HTMLDivElement>(null);
-  // On a phone the controls fold into small pills so the roles come first.
-  const phone = useMedia('(max-width:767px)');
-  const [panel, setPanel] = useState<'search' | 'filters' | null>(null);
-  const applied = Number(filters.remote) + Number(filters.withPay) + Number(!!filters.family) + Number(filters.hours !== EMPTY_FILTERS.hours) + Number(view !== 'roles');
-  const fold = { initial: { opacity: 0, height: 0 }, animate: { opacity: 1, height: 'auto' }, exit: { opacity: 0, height: 0 }, transition: { duration: 0.28, ease: [0.2, 0.8, 0.2, 1] as const } };
-  const segmentMenu = <PillSelect label="Company group" hideLabel className={`sa-segment-menu sa-pill-select ${phone ? 'phone-select' : ''}`} value={filters.segment} onChange={v => set({ segment: v as Filters['segment'], company: null })} options={SEGMENTS.map(s => ({ value: s.id, label: s.label }))} />;
-  const viewTabs = <GlassTabs<'roles' | 'companies'> size="sm" aria-label="Show roles as" value={view} onValueChange={setView} options={[{ value: 'roles', label: 'Roles' }, { value: 'companies', label: 'By company' }]} />;
-  const indexButton = <GlassButton size="sm" className="sa-index-toggle" iconPosition="start" icon={indexOpen ? <PanelLeftClose size={14} strokeWidth={1.75}/> : <List size={14} strokeWidth={1.75}/>} aria-expanded={indexOpen} onClick={toggleIndex}>{indexOpen ? 'Hide companies' : 'Companies'}</GlassButton>;
-  const selectedChip = selected && <button className="sa-chip on sa-selected" onClick={() => set({ company: null })} aria-label={`Show every company, not only ${selected.name}`}>{selected.name}<X size={13} strokeWidth={1.75}/></button>;
-  const searchField = (focus: boolean) => <GlassInput size="sm" className="sa-search-field w-full" autoFocus={focus} start={<Search size={14} strokeWidth={1.75} aria-hidden="true" />} value={filters.query} onValueChange={v => set({ query: v })} placeholder="Search roles, teams, places or companies" aria-label="Search roles" clearLabel="Clear the search" onKeyDown={e => { if (focus && e.key === 'Enter') setPanel(null); }} />;
-  const chips = (
-    <div className="sa-chips">
-      <button className={filters.remote ? 'sa-chip on' : 'sa-chip'} aria-pressed={filters.remote} onClick={() => set({ remote: !filters.remote })}>Remote</button>
-      <button className={filters.withPay ? 'sa-chip on' : 'sa-chip'} aria-pressed={filters.withPay} onClick={() => set({ withPay: !filters.withPay })}>Pay listed</button>
-      <PillSelect label="Role family" hideLabel className="sa-pill-select" value={filters.family ?? ''} onChange={v => set({ family: (v || null) as Family | null })} options={[{ value: '', label: 'Any team' }, ...families.map(([f, n]) => ({ value: f, label: `${f} (${n})` }))]} />
-      <PillSelect label="Posted within" hideLabel className="sa-pill-select" value={String(filters.hours)} onChange={v => set({ hours: Number(v) })} options={POSTED_WINDOWS.map(w => ({ value: String(w.hours), label: w.label }))} />
-    </div>
-  );
-  const countText = <p className="sa-count sa-num" aria-live="polite">{loading ? '—' : `${count.toLocaleString()} ${count === 1 ? 'role' : 'roles'}`}</p>;
-  useEffect(() => {
-    const el = bar.current;
-    if (!el) return;
-    const stop = refract(el, 'glass-sa-filters', { bezel: 12, lens: 0.3, scale: 14, blur: 1.5, saturate: 1.8 });
-    // The bar wraps onto two rows on narrow screens; sticky offsets follow its height.
-    const root = el.closest<HTMLElement>('.sa-root');
-    const ro = new ResizeObserver(() => root?.style.setProperty('--filters-h', `${Math.round(el.offsetHeight)}px`));
-    ro.observe(el);
-    return () => { stop(); ro.disconnect(); };
-  }, []);
-  return (
-    <div className={`sa-filters ${phone ? 'is-phone' : ''}`} role="region" aria-label="Filters" ref={bar}>
-      {phone ? <>
-        <div className="phone-tools" aria-label="Search and filters">
-          {segmentMenu}
-          <GlassButton size="sm" className="phone-pill" aria-label="Search" iconPosition="start" icon={<Search size={14}/>} aria-expanded={panel === 'search'} onClick={() => setPanel(p => p === 'search' ? null : 'search')}>{filters.query.trim() ? <span className="phone-pill-text">{filters.query.trim()}</span> : <span className="phone-label">Search</span>}</GlassButton>
-          <GlassButton size="sm" className="phone-pill" iconPosition="start" icon={<SlidersHorizontal size={14}/>} aria-expanded={panel === 'filters'} onClick={() => setPanel(p => p === 'filters' ? null : 'filters')}>Filters{applied > 0 && <span className="filters-count">{applied}</span>}</GlassButton>
-          <McpPill page="startups" />
-        </div>
-        <AnimatePresence initial={false}>
-          {panel === 'search' && <motion.div key="search" className="phone-panel" {...fold}><div className="phone-panel-inner">{searchField(true)}</div></motion.div>}
-          {panel === 'filters' && <motion.div key="filters" className="phone-panel" {...fold}><div className="phone-panel-inner"><div className="phone-row">{viewTabs}{indexButton}</div>{chips}</div></motion.div>}
-        </AnimatePresence>
-        {(selectedChip || !loading) && <div className="phone-row phone-status">{selectedChip}{countText}</div>}
-      </> : (
-        <div className="sa-filter-row">
-          <div className="sa-tabs">
-            <GlassTabs<Filters['segment']> size="sm" aria-label="Company group" value={filters.segment} onValueChange={v => set({ segment: v, company: null })} options={SEGMENTS.map(s => ({ value: s.id, label: s.label }))} />
-          </div>
-          {segmentMenu}
-          {viewTabs}
-          {indexButton}
-          {selectedChip}
-          {searchField(false)}
-          {chips}
-          <McpPill page="startups" />
-          {countText}
-        </div>
-      )}
-    </div>
-  );
-}
-
-// A compact index of companies with their role counts. It is hidden until
-// asked for, and each company's description waits in a tooltip.
-function CompanyIndex({ companies, counts, selected, onSelect, segment }: { companies: StartupCompany[]; counts: Map<string, number>; selected: string | null; onSelect: (id: string | null) => void; segment: Filters['segment'] }) {
-  const list = companies.filter(c => inSegment(c, segment)).sort((a, b) => (counts.get(b.id) ?? 0) - (counts.get(a.id) ?? 0) || a.name.localeCompare(b.name));
-  return (
-    <motion.aside className="sa-index" aria-label="Companies" initial={{ opacity: 0, x: -20 }} animate={{ opacity: 1, x: 0 }} exit={{ opacity: 0, x: -20, transition: { duration: 0.15 } }} transition={SPRING}>
-      <ul>
-        {list.map(c => {
-          const n = counts.get(c.id) ?? 0;
-          return (
-            <li key={c.id}>
-              <button className={selected === c.id ? 'sa-index-item on' : 'sa-index-item'} aria-pressed={selected === c.id} disabled={!n && selected !== c.id} onClick={() => onSelect(selected === c.id ? null : c.id)} title={c.breakoutFocus ?? c.focus}>
-                <span className="sa-index-name">{c.name}</span>
-                <span className="sa-index-count sa-num">{n || '·'}</span>
-              </button>
-            </li>
-          );
-        })}
-      </ul>
-    </motion.aside>
-  );
 }
 
 function JobRow({ job, company, showCompany, index }: { job: StartupJob; company?: StartupCompany; showCompany: boolean; index?: number }) {
@@ -182,11 +77,13 @@ function tone(name: string) { let h = 0; for (const ch of name) h = (h * 31 + ch
 // Companies as an accordion. Each closed row already says how many roles a
 // company has and in which teams, so finding a company needs no scrolling
 // through its roles, and opening one shows every role at once.
-function CompanyList({ jobs, companies, open, toggle, expandAll, rankFirst }: { jobs: StartupJob[]; companies: Map<string, StartupCompany>; open: Set<string>; toggle: (id: string) => void; expandAll: boolean; rankFirst: boolean }) {
+function CompanyList({ jobs, companies, open, toggle, expandAll, rankFirst, byName }: { jobs: StartupJob[]; companies: Map<string, StartupCompany>; open: Set<string>; toggle: (id: string) => void; expandAll: boolean; rankFirst: boolean; byName: boolean }) {
   const groups = new Map<string, StartupJob[]>();
   for (const j of jobs) groups.set(j.companyId, [...(groups.get(j.companyId) ?? []), j]);
-  // Most roles first, or growth rank on the Fastest 32 tab.
+  // A to Z when sorted by company name, else growth rank in the fastest-growing
+  // group, else most roles first.
   const ordered = [...groups.entries()].sort(([a, x], [b, y]) => {
+    if (byName) return (companies.get(a)?.name ?? a).localeCompare(companies.get(b)?.name ?? b);
     const ra = companies.get(a)?.fastestRank, rb = companies.get(b)?.fastestRank;
     return rankFirst && ra && rb ? ra - rb : y.length - x.length;
   });
@@ -263,15 +160,15 @@ function StartupCard({ job, company, index }: { job: StartupJob; company?: Start
   return <RoleCard index={index} title={job.title} company={company?.name ?? job.companyId} source={company?.ats ? `via ${ATS_NAME[company.ats] ?? company.ats}` : 'Startup'} subtitle={job.team} location={job.location} tags={tags} pay={pay === '—' ? null : pay} postedAt={job.postedAt} seenAt={job.firstSeenAt} href={job.url} />;
 }
 
-// The roles as cards, newest first, a page at a time.
-function RoleCards({ jobs, companies, partial }: { jobs: StartupJob[]; companies: Map<string, StartupCompany>; partial: boolean }) {
+// The roles as cards, a page at a time.
+function RoleCards({ jobs, companies, partial, list }: { jobs: StartupJob[]; companies: Map<string, StartupCompany>; partial: boolean; list: boolean }) {
   const PAGE = 24;
   const [limit, setLimit] = useState(PAGE);
   useEffect(() => setLimit(PAGE), [jobs]);
   return (
     <div className="sa-cards">
       {partial && <p className="search-note">No role matches every word, so these are the roles that match the most of them.</p>}
-      <div className="job-grid">{jobs.slice(0, limit).map((j, i) => <StartupCard key={j.id} job={j} company={companies.get(j.companyId)} index={i % PAGE} />)}</div>
+      <div className={`job-grid ${list ? 'list-view' : ''}`}>{jobs.slice(0, limit).map((j, i) => <StartupCard key={j.id} job={j} company={companies.get(j.companyId)} index={i % PAGE} />)}</div>
       {jobs.length > limit && <button className="sa-button sa-load" onClick={() => setLimit(limit + PAGE)}>Show {Math.min(PAGE, jobs.length - limit)} more of {(jobs.length - limit).toLocaleString()}</button>}
     </div>
   );
@@ -282,17 +179,21 @@ function Skeleton() {
   return <div className="sa-accordion sa-skeleton" aria-label="Loading roles">{Array.from({ length: 8 }, (_, i) => <div key={i} className="sa-company"><div className="sa-company-head"><span className="sa-logo" /><span className="sa-skel-name" /><span className="sa-skel-teams" /></div></div>)}</div>;
 }
 
-function Empty({ filters, clear, clearLast }: { filters: Filters; clear: () => void; clearLast: () => void }) {
-  const active = [filters.query && `“${filters.query}”`, filters.remote && 'Remote', filters.withPay && 'Pay listed', filters.family, filters.segment !== 'all' && SEGMENTS.find(s => s.id === filters.segment)?.label].filter(Boolean);
+// The same empty card as the other feeds: an icon, a heading, a line and what to do next.
+function EmptyCard({ icon, title, text, actions }: { icon: ReactNode; title: string; text: string; actions?: { label: string; onClick: () => void }[] }) {
   return (
-    <div className="sa-empty">
-      <p>No roles match {active.length ? active.join(' + ') : 'this view'}.</p>
-      <div>
-        {active.length > 1 && <button className="sa-button" onClick={clearLast}>Remove the last filter</button>}
-        <button className="sa-link" onClick={clear}>Clear every filter</button>
-      </div>
+    <div className="empty">
+      <span>{icon}</span>
+      <h3>{title}</h3>
+      <p>{text}</p>
+      {actions && actions.length > 0 && <div className="empty-actions">{actions.map(a => <button key={a.label} type="button" onClick={a.onClick}>{a.label}<ArrowRight size={15} /></button>)}</div>}
     </div>
   );
+}
+
+function Empty({ filters, clear, clearLast }: { filters: Filters; clear: () => void; clearLast: () => void }) {
+  const active = [filters.query.trim() && `“${filters.query.trim()}”`, filters.place.trim() && `“${filters.place.trim()}”`, filters.remote && 'Remote', filters.withPay && 'Pay listed', filters.family, filters.segment !== 'all' && SEGMENTS.find(s => s.id === filters.segment)?.label, filters.companies.length > 0 && (filters.companies.length === 1 ? 'one company' : `${filters.companies.length} companies`)].filter(Boolean);
+  return <EmptyCard icon={<Search size={30} />} title="Let’s widen the search." text={`No roles match ${active.length ? active.join(' + ') : 'this view'}.`} actions={[...(active.length > 1 ? [{ label: 'Remove the last filter', onClick: clearLast }] : []), { label: 'Clear all filters', onClick: clear }]} />;
 }
 
 interface PaletteItem { kind: 'company' | 'role'; id: string; label: string; sub: string; score: number; href?: string }
@@ -356,29 +257,24 @@ function Palette({ open, onClose, companies, jobs, onPickCompany }: { open: bool
 export default function StartupAtlas() {
   const [theme] = useTheme();
   useTitle('Startups');
-  const isMobile = useMedia('(max-width:1023px)');
-  // The companies list is this page's side column, as the filters are on the
-  // other feeds, so on a wide screen it starts open and the cards come out the
-  // same size on every page.
-  // It is saved only when someone opens or closes it, so a first visit on a
-  // narrow window does not keep it closed later on a wide one.
-  const [indexOpen, setIndexState] = useState<boolean>(() => {
-    try { const v = localStorage.getItem(INDEX_KEY); if (v !== null) return v === '1'; } catch { /* private mode */ }
-    return typeof window !== 'undefined' && window.matchMedia('(min-width:901px)').matches;
-  });
-  const setIndexOpen = (next: boolean | ((open: boolean) => boolean)) => setIndexState(open => {
-    const value = typeof next === 'function' ? next(open) : next;
-    try { localStorage.setItem(INDEX_KEY, value ? '1' : '0'); } catch { /* private mode */ }
-    return value;
-  });
+  const isMobile = useMedia('(max-width:900px)');
+  // On a phone the search, category and filters fold into small pills so the roles come first.
+  const isPhone = useMedia('(max-width:767px)');
+  // The filters panel shows or hides on every feed at once, and on a phone or
+  // tablet it opens over the roles only when asked for.
+  const [filtersShown, setFiltersShown] = useStoredFlag('atlas-filters-shown', true);
+  const [filterOpen, setFilterOpen] = useState(false);
+  const [phoneSearch, setPhoneSearch] = useState(false);
   const [open, setOpen] = useState<Set<string>>(new Set());
   const [filters, setFilters] = useState<Filters>(filtersFromUrl);
-  const [view, setView] = useState<'roles' | 'companies'>(() => new URLSearchParams(window.location.search).get('view') === 'companies' ? 'companies' : 'roles');
-  useEffect(() => { const u = new URL(window.location.href); if (view === 'companies') u.searchParams.set('view', 'companies'); else u.searchParams.delete('view'); window.history.replaceState(null, '', u); }, [view]);
+  const [view, setView] = useState<View>(() => { const v = new URLSearchParams(window.location.search).get('view'); return v === 'companies' || v === 'list' ? v : 'grid'; });
+  useEffect(() => { const u = new URL(window.location.href); if (view === 'grid') u.searchParams.delete('view'); else u.searchParams.set('view', view); window.history.replaceState(null, '', u); }, [view]);
   useEffect(() => filtersToUrl(filters), [filters]);
+  const [sort, setSort] = useState<Sort>('best');
   const [history, setHistory] = useState<Filters[]>([]);
   const [palette, setPalette] = useState(false);
-  const listTop = useRef<HTMLDivElement>(null);
+  const searchRef = useRef<HTMLInputElement>(null);
+  const resultsRef = useRef<HTMLElement>(null);
 
   const overview = useQuery(startupQueries.overview);
   const auth = useAuth();
@@ -389,86 +285,163 @@ export default function StartupAtlas() {
   const jobs = jobsQuery.data ?? [];
   const byId = useMemo(() => new Map(companies.map(c => [c.id, c])), [companies]);
   const searched = useMemo(() => searchJobs(jobs, byId, filters), [jobs, byId, filters]);
-  const filtered = searched.jobs;
   const searching = !!filters.query.trim();
-  const families = useMemo(() => {
-    const counts = new Map<Family, number>();
-    for (const j of filterJobs(jobs, byId, { ...filters, family: null })) counts.set(family(j), (counts.get(family(j)) ?? 0) + 1);
-    return FAMILIES.filter(f => counts.get(f)).map(f => [f, counts.get(f)!] as [Family, number]);
-  }, [jobs, byId, filters]);
+  const sortBy: Sort = sort === 'best' && !searching ? 'newest' : sort;
+  const filtered = useMemo(() => sortJobs(searched.jobs, sortBy, byId), [searched.jobs, sortBy, byId]);
   const hiring = companies.filter(c => c.roleCount > 0).length;
-  // Counts follow every filter except the company pick, so the index always
-  // shows how many matching roles each company has.
-  const counts = useMemo(() => {
+  // Company counts follow every filter except the company pick itself.
+  const companyCounts = useMemo(() => {
     const m = new Map<string, number>();
-    for (const j of filterJobs(jobs, byId, { ...filters, company: null })) m.set(j.companyId, (m.get(j.companyId) ?? 0) + 1);
+    for (const j of filterJobs(jobs, byId, { ...filters, companies: [] })) m.set(j.companyId, (m.get(j.companyId) ?? 0) + 1);
     return m;
   }, [jobs, byId, filters]);
+  const nameOf = (id: string) => byId.get(id)?.name ?? id;
+  const companyOptions = useMemo(() => {
+    const listed = [...companyCounts.entries()].map(([id, count]) => ({ name: byId.get(id)?.name ?? id, count }));
+    const picked = filters.companies.filter(id => !companyCounts.has(id)).map(id => ({ name: byId.get(id)?.name ?? id, count: 0 }));
+    return [...picked, ...listed.sort((a, b) => b.count - a.count || a.name.localeCompare(b.name))];
+  }, [companyCounts, byId, filters.companies]);
   const companiesShown = new Set(filtered.map(j => j.companyId)).size;
-  // A search, a picked company or a short list opens the companies, so the
-  // matching roles show without another click.
-  const expandAll = !!filters.company || companiesShown <= 2;
+  // A picked company or a short list opens the companies, so the matching
+  // roles show without another click.
+  const expandAll = filters.companies.length > 0 || companiesShown <= 2;
   const toggle = (id: string) => setOpen(prev => { const next = new Set(prev); if (next.has(id)) next.delete(id); else next.add(id); return next; });
-  const selected = filters.company ? byId.get(filters.company) : undefined;
 
   const update = (next: Filters) => { setHistory(h => [...h.slice(-20), filters]); setFilters(next); };
+  const set = (patch: Partial<Filters>) => update({ ...filters, ...patch });
+  const toggleCompany = (name: string) => {
+    const id = companies.find(c => c.name === name)?.id ?? name;
+    set({ companies: filters.companies.includes(id) ? filters.companies.filter(c => c !== id) : [...filters.companies, id] });
+  };
   const pickCompany = (id: string | null) => {
-    update({ ...filters, company: id, segment: id && !inSegment(byId.get(id)!, filters.segment) ? 'all' : filters.segment });
-    if (id) requestAnimationFrame(() => listTop.current?.scrollIntoView({ behavior: reducedMotion() ? 'auto' : 'smooth', block: 'start' }));
+    update({ ...filters, companies: id ? [id] : [], segment: id && byId.get(id) && !inSegment(byId.get(id)!, filters.segment) ? 'all' : filters.segment });
+    if (id) requestAnimationFrame(() => resultsRef.current?.scrollIntoView({ behavior: reducedMotion() ? 'auto' : 'smooth', block: 'start' }));
+  };
+  const clear = () => update({ ...EMPTY_FILTERS });
+  const resetPanel = () => set({ segment: EMPTY_FILTERS.segment, remote: false, withPay: false, hours: EMPTY_FILTERS.hours, companies: [] });
+  // The Filters button counts only what is set inside the filters panel; the search and category show for themselves.
+  const applied = Number(filters.segment !== EMPTY_FILTERS.segment) + filters.companies.length + Number(filters.remote) + Number(filters.withPay) + Number(filters.hours !== EMPTY_FILTERS.hours);
+  const filtersVisible = isMobile ? filterOpen : filtersShown;
+  const sortOptions = [...(searching ? [{ value: 'best', label: 'Best match' }] : []), { value: 'newest', label: 'Newest posted' }, { value: 'company', label: 'Company name' }];
+  const sortPicker = (block: boolean) => <PillSelect label="Sort by" hideLabel={block} className={block ? 'pill-select-block' : 'sort-pill'} value={sortBy} onChange={v => setSort(v as Sort)} options={sortOptions} />;
+  const viewTabs = <GlassTabs<View> size="sm" aria-label="Show roles as" value={view} onValueChange={setView} options={[{ value: 'grid', label: '', icon: <LayoutGrid size={14} />, 'aria-label': 'Grid view' }, { value: 'list', label: '', icon: <List size={15} />, 'aria-label': 'List view' }, { value: 'companies', label: 'By company', icon: <Building2 size={14} />, 'aria-label': 'Grouped by company' }]} />;
+  const submit = () => {
+    if (isPhone) setPhoneSearch(false);
+    (document.activeElement as HTMLElement | null)?.blur();
   };
 
   useEffect(() => {
-    
     const meta = document.querySelector('meta[name="theme-color"]');
     const previous = meta?.getAttribute('content');
     meta?.setAttribute('content', theme === 'dark' ? '#0a0a0a' : '#fafafa');
     return () => { if (previous) meta?.setAttribute('content', previous); };
   }, [theme]);
+  useEffect(() => { if (phoneSearch) { const t = window.setTimeout(() => searchRef.current?.focus(), 80); return () => window.clearTimeout(t); } }, [phoneSearch]);
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       const typing = e.target instanceof HTMLElement && /input|textarea|select/i.test(e.target.tagName);
-      if ((e.key === 'k' && (e.metaKey || e.ctrlKey)) || (e.key === '/' && !typing)) { e.preventDefault(); setPalette(true); }
+      if (e.key === 'k' && (e.metaKey || e.ctrlKey)) { e.preventDefault(); setPalette(true); }
+      else if (e.key === '/' && !typing) { e.preventDefault(); if (isPhone) setPhoneSearch(true); else searchRef.current?.focus(); }
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, []);
+  }, [isPhone]);
 
   const loading = !auth.ready || companiesQuery.isLoading || jobsQuery.isLoading;
   const error = companiesQuery.error || jobsQuery.error;
+  const stat = (n: number, suffix = '') => (overview.data && !loading ? `${n.toLocaleString()}${suffix}` : '—');
+  const remoteShare = overview.data && overview.data.roles ? Math.round((overview.data.remoteRoles / overview.data.roles) * 100) : 0;
   let body: ReactNode;
   if (auth.locked) body = <LockedRoles section="startups" noun="startup roles" />;
-  else if (error) body = <div className="sa-error"><p className="sa-mono">{(error as Error).message}</p><button className="sa-button" onClick={() => { companiesQuery.refetch(); jobsQuery.refetch(); }}>Retry</button></div>;
-  else if (loading) body = <Skeleton />;
-  else if (!jobs.length) body = <div className="sa-empty"><p>No startup roles have been collected yet. The next refresh reads every company's public job board, so check back within two hours.</p></div>;
-  else if (!filtered.length && filters.hours) body = <div className="sa-empty"><p>No startup roles were posted in this window. Widen it to see every open role.</p><GlassButton size="sm" onClick={() => update({ ...filters, hours: 0 })}>Show all open roles</GlassButton></div>;
-  else if (!filtered.length) body = <Empty filters={filters} clear={() => update(EMPTY_FILTERS)} clearLast={() => { const prev = history[history.length - 1]; if (prev) { setHistory(h => h.slice(0, -1)); setFilters(prev); } }} />;
-  else if (view === 'roles') body = <RoleCards jobs={filtered} companies={byId} partial={searched.partial} />;
-  else if (searching && !filters.company) body = <SearchResults jobs={filtered} companies={byId} partial={searched.partial} onPickCompany={id => pickCompany(id)} />;
-  else body = <CompanyList jobs={filtered} companies={byId} open={open} toggle={toggle} expandAll={expandAll} rankFirst={filters.segment === 'fastest'} />;
+  else if (error) body = <EmptyCard icon={<BriefcaseBusiness size={26} />} title="The roles could not load" text="The startup roles did not answer. Trying again in a moment usually works." actions={[{ label: 'Try again', onClick: () => { companiesQuery.refetch(); jobsQuery.refetch(); } }]} />;
+  else if (loading) body = view === 'companies' ? <Skeleton /> : <div className="job-grid" aria-hidden="true">{Array.from({ length: 9 }, (_, i) => <div key={i} className="skeleton-card" />)}</div>;
+  else if (!jobs.length) body = <EmptyCard icon={<BriefcaseBusiness size={26} />} title="No startup roles yet" text="The next refresh reads every company's public job board, so check back within two hours." />;
+  else if (!filtered.length && filters.companies.length === 1 && !byId.get(filters.companies[0])?.roleCount) body = <EmptyCard icon={<Building2 size={26} />} title="No open roles here right now" text="This company has no open roles on a public board at the moment." actions={[{ label: 'Show every company', onClick: () => set({ companies: [] }) }]} />;
+  else if (!filtered.length && filters.hours) body = <EmptyCard icon={<BriefcaseBusiness size={26} />} title="No matching roles in this window" text="Clearing a filter or the search will bring roles back, and a longer window shows every open role." actions={[{ label: 'Show all open roles', onClick: () => set({ hours: 0 }) }]} />;
+  else if (!filtered.length) body = <Empty filters={filters} clear={clear} clearLast={() => { const prev = history[history.length - 1]; if (prev) { setHistory(h => h.slice(0, -1)); setFilters(prev); } }} />;
+  else if (view !== 'companies') body = <RoleCards jobs={filtered} companies={byId} partial={searched.partial} list={view === 'list'} />;
+  else if (searching && !filters.companies.length) body = <SearchResults jobs={filtered} companies={byId} partial={searched.partial} onPickCompany={id => pickCompany(id)} />;
+  else body = <>
+    {!expandAll && <div className="sa-list-head"><span>{companiesShown.toLocaleString()} companies</span><button className="sa-link" onClick={() => setOpen(open.size ? new Set() : new Set(filtered.map(j => j.companyId)))}>{open.size ? 'Close all' : 'Open all'}</button></div>}
+    <CompanyList jobs={filtered} companies={byId} open={open} toggle={toggle} expandAll={expandAll} rankFirst={filters.segment === 'fastest'} byName={sortBy === 'company'} />
+  </>;
 
   return (
     <div className="sa-root" data-theme={theme}>
       <a className="sa-skip" href="#sa-roles">Skip to roles</a>
-      <NavSlot side="trailing"><button className="sa-search-trigger" onClick={() => setPalette(true)} aria-label="Search companies and roles"><Search size={15} strokeWidth={1.5} /><span>Search</span><kbd><Command size={11} strokeWidth={1.5} />K</kbd></button></NavSlot>
-      <main>
-        <Hero overview={overview.data} hiring={auth.locked ? null : hiring} loading={loading} />
-        <div ref={listTop} className="sa-anchor" />
-        <FilterBar filters={filters} setFilters={update} count={filtered.length} families={families} loading={loading || auth.locked} indexOpen={indexOpen} toggleIndex={() => setIndexOpen(v => !v)} selected={selected} view={view} setView={setView} />
-        <div className={`sa-body ${indexOpen ? 'with-index' : ''}`}>
+      <NavSlot side="trailing"><span className="freshness-indicator"><span className="live-dot"/>{overview.data?.updatedAt ? `Updated ${relative(overview.data.updatedAt)} ago` : 'Loading'}</span></NavSlot>
+      <main className="main-content sa-main">
+        <section className="ft-head">
+          <div>
+            <h1>Roles at the fastest-growing startups</h1>
+            <p>Every open role at {overview.data ? overview.data.companies.toLocaleString() : 'the'} fast-growing startups, read from their own job boards.</p>
+          </div>
+          <dl className="ft-stats">
+            <div><dt>Open roles</dt><dd>{stat(overview.data?.roles ?? 0)}</dd></div>
+            <div><dt>{auth.locked ? 'Companies' : 'Hiring'}</dt><dd>{auth.locked ? stat(overview.data?.companies ?? 0) : <>{stat(hiring)}{overview.data && !loading && <span className="sa-of">/{overview.data.companies}</span>}</>}</dd></div>
+            <div><dt>Remote</dt><dd>{stat(remoteShare, '%')}</dd></div>
+          </dl>
+        </section>
+
+        {isPhone && <PhoneTools page="startups" query={filters.query} place={filters.place} searchOpen={phoneSearch} onToggleSearch={() => setPhoneSearch(v => !v)} category={filters.family ?? ''} onCategory={v => set({ family: (v || null) as Family | null })} categories={[...FAMILIES]} filtersOpen={filterOpen} onToggleFilters={() => setFilterOpen(v => !v)} applied={applied} />}
+        <AnimatePresence initial={false}>
+          {(!isPhone || phoneSearch) && (
+            <motion.div key="search" className={isPhone ? 'phone-panel' : 'search-block'} initial={isPhone ? { opacity: 0, height: 0 } : false} animate={{ opacity: 1, height: 'auto' }} exit={{ opacity: 0, height: 0 }} transition={{ duration: 0.28, ease: [0.2, 0.8, 0.2, 1] }}>
+              <SearchBar inputRef={searchRef} keyword={filters.query} onKeyword={v => setFilters(f => ({ ...f, query: v }))} place={filters.place} onPlace={v => setFilters(f => ({ ...f, place: v }))} onSubmit={submit} placeholder="Job title, skill, or company" keywordLabel="Search job title, skill, or company" />
+            </motion.div>
+          )}
+        </AnimatePresence>
+        {!isPhone && <CategoryChips value={filters.family ?? ''} onChange={v => set({ family: (v || null) as Family | null })} chips={CHIP_FAMILIES} more={FAMILIES.filter(f => !CHIP_FAMILIES.includes(f))} />}
+
+        <div className={`feed-layout ${filtersShown || isMobile ? '' : 'filters-hidden'}`}>
           <AnimatePresence initial={false} mode="popLayout">
-            {indexOpen && !loading && <CompanyIndex key="index" companies={companies} counts={counts} selected={filters.company} onSelect={pickCompany} segment={filters.segment} />}
-          </AnimatePresence>
-          <motion.div layout={isMobile ? false : 'position'} transition={SPRING} className="sa-results" id="sa-roles">
-            {!loading && !error && filtered.length > 0 && !expandAll && !searching && view === 'companies' && (
-              <div className="sa-list-head"><span>{companiesShown.toLocaleString()} companies</span><button className="sa-link" onClick={() => setOpen(open.size ? new Set() : new Set(filtered.map(j => j.companyId)))}>{open.size ? 'Close all' : 'Open all'}</button></div>
+            {(filtersShown || isMobile) && (
+              <motion.aside key="filters" layout="position" className={`filters ${filterOpen ? 'filters-open' : ''}`} initial={{ opacity: 0, x: -24 }} animate={{ opacity: 1, x: 0 }} exit={{ opacity: 0, x: -24, transition: { duration: 0.16 } }} transition={SPRING}>
+                <div className="filter-heading"><h2>Filters{applied > 0 && <span>{applied}</span>}</h2><button type="button" onClick={resetPanel}>Reset</button></div>
+                {isPhone && <FilterSection title="Sort by">{sortPicker(true)}</FilterSection>}
+                {isPhone && <FilterSection title="Show roles as"><GlassTabs<'grid' | 'companies'> size="sm" aria-label="Show roles as" value={view === 'companies' ? 'companies' : 'grid'} onValueChange={setView} options={[{ value: 'grid', label: 'Cards', icon: <LayoutGrid size={14} /> }, { value: 'companies', label: 'By company', icon: <Building2 size={14} /> }]} /></FilterSection>}
+                <FilterSection title="Company size and growth">
+                  <div className="pill-options">
+                    {SEGMENTS.map(g => <button type="button" key={g.id} className={`pill-toggle ${filters.segment === g.id ? 'on' : ''}`} aria-pressed={filters.segment === g.id} onClick={() => set({ segment: g.id, companies: filters.companies.filter(id => { const c = byId.get(id); return !c || inSegment(c, g.id); }) })}>{g.label}</button>)}
+                  </div>
+                </FilterSection>
+                <FilterSection title="Work and pay">
+                  <div className="pill-options">
+                    <button type="button" className={`pill-toggle ${filters.remote ? 'on' : ''}`} aria-pressed={filters.remote} onClick={() => set({ remote: !filters.remote })}>Remote</button>
+                    <button type="button" className={`pill-toggle ${filters.withPay ? 'on' : ''}`} aria-pressed={filters.withPay} onClick={() => set({ withPay: !filters.withPay })}>Pay listed</button>
+                  </div>
+                </FilterSection>
+                <FilterSection title="When">
+                  <PillSelect label="Posted within" hideLabel className="pill-select-block" value={String(filters.hours)} onChange={v => set({ hours: Number(v) })} options={POSTED_WINDOWS.map(w => ({ value: String(w.hours), label: w.label }))} />
+                </FilterSection>
+                <FilterSection title="Company">
+                  {loading ? <small>Loading companies…</small> : <CompanyFilter options={companyOptions} selected={filters.companies.map(nameOf)} onToggle={toggleCompany} />}
+                </FilterSection>
+              </motion.aside>
             )}
-            {!selected || filtered.length ? body : <div className="sa-empty"><p>{selected.roleCount ? 'None of this company’s roles match the current filters.' : 'This company has no open roles on a public board right now.'}</p></div>}
-          </motion.div>
+          </AnimatePresence>
+
+          <motion.section ref={resultsRef} layout="position" transition={SPRING} className="results sa-results" id="sa-roles">
+            <ResultsToolbar open={filtersVisible} onToggle={() => isMobile ? setFilterOpen(v => !v) : setFiltersShown(v => !v)} applied={applied} title="Open roles" count={loading || auth.locked ? '…' : filtered.length.toLocaleString()}>
+              <McpPill page="startups" />
+              {sortPicker(false)}
+              {viewTabs}
+            </ResultsToolbar>
+            <ActiveFilters onClearAll={clear} items={[
+              ...(searching ? [{ key: 'q', label: filters.query.trim(), clear: () => set({ query: '' }) }] : []),
+              ...(filters.place.trim() ? [{ key: 'place', label: filters.place.trim(), clear: () => set({ place: '' }) }] : []),
+              ...(filters.family ? [{ key: 'team', label: filters.family, clear: () => set({ family: null }) }] : []),
+              ...(filters.segment !== EMPTY_FILTERS.segment ? [{ key: 'group', label: SEGMENTS.find(g => g.id === filters.segment)?.label ?? filters.segment, clear: () => set({ segment: EMPTY_FILTERS.segment }) }] : []),
+              ...(filters.remote ? [{ key: 'remote', label: 'Remote', clear: () => set({ remote: false }) }] : []),
+              ...(filters.withPay ? [{ key: 'pay', label: 'Pay listed', clear: () => set({ withPay: false }) }] : []),
+              ...(filters.hours !== EMPTY_FILTERS.hours ? [{ key: 'hours', label: POSTED_WINDOWS.find(w => w.hours === filters.hours)?.label ?? '', clear: () => set({ hours: EMPTY_FILTERS.hours }) }] : []),
+              ...filters.companies.map(id => ({ key: `c-${id}`, label: nameOf(id), clear: () => set({ companies: filters.companies.filter(x => x !== id) }) })),
+            ]} />
+            {body}
+            <p className="feed-footnote">Roles link straight to each company’s public job board. Companies come from the Breakout List and the 32 fastest-growing startups of the past 30 days.</p>
+          </motion.section>
         </div>
       </main>
-      <footer className="sa-footer">
-        <p>Roles link straight to each company’s public job board. Companies come from the Breakout List and the 32 fastest-growing startups of the past 30 days.</p>
-      </footer>
       <Palette open={palette} onClose={() => setPalette(false)} companies={companies} jobs={jobs} onPickCompany={id => pickCompany(id)} />
     </div>
   );

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { boardContracts, boardFromUrl, cleanCompanyName, collapseRoles, inUsOrRemote, internalBoard, mergeBoards, mergeRoles, parseAshby, parseGreenhouse, parseLever, readBoard, roleFamily, type FullTimeRole } from '../server/fulltime';
-import { ago, filterRoles, DEFAULT_FILTERS } from '../src/fulltime/data';
+import { ago, filterRoles, sortRoles, DEFAULT_FILTERS } from '../src/fulltime/data';
 
 const now = '2026-12-27T20:00:00.000Z';
 const hoursAgo = (h: number) => new Date(Date.parse(now) - h * 3_600_000).toISOString();
@@ -184,6 +184,20 @@ describe('the Full-time tab filters', () => {
     expect(filterRoles(roles, { ...DEFAULT_FILTERS, families: ['Software'] }, t).map(r => r.id)).toEqual(['3']);
     expect(filterRoles(roles, { ...DEFAULT_FILTERS, remote: true }, t).map(r => r.id)).toEqual(['3']);
     expect(filterRoles(roles, { ...DEFAULT_FILTERS, query: 'data austin' }, t).map(r => r.id)).toEqual(['1']);
+  });
+  it('filters by place, company and listed pay the way the contract feed does', () => {
+    const roles = [role('1', 2), role('2', 3, { company: 'Globex', location: 'New York, NY', pay: '$120k - $150k' }), role('3', 4, { company: 'Initech', location: 'Remote - US' })];
+    const t = Date.parse(now);
+    expect(filterRoles(roles, { ...DEFAULT_FILTERS, place: 'new york' }, t).map(r => r.id)).toEqual(['2']);
+    expect(filterRoles(roles, { ...DEFAULT_FILTERS, place: '  TX ' }, t).map(r => r.id)).toEqual(['1']);
+    expect(filterRoles(roles, { ...DEFAULT_FILTERS, companies: ['Acme', 'Initech'] }, t).map(r => r.id)).toEqual(['1', '3']);
+    expect(filterRoles(roles, { ...DEFAULT_FILTERS, withPay: true }, t).map(r => r.id)).toEqual(['2']);
+  });
+  it('sorts by newest or by company name', () => {
+    const roles = [role('old', 9, { company: 'Acme' }), role('new', 1, { company: 'Zeta' }), role('mid', 5, { company: 'Beta' })];
+    expect(sortRoles(roles, 'newest').map(r => r.id)).toEqual(['new', 'mid', 'old']);
+    expect(sortRoles(roles, 'company').map(r => r.company)).toEqual(['Acme', 'Beta', 'Zeta']);
+    expect(sortRoles(roles, 'best')).toBe(roles);
   });
   it('says how long ago a role was posted', () => {
     const t = Date.parse(now);

@@ -5,6 +5,7 @@ import { Activity, Bookmark, CircleHelp, FileText, Globe2, Mail, RefreshCw, Shie
 import { MENU_EVENT, SPRING, navigate, useMedia, usePath, type Section } from './shell';
 import { queryClient } from './prefetch';
 import { useSavedIds } from './saved';
+import { refract } from './glass';
 
 // The sidebar, rendered once beside every page. Its tools belong to the
 // contract feed, so on the contract page they change the view in place and on
@@ -28,13 +29,13 @@ export function registerContractPage(a: ContractActions): () => void {
 }
 
 
+// Counted the same way as the contract page's top bar, so both say the same time.
 function ago(iso: string | null): string {
   if (!iso) return 'not yet';
-  const minutes = Math.max(0, Math.round((Date.now() - Date.parse(iso)) / 60_000));
+  const minutes = Math.max(0, Math.floor((Date.now() - Date.parse(iso)) / 60_000));
   if (minutes < 1) return 'just now';
   if (minutes < 60) return `${minutes}m ago`;
-  const hours = Math.round(minutes / 60);
-  return hours < 48 ? `${hours}h ago` : `${Math.round(hours / 24)}d ago`;
+  return minutes < 1440 ? `${Math.floor(minutes / 60)}h ago` : `${Math.floor(minutes / 1440)}d ago`;
 }
 
 const getJson = async <T,>(path: string): Promise<T> => { const r = await fetch(path); if (!r.ok) throw new Error(`HTTP ${r.status}`); return r.json() as Promise<T>; };
@@ -48,7 +49,9 @@ export function Sidebar({ section }: { section: Section }) {
   const timer = useRef<number | undefined>(undefined);
   const hover = (on: boolean) => {
     window.clearTimeout(timer.current);
-    timer.current = window.setTimeout(() => setHovered(on), on ? 70 : 160);
+    // A short wait before opening keeps a pointer that only sweeps past from
+    // flashing the panel open.
+    timer.current = window.setTimeout(() => setHovered(on), on ? 110 : 160);
   };
   useEffect(() => () => window.clearTimeout(timer.current), []);
   const [open, setOpen] = useState(false);
@@ -60,6 +63,19 @@ export function Sidebar({ section }: { section: Section }) {
 
   useEffect(() => { const on = () => setOpen(o => !o); window.addEventListener(MENU_EVENT, on); return () => window.removeEventListener(MENU_EVENT, on); }, []);
   useEffect(() => { setOpen(false); window.clearTimeout(timer.current); setHovered(false); }, [path]);
+  // While the phone menu is open the page underneath stays still, so the top
+  // bar and the menu do not slide as the browser's own bars come and go.
+  useEffect(() => {
+    if (!open || !isMobile) return;
+    const root = document.documentElement;
+    root.classList.add('menu-open');
+    return () => root.classList.remove('menu-open');
+  }, [open, isMobile]);
+  useEffect(() => { if (!isMobile) setOpen(false); }, [isMobile]);
+  // On a wide screen the open sidebar floats over the page, so its glass bends
+  // the roles underneath it the way the top bar does.
+  const glass = useRef<HTMLDivElement>(null);
+  useEffect(() => { if (isMobile || !glass.current) return; return refract(glass.current, 'glass-sidebar', { bezel: 16, lens: 0.25, scale: 18, blur: 7, saturate: 1.7 }); }, [isMobile]);
 
   // The "Checked" note reads the same cached data the contract page uses.
   const sources = useQuery({ queryKey: ['sources'], queryFn: () => getJson<{ lastCheckedAt?: string | null }[]>('/api/sources'), enabled: onContract, refetchInterval: 60_000 });
@@ -92,13 +108,24 @@ export function Sidebar({ section }: { section: Section }) {
   return (
     <>
       {open && isMobile && <div className="mobile-backdrop" onClick={() => setOpen(false)} />}
-      <div className="sidebar-rail">
-      <aside className={`sidebar ${open ? 'open' : ''} ${slim ? 'slim' : 'is-open'}`} aria-label="Your tools"
+      {/* The hover area is the rail plus, while open, the full width the panel
+          grows to, so a pointer that races ahead of the opening panel keeps it open. */}
+      <div className={`sidebar-rail ${slim ? '' : 'is-open'}`}
         onPointerEnter={e => { if (e.pointerType === 'mouse' && !isMobile) hover(true); }}
-        onPointerLeave={e => { if (e.pointerType === 'mouse' && !isMobile) hover(false); }}
+        onPointerLeave={e => { if (e.pointerType === 'mouse' && !isMobile) hover(false); }}>
+      <div className="sidebar-hit" aria-hidden="true" />
+      <aside className={`sidebar ${open ? 'open' : ''} ${slim ? 'slim' : 'is-open'}`} aria-label="Your tools"
+        inert={isMobile && !open ? true : undefined}
         onFocus={() => { if (!isMobile) { window.clearTimeout(timer.current); setHovered(true); } }}
         onBlur={e => { if (!isMobile && !e.currentTarget.contains(e.relatedTarget as Node | null)) hover(false); }}
-        onKeyDown={e => { if (e.key === 'Escape') { (document.activeElement as HTMLElement | null)?.blur(); setHovered(false); } }}>
+        onKeyDown={e => {
+          if (e.key !== 'Escape') return;
+          window.clearTimeout(timer.current);
+          setHovered(false);
+          // Focus stays on the item on a wide screen, and returns to the menu button on a phone.
+          if (open) { setOpen(false); document.querySelector<HTMLElement>('.mobile-menu')?.focus(); }
+        }}>
+        <div className="sidebar-glass" ref={glass} aria-hidden="true" />
         <nav aria-label="Contract tools">
           {item('saved', <Bookmark size={18} />, 'Saved roles', saved.length > 0 ? <span className="nav-count">{saved.length}</span> : null)}
           {item('resume', <FileText size={18} />, 'Match my resume')}

@@ -8,10 +8,14 @@
 // and says why, so a search never fails because of the model.
 import { inArray } from 'drizzle-orm';
 import * as schema from './schema.js';
-import { drizzleFor, FEED_PAGE_SIZE, feedFacets, feedFilters, hydrate, jobFeed, withEnrichment } from './db.js';
+import { drizzleFor, FEED_PAGE_SIZE, feedFacets, feedFilters, hydrate, jobFeed, withEnrichment, withoutCompany } from './db.js';
 import { EMBEDDING_MODEL, decodeVector, dot, normalize, type Embedder } from './embeddings.js';
 import type { Database } from './database.js';
 import type { Feed, Job } from '../src/types.js';
+
+// Visitors see one plain sentence; the reason stays in the server log, so no
+// file names or internals reach the page.
+const UNAVAILABLE = 'The search model is unavailable right now.';
 
 // Long enough for a few sentences, short enough to stay far below the 512
 // tokens bge-small reads.
@@ -75,18 +79,20 @@ export function createQueryEmbedder(load: () => Promise<Embedder>, options: { re
         cache.set(text, hit);
         return { vector: hit };
       }
-      if (failure && clock() - failure.at < retryAfter) return { error: `The search model is unavailable (${failure.error}).` };
+      if (failure && clock() - failure.at < retryAfter) return { error: UNAVAILABLE };
       try {
         const vector = await (await model()).embedQuery(text);
         if (vector.length !== EMBEDDING_MODEL.dimensions || !Array.from(vector).every(Number.isFinite)) {
-          return { error: `The search model returned an unusable vector with ${vector.length} values.` };
+          console.error(JSON.stringify({ level: 'error', message: 'The query model returned an unusable vector', values: vector.length }));
+          return { error: UNAVAILABLE };
         }
         const unit = normalize(vector);
         cache.set(text, unit);
         if (cache.size > cacheSize) cache.delete(cache.keys().next().value!);
         return { vector: unit };
       } catch (error) {
-        return { error: `The search model is unavailable (${message(error)}).` };
+        console.error(JSON.stringify({ level: 'error', message: 'The query model failed', error: message(error) }));
+        return { error: UNAVAILABLE };
       }
     },
   };
@@ -143,5 +149,5 @@ export async function semanticFeed(db: Database, p: URLSearchParams, embedder?: 
     const job = byId.get(s.id);
     return job ? [{ ...job, similarity: Math.round(s.similarity * 1000) / 1000 }] : [];
   });
-  return { jobs, total, page, pages, facets: await feedFacets(db, active), search: { mode: 'semantic', rolesWithoutVectors: missing } };
+  return { jobs, total, page, pages, facets: await feedFacets(db, active, await withoutCompany(db, p, where, { textQuery: false })), search: { mode: 'semantic', rolesWithoutVectors: missing } };
 }

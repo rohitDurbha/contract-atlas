@@ -55,7 +55,8 @@ describe('query embedder', () => {
   it('reports a model that fails to load and waits before trying again', async () => {
     let now = 0, attempts = 0;
     const embedder = createQueryEmbedder(async () => { attempts++; throw new Error('missing model_optimized.onnx\nstack'); }, { clock: () => now, retryAfterMs: 1000 });
-    expect(await embedder.embed('data')).toEqual({ error: 'The search model is unavailable (missing model_optimized.onnx).' });
+    // Visitors get one plain sentence; the file name stays in the server log.
+    expect(await embedder.embed('data')).toEqual({ error: 'The search model is unavailable right now.' });
     now = 500;
     expect('error' in await embedder.embed('data')).toBe(true);
     expect(attempts).toBe(1);
@@ -66,7 +67,7 @@ describe('query embedder', () => {
 
   it('refuses a model of another name or size, and empty text', async () => {
     const wrong = createQueryEmbedder(async () => ({ ...fakeEmbedder(), dimensions: 768 }));
-    expect((await wrong.embed('data') as { error: string }).error).toMatch(/not BAAI\/bge-small-en-v1.5 with 384/);
+    expect((await wrong.embed('data') as { error: string }).error).toBe('The search model is unavailable right now.');
     expect(await createQueryEmbedder(async () => fakeEmbedder()).embed('   ')).toEqual({ error: 'Describe the role in a few words.' });
   });
 
@@ -142,7 +143,9 @@ describe('semantic feed on a controlled database', () => {
     expect((await feed('q=data&semantic=1', null)).search).toEqual({ mode: 'keyword', fallback: 'The search model is not available on this server.' });
     const broken = createQueryEmbedder(async () => { throw new Error('no model'); });
     const result = await feed('q=data&semantic=1', broken);
-    expect(result.search).toEqual({ mode: 'keyword', fallback: 'The search model is unavailable (no model).' });
+    expect(result.search).toEqual({ mode: 'keyword', fallback: 'The search model is unavailable right now.' });
+    // The reason stays in the server log, never in what the page receives.
+    expect(JSON.stringify(result.search)).not.toContain('no model');
     expect(result.jobs.every(j => j.similarity === undefined)).toBe(true);
     expect((await feed('semantic=1')).search?.fallback).toBe('Describe the role to rank roles by meaning.');
   });
@@ -193,7 +196,8 @@ describe('bundled query model', () => {
   it('lets the public function fall back to keywords when the model is not bundled', async () => {
     const result = await (await publicAPI.fetch(new Request('https://atlas.test/api/index?__atlasRoute=jobs&semantic=1&q=data+engineer'))).json() as any;
     expect(result.search.mode).toBe('keyword');
-    expect(result.search.fallback).toMatch(/not bundled|not been embedded/);
+    expect(result.search.fallback).toMatch(/unavailable right now|not been embedded/);
+    expect(result.search.fallback).not.toMatch(/\.onnx|tokenizer|bundled/);
     expect(result.total).toBeGreaterThanOrEqual(0);
   });
 });

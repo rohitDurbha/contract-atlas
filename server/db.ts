@@ -242,15 +242,23 @@ export async function feedFilters(db: Database, p: URLSearchParams, options: { t
   const ids=p.getAll('id'); if(ids.length) filters.push(inArray(j.id,ids.slice(0,250)));
   return {active,where:and(...filters)!};
 }
-// Company, category and country values across the whole feed, for the filter menus.
-export async function feedFacets(db: Database, active: SQL): Promise<Feed['facets']> {
+// Category and country values across the whole feed, for the filter menus.
+// Company counts follow every other filter (companyWhere), so the number
+// beside a company is what ticking it gives, most roles first.
+export async function feedFacets(db: Database, active: SQL, companyWhere: SQL = active): Promise<Feed['facets']> {
   const orm=drizzleFor(db),j=schema.jobs;
   const [companies,categories,countries]=await Promise.all([
-    orm.select({name:j.company,count:sql<number>`count(*)`}).from(j).where(active).groupBy(j.company).orderBy(j.company),
+    orm.select({name:j.company,count:sql<number>`count(*)`}).from(j).where(companyWhere).groupBy(j.company).orderBy(desc(sql`count(*)`),j.company),
     orm.select({name:j.category,count:sql<number>`count(*)`}).from(j).where(active).groupBy(j.category).orderBy(j.category),
     orm.select({country:j.country}).from(j).where(active).groupBy(j.country).orderBy(j.country),
   ]);
   return {companies,categories,countries:countries.map(r=>r.country)};
+}
+/** The feed's filters without the company pick, for the company counts. */
+export async function withoutCompany(db: Database, p: URLSearchParams, where: SQL, options: { textQuery?: boolean } = {}): Promise<SQL> {
+  if (!p.getAll('company').some(Boolean)) return where;
+  const rest=new URLSearchParams(p); rest.delete('company');
+  return (await feedFilters(db,rest,options)).where;
 }
 export const FEED_PAGE_SIZE=18;
 export async function jobFeed(db: Database, p: URLSearchParams): Promise<Feed> {
@@ -264,7 +272,7 @@ export async function jobFeed(db: Database, p: URLSearchParams): Promise<Feed> {
   const total=Number(count[0]?.count||0), pages=Math.max(1,Math.ceil(total/limit));
   const page=Math.min(pages,Math.max(1,Math.floor(Number(p.get('page'))||1)));
   const rows=await orm.select().from(j).where(where).orderBy(...order).limit(limit).offset((page-1)*limit);
-  return {jobs:await withEnrichment(db,rows.map(hydrate)),total,page,pages,facets:await feedFacets(db,active)};
+  return {jobs:await withEnrichment(db,rows.map(hydrate)),total,page,pages,facets:await feedFacets(db,active,await withoutCompany(db,p,where))};
 }
 /** Where a search word counts most: the title, then skills, the company and the place. */
 export function roleFields(r: { title: string; company: string; location: string; category: string | null; skills: string | null }): Field[] {
@@ -286,7 +294,13 @@ async function rankedFeed(db: Database, p: URLSearchParams, query: string, where
   const rows=pageIds.length?await orm.select().from(j).where(inArray(j.id,pageIds)):[];
   const at=new Map(pageIds.map((id,i)=>[id,i]));
   rows.sort((a,b)=>at.get(a.id)!-at.get(b.id)!);
-  return {jobs:await withEnrichment(db,rows.map(hydrate)),total,page,pages,facets:await feedFacets(db,active),...(partial?{search:{mode:'keyword',partial:true}}:{})} as Feed;
+  // Company counts come from the same ranking, run without the company pick.
+  const companyWhere=await withoutCompany(db,p,where);
+  const counted=companyWhere===where?results:rank(await orm.select({id:j.id,title:j.title,company:j.company,location:j.location,category:j.category,skills:sql<string|null>`json_extract(${j.data},'$.skills')`}).from(j).where(companyWhere),query,roleFields).results;
+  const perCompany=new Map<string,number>();
+  for (const r of counted) perCompany.set(r.item.company,(perCompany.get(r.item.company)??0)+1);
+  const facets={...await feedFacets(db,active,companyWhere),companies:[...perCompany].map(([name,count])=>({name,count})).sort((a,b)=>b.count-a.count||a.name.localeCompare(b.name))};
+  return {jobs:await withEnrichment(db,rows.map(hydrate)),total,page,pages,facets,...(partial?{search:{mode:'keyword',partial:true}}:{})} as Feed;
 }
 const retiredSql=RETIRED_SOURCE_IDS.map(()=>'?').join(',');
 // One role from the public feed, or null when it is outside the feed policy.

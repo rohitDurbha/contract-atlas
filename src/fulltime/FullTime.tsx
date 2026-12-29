@@ -1,17 +1,17 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { AnimatePresence, motion } from 'motion/react';
-import { BriefcaseBusiness, Search, SlidersHorizontal, Wifi, X } from 'lucide-react';
+import { BriefcaseBusiness, LayoutGrid, List, Wifi } from 'lucide-react';
 import { RoleCard, type RoleTag } from '../RoleCard';
 import { useAuth } from '../auth';
 import { LockedRoles } from '../LockedRoles';
 import { McpPill } from '../McpPill';
-import { ATS_LABEL, DEFAULT_FILTERS, FAMILIES, WINDOWS, ago, familyCounts, filterRoles, searchRoles, type Filters, type FullTimeRole, type FullTimeSnapshot } from './data';
-import { NavSlot, SPRING, cardMotion, useMedia, useStoredFlag, useTitle } from '../shell';
+import { ATS_LABEL, CHIP_FAMILIES, DEFAULT_FILTERS, FAMILIES, WINDOWS, ago, filterRoles, searchRoles, sortRoles, type Filters, type FullTimeRole, type RoleFamily, type Sort } from './data';
+import { NavSlot, SPRING, useMedia, useStoredFlag, useTitle } from '../shell';
 import { fulltimeQuery } from '../prefetch';
 import { PillSelect } from '../components/PillSelect';
-import { GlassInput } from '../components/liquid-glass/glass-input';
-import { GlassButton } from '../components/liquid-glass';
+import { GlassTabs } from '../components/liquid-glass';
+import { ActiveFilters, CategoryChips, CompanyFilter, FilterSection, PhoneTools, ResultsToolbar, SearchBar, companyOptions } from '../FeedControls';
 import './fulltime.css';
 
 const PAGE = 48;
@@ -19,8 +19,16 @@ const PAGE = 48;
 function filtersFromUrl(): Filters {
   const p = new URLSearchParams(window.location.search);
   const hours = Number(p.get('hours'));
-  const families = (p.get('type') ?? '').split(',').filter(f => (FAMILIES as readonly string[]).includes(f)) as Filters['families'];
-  return { hours: WINDOWS.some(w => w.hours === hours) ? hours : DEFAULT_FILTERS.hours, families, remote: p.get('remote') === '1', query: p.get('q') ?? '' };
+  const family = (p.get('type') ?? '').split(',').find(f => (FAMILIES as readonly string[]).includes(f)) as RoleFamily | undefined;
+  return {
+    hours: WINDOWS.some(w => w.hours === hours) ? hours : DEFAULT_FILTERS.hours,
+    families: family ? [family] : [],
+    remote: p.get('remote') === '1',
+    withPay: p.get('pay') === '1',
+    query: p.get('q') ?? '',
+    place: p.get('location') ?? '',
+    companies: p.getAll('company'),
+  };
 }
 
 // Full-time roles use the same card as contract roles.
@@ -36,31 +44,70 @@ export default function FullTime() {
   const { data, isLoading: loadingData, isError } = useQuery({ ...fulltimeQuery, enabled: auth.ready && !auth.locked });
   const isLoading = loadingData || !auth.ready;
   const [filters, setFilters] = useState<Filters>(filtersFromUrl);
+  const set = (patch: Partial<Filters>) => setFilters(s => ({ ...s, ...patch }));
   useTitle('Full-time roles');
   const isMobile = useMedia('(max-width:900px)');
-  const [panel, setPanel] = useStoredFlag('atlas-ft-filters-shown', true);
-  const [mobilePanel, setMobilePanel] = useState(false);
-  const open = isMobile ? mobilePanel : panel;
-  // On a phone the search and filters fold into small pills so the roles come first.
+  // On a phone the search, category and filters fold into small pills so the roles come first.
   const isPhone = useMedia('(max-width:767px)');
+  // The filters panel shows or hides on every feed at once, and on a phone or
+  // tablet it opens over the roles only when asked for.
+  const [filtersShown, setFiltersShown] = useStoredFlag('atlas-filters-shown', true);
+  const [filterOpen, setFilterOpen] = useState(false);
   const [phoneSearch, setPhoneSearch] = useState(false);
+  const [sort, setSort] = useState<Sort>('best');
+  const [layout, setLayout] = useState<'grid' | 'list'>('grid');
   const [shown, setShown] = useState(PAGE);
+  const searchRef = useRef<HTMLInputElement>(null);
   useEffect(() => {
     setShown(PAGE);
     const u = new URL(window.location.href);
-    const set = (k: string, v: string | null) => (v ? u.searchParams.set(k, v) : u.searchParams.delete(k));
-    set('q', filters.query.trim() || null);
-    set('hours', filters.hours === DEFAULT_FILTERS.hours ? null : String(filters.hours));
-    set('type', filters.families.join(',') || null);
-    set('remote', filters.remote ? '1' : null);
+    const put = (k: string, v: string | null) => (v ? u.searchParams.set(k, v) : u.searchParams.delete(k));
+    put('q', filters.query.trim() || null);
+    put('location', filters.place.trim() || null);
+    put('hours', filters.hours === DEFAULT_FILTERS.hours ? null : String(filters.hours));
+    put('type', filters.families.join(',') || null);
+    put('remote', filters.remote ? '1' : null);
+    put('pay', filters.withPay ? '1' : null);
+    u.searchParams.delete('company');
+    filters.companies.forEach(c => u.searchParams.append('company', c));
     history.replaceState(null, '', u);
   }, [filters]);
-  const inWindow = useMemo(() => filterRoles(data?.roles ?? [], { ...DEFAULT_FILTERS, hours: filters.hours }), [data, filters.hours]);
-  const { roles, partial } = useMemo(() => searchRoles(data?.roles ?? [], filters), [data, filters]);
-  const counts = familyCounts(inWindow);
-  const toggleFamily = (f: Filters['families'][number]) => setFilters(s => ({ ...s, families: s.families.includes(f) ? s.families.filter(x => x !== f) : [...s.families, f] }));
-  const applied = filters.families.length + Number(filters.remote) + Number(filters.hours !== DEFAULT_FILTERS.hours);
-  const reset = () => setFilters(s => ({ ...DEFAULT_FILTERS, query: s.query }));
+  useEffect(() => { setShown(PAGE); }, [sort]);
+  useEffect(() => { if (phoneSearch) { const t = window.setTimeout(() => searchRef.current?.focus(), 80); return () => window.clearTimeout(t); } }, [phoneSearch]);
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      const tag = (e.target as HTMLElement)?.tagName;
+      if (e.key === '/' && !['INPUT', 'TEXTAREA', 'SELECT'].includes(tag)) { e.preventDefault(); if (isPhone) setPhoneSearch(true); else searchRef.current?.focus(); }
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [isPhone]);
+
+  const all = data?.roles ?? [];
+  const inWindow = useMemo(() => filterRoles(all, { ...DEFAULT_FILTERS, hours: filters.hours }), [all, filters.hours]);
+  const searched = useMemo(() => searchRoles(all, filters), [all, filters]);
+  const searching = !!filters.query.trim();
+  const sortBy: Sort = sort === 'best' && !searching ? 'newest' : sort;
+  const roles = useMemo(() => sortRoles(searched.roles, sortBy), [searched.roles, sortBy]);
+  // Company counts follow every filter except the company pick itself.
+  const companies = useMemo(() => {
+    const list = companyOptions(searchRoles(all, { ...filters, companies: [] }).roles, r => r.company);
+    return [...filters.companies.filter(c => !list.some(o => o.name === c)).map(name => ({ name, count: 0 })), ...list];
+  }, [all, filters]);
+  const category = filters.families[0] ?? '';
+  const windowLabel = WINDOWS.find(w => w.hours === filters.hours)?.label ?? '';
+  // The Filters button counts only what is set inside the filters panel; the search and category show for themselves.
+  const applied = filters.companies.length + Number(filters.remote) + Number(filters.withPay) + Number(filters.hours !== DEFAULT_FILTERS.hours);
+  const clear = () => setFilters({ ...DEFAULT_FILTERS });
+  const resetPanel = () => set({ remote: false, withPay: false, hours: DEFAULT_FILTERS.hours, companies: [] });
+  const open = isMobile ? filterOpen : filtersShown;
+  const sortOptions = [...(searching ? [{ value: 'best', label: 'Best match' }] : []), { value: 'newest', label: 'Newest posted' }, { value: 'company', label: 'Company name' }];
+  const sortPicker = (block: boolean) => <PillSelect label="Sort by" hideLabel={block} className={block ? 'pill-select-block' : 'sort-pill'} value={sortBy} onChange={v => setSort(v as Sort)} options={sortOptions} />;
+  const submit = () => {
+    if (isPhone) setPhoneSearch(false);
+    (document.activeElement as HTMLElement | null)?.blur();
+  };
+  const countText = data ? roles.length.toLocaleString() : '…';
 
   return (
     <div className="ft-shell">
@@ -78,53 +125,60 @@ export default function FullTime() {
           </dl>
         </section>
 
-        {isPhone && <div className="phone-tools" aria-label="Search and filters">
-          <GlassButton size="sm" className="phone-pill" aria-label="Search" iconPosition="start" icon={<Search size={14}/>} aria-expanded={phoneSearch} onClick={() => setPhoneSearch(v => !v)}>{filters.query.trim() ? <span className="phone-pill-text">{filters.query.trim()}</span> : <span className="phone-label">Search</span>}</GlassButton>
-          <PillSelect label="Posted within" hideLabel className="phone-select" value={String(filters.hours)} onChange={v => setFilters(s => ({ ...s, hours: Number(v) }))} options={WINDOWS.map(w => ({ value: String(w.hours), label: w.label.replace(/^Last (\w)/, (_, c: string) => c.toUpperCase()) }))} />
-          <GlassButton size="sm" className="phone-pill" iconPosition="start" icon={<SlidersHorizontal size={14}/>} aria-expanded={open} onClick={() => setMobilePanel(v => !v)}>Filters{applied > 0 && <span className="filters-count">{applied}</span>}</GlassButton>
-          <McpPill page="fulltime" />
-        </div>}
+        {isPhone && <PhoneTools page="fulltime" query={filters.query} place={filters.place} searchOpen={phoneSearch} onToggleSearch={() => setPhoneSearch(v => !v)} category={category} onCategory={v => set({ families: v ? [v as RoleFamily] : [] })} categories={FAMILIES} filtersOpen={filterOpen} onToggleFilters={() => setFilterOpen(v => !v)} applied={applied} />}
         <AnimatePresence initial={false}>
-          {isPhone && phoneSearch && (
-            <motion.div key="ft-search" className="phone-panel" initial={{ opacity: 0, height: 0 }} animate={{ opacity: 1, height: 'auto' }} exit={{ opacity: 0, height: 0 }} transition={{ duration: 0.28, ease: [0.2, 0.8, 0.2, 1] }}>
-              <div className="phone-panel-inner">
-                <GlassInput size="sm" className="w-full" autoFocus start={<Search size={14} strokeWidth={1.75} aria-hidden="true"/>} value={filters.query} placeholder="Search title, team, company or place" aria-label="Search roles" clearLabel="Clear the search" onValueChange={v => setFilters(s => ({ ...s, query: v }))} onKeyDown={e => { if (e.key === 'Enter') setPhoneSearch(false); }}/>
-              </div>
+          {(!isPhone || phoneSearch) && (
+            <motion.div key="search" className={isPhone ? 'phone-panel' : 'search-block'} initial={isPhone ? { opacity: 0, height: 0 } : false} animate={{ opacity: 1, height: 'auto' }} exit={{ opacity: 0, height: 0 }} transition={{ duration: 0.28, ease: [0.2, 0.8, 0.2, 1] }}>
+              <SearchBar inputRef={searchRef} keyword={filters.query} onKeyword={v => set({ query: v })} place={filters.place} onPlace={v => set({ place: v })} onSubmit={submit} placeholder="Job title, skill, or company" keywordLabel="Search job title, skill, or company" />
             </motion.div>
           )}
         </AnimatePresence>
-        <div className={`ft-layout ${open ? '' : 'filters-hidden'}`}>
+        {!isPhone && <CategoryChips value={category} onChange={v => set({ families: v ? [v as RoleFamily] : [] })} chips={CHIP_FAMILIES} more={FAMILIES.filter(f => !CHIP_FAMILIES.includes(f))} />}
+
+        <div className={`feed-layout ${open || isMobile ? '' : 'filters-hidden'}`}>
           <AnimatePresence initial={false} mode="popLayout">
-            {open && (
-              <motion.aside key="ft-filters" layout="position" className="ft-filters" initial={{ opacity: 0, x: -24 }} animate={{ opacity: 1, x: 0 }} exit={{ opacity: 0, x: -24, transition: { duration: 0.16 } }} transition={SPRING}>
-                <div className="filter-heading"><h2>Filters</h2>{applied > 0 && <button onClick={reset}>Reset</button>}</div>
-                <section className="filter-section"><h3>Posted</h3>
-                  <PillSelect label="Posted within" hideLabel className="pill-select-block" value={String(filters.hours)} onChange={v => setFilters(s => ({ ...s, hours: Number(v) }))} options={WINDOWS.map(w => ({ value: String(w.hours), label: w.label }))} />
-                </section>
-                <section className="filter-section"><h3>Role type and work</h3>
+            {(filtersShown || isMobile) && (
+              <motion.aside key="filters" layout="position" className={`filters ${filterOpen ? 'filters-open' : ''}`} initial={{ opacity: 0, x: -24 }} animate={{ opacity: 1, x: 0 }} exit={{ opacity: 0, x: -24, transition: { duration: 0.16 } }} transition={SPRING}>
+                <div className="filter-heading"><h2>Filters{applied > 0 && <span>{applied}</span>}</h2><button type="button" onClick={resetPanel}>Reset</button></div>
+                {isPhone && <FilterSection title="Sort by">{sortPicker(true)}</FilterSection>}
+                <FilterSection title="Work and pay">
                   <div className="pill-options">
-                    {FAMILIES.filter(f => counts[f] || filters.families.includes(f)).map(f => <button type="button" key={f} className={`pill-toggle ${filters.families.includes(f) ? 'on' : ''}`} aria-pressed={filters.families.includes(f)} onClick={() => toggleFamily(f)}>{f}<small>{counts[f]}</small></button>)}
-                    <button type="button" className={`pill-toggle ${filters.remote ? 'on' : ''}`} aria-pressed={filters.remote} onClick={() => setFilters(s => ({ ...s, remote: !s.remote }))}>Remote only</button>
+                    <button type="button" className={`pill-toggle ${filters.remote ? 'on' : ''}`} aria-pressed={filters.remote} onClick={() => set({ remote: !filters.remote })}>Remote</button>
+                    <button type="button" className={`pill-toggle ${filters.withPay ? 'on' : ''}`} aria-pressed={filters.withPay} onClick={() => set({ withPay: !filters.withPay })}>Pay listed</button>
                   </div>
-                </section>
+                </FilterSection>
+                <FilterSection title="When">
+                  <PillSelect label="Posted within" hideLabel className="pill-select-block" value={String(filters.hours)} onChange={v => set({ hours: Number(v) })} options={WINDOWS.map(w => ({ value: String(w.hours), label: w.label }))} />
+                </FilterSection>
+                <FilterSection title="Company">
+                  <CompanyFilter options={companies} selected={filters.companies} onToggle={name => set({ companies: filters.companies.includes(name) ? filters.companies.filter(c => c !== name) : [...filters.companies, name] })} />
+                </FilterSection>
               </motion.aside>
             )}
           </AnimatePresence>
 
-          <motion.section layout="position" transition={SPRING} className="ft-results">
-            {isPhone ? (data ? <p className="phone-count">{`${roles.length.toLocaleString()} ${roles.length === 1 ? 'role' : 'roles'}`}</p> : null) : <div className="ft-toolbar">
-              <GlassButton size="sm" className="filters-toggle" iconPosition="start" icon={<SlidersHorizontal size={14}/>} aria-expanded={open} onClick={() => isMobile ? setMobilePanel(v => !v) : setPanel(v => !v)}>{open ? 'Hide filters' : 'Filters'}{applied > 0 && <span className="filters-count">{applied}</span>}</GlassButton>
-              <GlassInput size="sm" className="ft-search-field w-full" start={<Search size={14} strokeWidth={1.75} aria-hidden="true"/>} value={filters.query} placeholder="Search title, team, company or place" aria-label="Search roles" clearLabel="Clear the search" onValueChange={v => setFilters(s => ({ ...s, query: v }))}/>
+          <motion.section layout="position" transition={SPRING} className="results">
+            <ResultsToolbar open={open} onToggle={() => isMobile ? setFilterOpen(v => !v) : setFiltersShown(v => !v)} applied={applied} title="Open roles" count={countText}>
               <McpPill page="fulltime" />
-              <span className="ft-count">{data ? `${roles.length.toLocaleString()} ${roles.length === 1 ? 'role' : 'roles'}` : '—'}</span>
-            </div>}
+              {sortPicker(false)}
+              <GlassTabs<'grid' | 'list'> size="sm" aria-label="Layout" value={layout} onValueChange={setLayout} options={[{ value: 'grid', label: '', icon: <LayoutGrid size={14} />, 'aria-label': 'Grid view' }, { value: 'list', label: '', icon: <List size={15} />, 'aria-label': 'List view' }]} />
+            </ResultsToolbar>
+            <ActiveFilters onClearAll={clear} items={[
+              ...(searching ? [{ key: 'q', label: filters.query.trim(), clear: () => set({ query: '' }) }] : []),
+              ...(filters.place.trim() ? [{ key: 'place', label: filters.place.trim(), clear: () => set({ place: '' }) }] : []),
+              ...filters.families.map(f => ({ key: `f-${f}`, label: f, clear: () => set({ families: [] }) })),
+              ...(filters.remote ? [{ key: 'remote', label: 'Remote', clear: () => set({ remote: false }) }] : []),
+              ...(filters.withPay ? [{ key: 'pay', label: 'Pay listed', clear: () => set({ withPay: false }) }] : []),
+              ...(filters.hours !== DEFAULT_FILTERS.hours ? [{ key: 'hours', label: windowLabel, clear: () => set({ hours: DEFAULT_FILTERS.hours }) }] : []),
+              ...filters.companies.map(c => ({ key: `c-${c}`, label: c, clear: () => set({ companies: filters.companies.filter(x => x !== c) }) })),
+            ]} />
 
             {auth.locked && <LockedRoles section="fulltime" noun="full-time roles from the last day" />}
             {!auth.locked && isLoading && <div className="job-grid" aria-hidden="true">{Array.from({ length: 9 }, (_, i) => <div key={i} className="skeleton-card" />)}</div>}
             {isError && <div className="empty"><span><BriefcaseBusiness size={26}/></span><h3>The roles could not load</h3><p>The full-time snapshot did not answer. It is rebuilt every few hours, so trying again later usually works.</p></div>}
-            {data && !roles.length && <div className="empty"><span><BriefcaseBusiness size={26}/></span><h3>No matching roles in this window</h3><p>{inWindow.length ? 'Clearing a filter or the search will bring roles back.' : 'Nothing new was posted in this window. A longer window shows the roles from earlier in the week.'}</p>{filters.hours < 168 && <button type="button" onClick={() => setFilters(s => ({ ...s, hours: 168 }))}>Show the last 7 days</button>}</div>}
-            {data && partial && roles.length > 0 && <p className="search-note">No role matches every word, so these are the roles that match the most of them.</p>}
-            {data && roles.length > 0 && <div className="job-grid">{roles.slice(0, shown).map((r, i) => <FullTimeCard key={r.id} role={r} index={i % PAGE}/>)}</div>}
+            {data && !roles.length && <div className="empty"><span><BriefcaseBusiness size={26}/></span><h3>No matching roles in this window</h3><p>{inWindow.length ? 'Clearing a filter or the search will bring roles back.' : 'Nothing new was posted in this window. A longer window shows the roles from earlier in the week.'}</p>{filters.hours < 168 && <button type="button" onClick={() => set({ hours: 168 })}>Show the last 7 days</button>}</div>}
+            {data && searched.partial && roles.length > 0 && <p className="search-note">No role matches every word, so these are the roles that match the most of them.</p>}
+            {data && roles.length > 0 && <div className={`job-grid ${layout === 'list' ? 'list-view' : ''}`}>{roles.slice(0, shown).map((r, i) => <FullTimeCard key={r.id} role={r} index={i % PAGE}/>)}</div>}
             {data && roles.length > shown && <button type="button" className="ft-more" onClick={() => setShown(n => n + PAGE)}>Show {Math.min(PAGE, roles.length - shown)} more of {(roles.length - shown).toLocaleString()} remaining</button>}
             <p className="feed-footnote">Each role links to its posting on the company's own board. Roles stay for seven days and the list refreshes every eight hours.</p>
           </motion.section>
