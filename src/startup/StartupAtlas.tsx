@@ -7,7 +7,7 @@ import {
   type Family, type Filters, type StartupCompany, type StartupJob, type StartupOverview,
 } from './data';
 import { useTheme } from '../theme';
-import { NavSlot, SOFT, SPRING, useMedia, useStoredFlag, useTitle } from '../shell';
+import { NavSlot, SOFT, SPRING, useMedia, useTitle } from '../shell';
 import { startupQueries } from '../prefetch';
 import { refract } from '../glass';
 import { GlassButton, GlassTabs } from '../components/liquid-glass';
@@ -65,6 +65,8 @@ function Hero({ overview, hiring, loading }: { overview?: StartupOverview; hirin
     </section>
   );
 }
+
+const INDEX_KEY = 'atlas-startup-index-v3';
 
 function FilterBar({ filters, setFilters, count, families, loading, indexOpen, toggleIndex, selected, view, setView }: { filters: Filters; setFilters: (f: Filters) => void; count: number; families: [Family, number][]; loading: boolean; indexOpen: boolean; toggleIndex: () => void; selected?: StartupCompany; view: 'roles' | 'companies'; setView: (v: 'roles' | 'companies') => void }) {
   const set = (patch: Partial<Filters>) => setFilters({ ...filters, ...patch });
@@ -358,7 +360,17 @@ export default function StartupAtlas() {
   // The companies list is this page's side column, as the filters are on the
   // other feeds, so on a wide screen it starts open and the cards come out the
   // same size on every page.
-  const [indexOpen, setIndexOpen] = useStoredFlag('atlas-startup-index-v2', typeof window !== 'undefined' && window.matchMedia('(min-width:1024px)').matches);
+  // It is saved only when someone opens or closes it, so a first visit on a
+  // narrow window does not keep it closed later on a wide one.
+  const [indexOpen, setIndexState] = useState<boolean>(() => {
+    try { const v = localStorage.getItem(INDEX_KEY); if (v !== null) return v === '1'; } catch { /* private mode */ }
+    return typeof window !== 'undefined' && window.matchMedia('(min-width:901px)').matches;
+  });
+  const setIndexOpen = (next: boolean | ((open: boolean) => boolean)) => setIndexState(open => {
+    const value = typeof next === 'function' ? next(open) : next;
+    try { localStorage.setItem(INDEX_KEY, value ? '1' : '0'); } catch { /* private mode */ }
+    return value;
+  });
   const [open, setOpen] = useState<Set<string>>(new Set());
   const [filters, setFilters] = useState<Filters>(filtersFromUrl);
   const [view, setView] = useState<'roles' | 'companies'>(() => new URLSearchParams(window.location.search).get('view') === 'companies' ? 'companies' : 'roles');

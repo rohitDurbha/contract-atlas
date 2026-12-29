@@ -358,10 +358,11 @@ button:focus-visible,a:focus-visible,[role=radio]:focus-visible,[role=tab]:focus
 :root .sa-body:not(.with-index) .job-grid{--cols:4}
 @media(max-width:1250px){:root .sa-root{--gutter:28px}:root .sa-body.with-index{grid-template-columns:170px minmax(0,1fr);gap:18px}}
 @media(max-width:1199px){:root .sa-body:not(.with-index) .job-grid{--cols:3}}
-@media(max-width:1023px){:root .sa-body.with-index{grid-template-columns:minmax(0,1fr)}}
-@media(max-width:900px){:root .sa-root{--gutter:20px}:root .sa-body .job-grid{--cols:2}}
-@media(max-width:600px){:root .sa-body .job-grid{--cols:1}}
+@media(max-width:900px){:root .sa-body.with-index{grid-template-columns:minmax(0,1fr)}}
+@media(min-width:901px) and (max-width:1023px){:root .sa-index{max-height:calc(100vh - var(--top-h) - var(--filters-h) - 24px);border:1px solid var(--glass-line)}}
+@media(max-width:900px){:root .sa-root{--gutter:20px}:root .sa-body .job-grid,:root .sa-body:not(.with-index) .job-grid{--cols:2}}
+@media(max-width:600px){:root .sa-body .job-grid,:root .sa-body:not(.with-index) .job-grid{--cols:1}}
 @media(min-width:1500px){:root .sa-root{--gutter:50px}}
 /* The companies list keeps its own sticky place beside the cards */
 :root .sa-index{position:sticky;border-radius:18px;padding:6px}
-@media(max-width:1023px){:root .sa-index{position:static}}
+@media(max-width:900px){:root .sa-index{position:static}}
