@@ -1,5 +1,5 @@
 {
- "updatedAt": "2026-12-29T08:49:33.047Z",
+ "updatedAt": "2026-12-29T17:31:56.026Z",
  "discoveredAt": "2026-12-27T23:43:41.542Z",
  "boards": [
   {
@@ -2484,7 +2484,8 @@
   },
   {
    "ats": "ashby",
-   "slug": "lydian"
+   "slug": "lydian",
+   "company": "Lydian"
   },
   {
    "ats": "ashby",
@@ -10244,7 +10245,8 @@
   },
   {
    "ats": "greenhouse",
-   "slug": "evoplaygames"
+   "slug": "evoplaygames",
+   "company": "Evoplay Games"
   },
   {
    "ats": "greenhouse",
@@ -15288,7 +15290,7 @@
   {
    "ats": "greenhouse",
    "slug": "nuitee",
-   "misses": 1
+   "misses": 2
   },
   {
    "ats": "greenhouse",
@@ -16079,7 +16081,7 @@
   {
    "ats": "greenhouse",
    "slug": "pandadoc",
-   "misses": 1
+   "misses": 2
   },
   {
    "ats": "greenhouse",
@@ -17872,7 +17874,8 @@
   },
   {
    "ats": "greenhouse",
-   "slug": "sagebionetworks"
+   "slug": "sagebionetworks",
+   "company": "Sage Bionetworks"
   },
   {
    "ats": "greenhouse",
@@ -20151,7 +20154,7 @@
   {
    "ats": "greenhouse",
    "slug": "treasuryprime",
-   "misses": 1
+   "misses": 2
   },
   {
    "ats": "greenhouse",
@@ -21545,7 +21548,8 @@
   },
   {
    "ats": "greenhouse",
-   "slug": "yext"
+   "slug": "yext",
+   "company": "Yext"
   },
   {
    "ats": "greenhouse",
