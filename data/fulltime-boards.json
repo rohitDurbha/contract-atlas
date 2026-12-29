@@ -1,5 +1,5 @@
 {
- "updatedAt": "2026-12-29T17:31:56.026Z",
+ "updatedAt": "2026-12-29T18:26:34.212Z",
  "discoveredAt": "2026-12-27T23:43:41.542Z",
  "boards": [
   {
@@ -15289,11 +15289,6 @@
   },
   {
    "ats": "greenhouse",
-   "slug": "nuitee",
-   "misses": 2
-  },
-  {
-   "ats": "greenhouse",
    "slug": "numa",
    "company": "Numa"
   },
@@ -16077,11 +16072,6 @@
   {
    "ats": "greenhouse",
    "slug": "panacheevents"
-  },
-  {
-   "ats": "greenhouse",
-   "slug": "pandadoc",
-   "misses": 2
   },
   {
    "ats": "greenhouse",
@@ -20150,11 +20140,6 @@
   {
    "ats": "greenhouse",
    "slug": "trcanada"
-  },
-  {
-   "ats": "greenhouse",
-   "slug": "treasuryprime",
-   "misses": 2
   },
   {
    "ats": "greenhouse",
