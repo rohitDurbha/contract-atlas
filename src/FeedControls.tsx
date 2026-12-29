@@ -3,8 +3,9 @@
 // the same and differ only in the filters each one offers.
 import { useLayoutEffect, useRef, useState, type ReactNode, type RefObject } from 'react';
 import { motion } from 'motion/react';
-import { MapPin, Search, SlidersHorizontal, X } from 'lucide-react';
-import { GlassButton } from './components/liquid-glass';
+import { CircleHelp, MapPin, MessageSquareText, Search, SlidersHorizontal, X } from 'lucide-react';
+import { GlassButton, GlassTabs } from './components/liquid-glass';
+import type { SearchMode, SearchStatus } from './searchMode';
 import { PillSelect } from './components/PillSelect';
 import { McpPill } from './McpPill';
 import { SPRING } from './shell';
@@ -33,6 +34,17 @@ export function companyOptions<T>(items: T[], name: (item: T) => string): { name
   const counts = new Map<string, number>();
   for (const item of items) { const n = name(item); if (n) counts.set(n, (counts.get(n) ?? 0) + 1); }
   return [...counts.entries()].map(([n, count]) => ({ name: n, count })).sort((a, b) => b.count - a.count || a.name.localeCompare(b.name));
+}
+
+/** Keywords match the words typed; Describe the role ranks roles by meaning. */
+export function ModeTabs({ value, onChange }: { value: SearchMode; onChange: (mode: SearchMode) => void }) {
+  return <div className="search-mode"><GlassTabs<SearchMode> size="sm" aria-label="Search mode" value={value} onValueChange={onChange} options={[{ value: 'keyword', label: 'Keywords', icon: <Search size={13} /> }, { value: 'describe', label: 'Describe the role', icon: <MessageSquareText size={13} /> }]} /></div>;
+}
+
+/** The line above the results that says how a described search ordered them. */
+export function SearchStatusLine({ status }: { status: SearchStatus | null }) {
+  if (!status) return null;
+  return <p className={`search-status ${status.tone}`} role="status">{status.tone === 'semantic' ? null : <CircleHelp size={14} />}{status.text}</p>;
 }
 
 export function SearchBar({ keyword, onKeyword, place, onPlace, onSubmit, placeholder, keywordLabel, icon, inputRef, maxLength }: {

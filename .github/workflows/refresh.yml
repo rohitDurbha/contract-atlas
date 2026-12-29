@@ -100,6 +100,20 @@ jobs:
         env:
           FASTEMBED_CACHE: .cache/fastembed
         run: node --import tsx scripts/bundle-model.ts
+      # Full-time and startup roles get vectors too, so a visitor can describe
+      # a role on those feeds. Texts embedded on earlier runs are kept here.
+      - name: Keep described search vectors between runs
+        uses: actions/cache@caa296126883cff596d87d8935842f9db880ef25 # v5.1.0
+        with:
+          path: .cache/feed-vectors
+          key: feed-vectors-${{ github.run_id }}
+          restore-keys: feed-vectors-
+      - name: Embed full-time and startup roles for described search
+        continue-on-error: true
+        timeout-minutes: 12
+        env:
+          FASTEMBED_CACHE: .cache/fastembed
+        run: node --import tsx scripts/embed-feeds.ts
       # The resume match runs this model in the visitor's browser. This
       # embeds a few roles through the same ONNX Runtime Web code and warns
       # when the result drifts from the stored vectors.

@@ -14,3 +14,4 @@ data/*-wal
 data/*-shm
 .cache/
 data/model/
+data/feed-vectors.json

@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { AnimatePresence, motion } from 'motion/react';
-import { ArrowRight, ArrowUpRight, BriefcaseBusiness, Building2, ChevronDown, Info, LayoutGrid, List, Search, Wifi } from 'lucide-react';
+import { ArrowRight, ArrowUpRight, BriefcaseBusiness, Building2, ChevronDown, Info, LayoutGrid, List, MessageSquareText, Search, Wifi } from 'lucide-react';
 import {
   CHIP_FAMILIES, EMPTY_FILTERS, FAMILIES, POSTED_WINDOWS, SEGMENTS, family, filterJobs, fuzzy, inSegment, payLabel, relative, searchJobs, sortJobs,
   type Family, type Filters, type Sort, type StartupCompany, type StartupJob,
@@ -15,7 +15,9 @@ import { RoleCard, type RoleTag } from '../RoleCard';
 import { useAuth } from '../auth';
 import { LockedRoles } from '../LockedRoles';
 import { McpPill } from '../McpPill';
-import { ActiveFilters, CategoryChips, CompanyFilter, FilterSection, PhoneTools, ResultsToolbar, SearchBar } from '../FeedControls';
+import { ActiveFilters, CategoryChips, CompanyFilter, FilterSection, ModeTabs, PhoneTools, ResultsToolbar, SearchBar, SearchStatusLine } from '../FeedControls';
+import { DESCRIBE_MAX_CHARS, SEARCH_PLACEHOLDER, matchLabel, searchStatus } from '../searchMode';
+import { rankDescribed, useDescribed } from '../described';
 import './startup.css';
 
 const reducedMotion = () => typeof window !== 'undefined' && window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
@@ -151,24 +153,26 @@ function SearchResults({ jobs, companies, partial, onPickCompany }: { jobs: Star
 
 const ATS_NAME: Record<string, string> = { ashby: 'Ashby', greenhouse: 'Greenhouse', lever: 'Lever', site: 'careers page', workable: 'Workable', rippling: 'Rippling' };
 // Startup roles use the same card as contract and full-time roles.
-function StartupCard({ job, company, index }: { job: StartupJob; company?: StartupCompany; index: number }) {
+function StartupCard({ job, company, index, similarity }: { job: StartupJob; company?: StartupCompany; index: number; similarity?: number }) {
   const tags: RoleTag[] = [];
   if (job.remote) tags.push({ label: 'Remote', remote: true, icon: <Wifi size={11} /> });
   tags.push({ label: family(job) });
   if (job.employmentType) tags.push({ label: job.employmentType });
+  const match = matchLabel(similarity);
+  if (match) tags.push({ label: match, className: 'match', title: `Similarity ${similarity}` });
   const pay = payLabel(job);
   return <RoleCard index={index} title={job.title} company={company?.name ?? job.companyId} source={company?.ats ? `via ${ATS_NAME[company.ats] ?? company.ats}` : 'Startup'} subtitle={job.team} location={job.location} tags={tags} pay={pay === '—' ? null : pay} postedAt={job.postedAt} seenAt={job.firstSeenAt} href={job.url} />;
 }
 
 // The roles as cards, a page at a time.
-function RoleCards({ jobs, companies, partial, list }: { jobs: StartupJob[]; companies: Map<string, StartupCompany>; partial: boolean; list: boolean }) {
+function RoleCards({ jobs, companies, partial, list, similarity }: { jobs: StartupJob[]; companies: Map<string, StartupCompany>; partial: boolean; list: boolean; similarity?: Map<string, number> }) {
   const PAGE = 24;
   const [limit, setLimit] = useState(PAGE);
   useEffect(() => setLimit(PAGE), [jobs]);
   return (
     <div className="sa-cards">
       {partial && <p className="search-note">No role matches every word, so these are the roles that match the most of them.</p>}
-      <div className={`job-grid ${list ? 'list-view' : ''}`}>{jobs.slice(0, limit).map((j, i) => <StartupCard key={j.id} job={j} company={companies.get(j.companyId)} index={i % PAGE} />)}</div>
+      <div className={`job-grid ${list ? 'list-view' : ''}`}>{jobs.slice(0, limit).map((j, i) => <StartupCard key={j.id} job={j} company={companies.get(j.companyId)} index={i % PAGE} similarity={similarity?.get(j.id)} />)}</div>
       {jobs.length > limit && <button className="sa-button sa-load" onClick={() => setLimit(limit + PAGE)}>Show {Math.min(PAGE, jobs.length - limit)} more of {(jobs.length - limit).toLocaleString()}</button>}
     </div>
   );
@@ -284,10 +288,16 @@ export default function StartupAtlas() {
   const companies = companiesQuery.data ?? [];
   const jobs = jobsQuery.data ?? [];
   const byId = useMemo(() => new Map(companies.map(c => [c.id, c])), [companies]);
-  const searched = useMemo(() => searchJobs(jobs, byId, filters), [jobs, byId, filters]);
-  const searching = !!filters.query.trim();
+  // Keywords filter as you type; a description is ranked by meaning when submitted.
+  const { mode, setMode, described, run: describe, clear: clearDescribed } = useDescribed('startups');
+  const [draft, setDraft] = useState('');
+  const semantic = described?.answer?.mode === 'semantic';
+  const searched = useMemo(() => searchJobs(jobs, byId, described ? { ...filters, query: described.answer?.mode === 'keyword' ? described.text : '' } : filters), [jobs, byId, filters, described]);
+  const searching = !!filters.query.trim() || described?.answer?.mode === 'keyword';
   const sortBy: Sort = sort === 'best' && !searching ? 'newest' : sort;
-  const filtered = useMemo(() => sortJobs(searched.jobs, sortBy, byId), [searched.jobs, sortBy, byId]);
+  const ranked = useMemo(() => rankDescribed(searched.jobs, semantic ? described!.answer : null), [searched.jobs, semantic, described]);
+  const filtered = useMemo(() => (semantic ? ranked.roles : sortJobs(searched.jobs, sortBy, byId)), [semantic, ranked.roles, searched.jobs, sortBy, byId]);
+  const status = described ? (described.loading ? { tone: 'semantic' as const, text: 'Ranking roles by how closely they match your description…' } : searchStatus('describe', described.text, described.answer?.mode === 'semantic' ? ranked.search : { mode: 'keyword', fallback: described.answer?.mode === 'keyword' ? described.answer.fallback : undefined, partial: searched.partial })) : null;
   const hiring = companies.filter(c => c.roleCount > 0).length;
   // Company counts follow every filter except the company pick itself.
   const companyCounts = useMemo(() => {
@@ -317,16 +327,17 @@ export default function StartupAtlas() {
     update({ ...filters, companies: id ? [id] : [], segment: id && byId.get(id) && !inSegment(byId.get(id)!, filters.segment) ? 'all' : filters.segment });
     if (id) requestAnimationFrame(() => resultsRef.current?.scrollIntoView({ behavior: reducedMotion() ? 'auto' : 'smooth', block: 'start' }));
   };
-  const clear = () => update({ ...EMPTY_FILTERS });
+  const clear = () => { update({ ...EMPTY_FILTERS }); clearDescribed(); setDraft(''); };
   const resetPanel = () => set({ segment: EMPTY_FILTERS.segment, remote: false, withPay: false, hours: EMPTY_FILTERS.hours, companies: [] });
   // The Filters button counts only what is set inside the filters panel; the search and category show for themselves.
   const applied = Number(filters.segment !== EMPTY_FILTERS.segment) + filters.companies.length + Number(filters.remote) + Number(filters.withPay) + Number(filters.hours !== EMPTY_FILTERS.hours);
   const filtersVisible = isMobile ? filterOpen : filtersShown;
-  const sortOptions = [...(searching ? [{ value: 'best', label: 'Best match' }] : []), { value: 'newest', label: 'Newest posted' }, { value: 'company', label: 'Company name' }];
-  const sortPicker = (block: boolean) => <PillSelect label="Sort by" hideLabel={block} className={block ? 'pill-select-block' : 'sort-pill'} value={sortBy} onChange={v => setSort(v as Sort)} options={sortOptions} />;
+  const sortOptions = [...(semantic ? [{ value: 'closest', label: 'Closest match' }] : searching ? [{ value: 'best', label: 'Best match' }] : []), { value: 'newest', label: 'Newest posted' }, { value: 'company', label: 'Company name' }];
+  const sortPicker = (block: boolean) => <PillSelect label="Sort by" hideLabel={block} className={block ? 'pill-select-block' : 'sort-pill'} disabled={semantic} value={semantic ? 'closest' : sortBy} onChange={v => setSort(v as Sort)} options={sortOptions} />;
   const viewTabs = <GlassTabs<View> size="sm" aria-label="Show roles as" value={view} onValueChange={setView} options={[{ value: 'grid', label: '', icon: <LayoutGrid size={14} />, 'aria-label': 'Grid view' }, { value: 'list', label: '', icon: <List size={15} />, 'aria-label': 'List view' }, { value: 'companies', label: 'By company', icon: <Building2 size={14} />, 'aria-label': 'Grouped by company' }]} />;
   const submit = () => {
     if (isPhone) setPhoneSearch(false);
+    if (mode === 'describe') { setFilters(f => ({ ...f, query: '' })); void describe(draft); }
     (document.activeElement as HTMLElement | null)?.blur();
   };
 
@@ -359,7 +370,7 @@ export default function StartupAtlas() {
   else if (!filtered.length && filters.companies.length === 1 && !byId.get(filters.companies[0])?.roleCount) body = <EmptyCard icon={<Building2 size={26} />} title="No open roles here right now" text="This company has no open roles on a public board at the moment." actions={[{ label: 'Show every company', onClick: () => set({ companies: [] }) }]} />;
   else if (!filtered.length && filters.hours) body = <EmptyCard icon={<BriefcaseBusiness size={26} />} title="No matching roles in this window" text="Clearing a filter or the search will bring roles back, and a longer window shows every open role." actions={[{ label: 'Show all open roles', onClick: () => set({ hours: 0 }) }]} />;
   else if (!filtered.length) body = <Empty filters={filters} clear={clear} clearLast={() => { const prev = history[history.length - 1]; if (prev) { setHistory(h => h.slice(0, -1)); setFilters(prev); } }} />;
-  else if (view !== 'companies') body = <RoleCards jobs={filtered} companies={byId} partial={searched.partial} list={view === 'list'} />;
+  else if (view !== 'companies') body = <RoleCards jobs={filtered} companies={byId} partial={!described && searched.partial} list={view === 'list'} similarity={ranked.similarity} />;
   else if (searching && !filters.companies.length) body = <SearchResults jobs={filtered} companies={byId} partial={searched.partial} onPickCompany={id => pickCompany(id)} />;
   else body = <>
     {!expandAll && <div className="sa-list-head"><span>{companiesShown.toLocaleString()} companies</span><button className="sa-link" onClick={() => setOpen(open.size ? new Set() : new Set(filtered.map(j => j.companyId)))}>{open.size ? 'Close all' : 'Open all'}</button></div>}
@@ -383,11 +394,12 @@ export default function StartupAtlas() {
           </dl>
         </section>
 
-        {isPhone && <PhoneTools page="startups" query={filters.query} place={filters.place} searchOpen={phoneSearch} onToggleSearch={() => setPhoneSearch(v => !v)} category={filters.family ?? ''} onCategory={v => set({ family: (v || null) as Family | null })} categories={[...FAMILIES]} filtersOpen={filterOpen} onToggleFilters={() => setFilterOpen(v => !v)} applied={applied} />}
+        {isPhone && <PhoneTools page="startups" query={described?.text || filters.query} place={filters.place} searchOpen={phoneSearch} onToggleSearch={() => setPhoneSearch(v => !v)} category={filters.family ?? ''} onCategory={v => set({ family: (v || null) as Family | null })} categories={[...FAMILIES]} filtersOpen={filterOpen} onToggleFilters={() => setFilterOpen(v => !v)} applied={applied} />}
         <AnimatePresence initial={false}>
           {(!isPhone || phoneSearch) && (
             <motion.div key="search" className={isPhone ? 'phone-panel' : 'search-block'} initial={isPhone ? { opacity: 0, height: 0 } : false} animate={{ opacity: 1, height: 'auto' }} exit={{ opacity: 0, height: 0 }} transition={{ duration: 0.28, ease: [0.2, 0.8, 0.2, 1] }}>
-              <SearchBar inputRef={searchRef} keyword={filters.query} onKeyword={v => setFilters(f => ({ ...f, query: v }))} place={filters.place} onPlace={v => setFilters(f => ({ ...f, place: v }))} onSubmit={submit} placeholder="Job title, skill, or company" keywordLabel="Search job title, skill, or company" />
+              <ModeTabs value={mode} onChange={m => { setMode(m); if (m === 'describe' && !draft) setDraft(filters.query); }} />
+              <SearchBar inputRef={searchRef} keyword={mode === 'describe' ? draft : filters.query} onKeyword={v => { if (mode === 'describe') setDraft(v); else { setFilters(f => ({ ...f, query: v })); if (described) clearDescribed(); } }} place={filters.place} onPlace={v => setFilters(f => ({ ...f, place: v }))} onSubmit={submit} icon={mode === 'describe' ? <MessageSquareText size={18} /> : <Search size={18} />} maxLength={mode === 'describe' ? DESCRIBE_MAX_CHARS : undefined} placeholder={SEARCH_PLACEHOLDER[mode]} keywordLabel={mode === 'describe' ? 'Describe the role you want' : 'Search job title, skill, or company'} />
               {!isPhone && <CategoryChips value={filters.family ?? ''} onChange={v => set({ family: (v || null) as Family | null })} chips={CHIP_FAMILIES} more={FAMILIES.filter(f => !CHIP_FAMILIES.includes(f))} />}
             </motion.div>
           )}
@@ -428,7 +440,8 @@ export default function StartupAtlas() {
               {viewTabs}
             </ResultsToolbar>
             <ActiveFilters onClearAll={clear} items={[
-              ...(searching ? [{ key: 'q', label: filters.query.trim(), clear: () => set({ query: '' }) }] : []),
+              ...(described ? [{ key: 'described', label: described.text, clear: () => { clearDescribed(); setDraft(''); } }] : []),
+              ...(filters.query.trim() ? [{ key: 'q', label: filters.query.trim(), clear: () => set({ query: '' }) }] : []),
               ...(filters.place.trim() ? [{ key: 'place', label: filters.place.trim(), clear: () => set({ place: '' }) }] : []),
               ...(filters.family ? [{ key: 'team', label: filters.family, clear: () => set({ family: null }) }] : []),
               ...(filters.segment !== EMPTY_FILTERS.segment ? [{ key: 'group', label: SEGMENTS.find(g => g.id === filters.segment)?.label ?? filters.segment, clear: () => set({ segment: EMPTY_FILTERS.segment }) }] : []),
@@ -437,6 +450,7 @@ export default function StartupAtlas() {
               ...(filters.hours !== EMPTY_FILTERS.hours ? [{ key: 'hours', label: POSTED_WINDOWS.find(w => w.hours === filters.hours)?.label ?? '', clear: () => set({ hours: EMPTY_FILTERS.hours }) }] : []),
               ...filters.companies.map(id => ({ key: `c-${id}`, label: nameOf(id), clear: () => set({ companies: filters.companies.filter(x => x !== id) }) })),
             ]} />
+            <SearchStatusLine status={status} />
             {body}
             <p className="feed-footnote">Roles link straight to each company’s public job board. Companies come from the Breakout List and the 32 fastest-growing startups of the past 30 days.</p>
           </motion.section>

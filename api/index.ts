@@ -9,6 +9,7 @@ import { BUNDLED_MODEL_DIR, loadFastEmbedder } from '../server/fastembed.js';
 import { SUBMIT_PATHS, createSourceSubmitHandler } from '../server/source-submit.js';
 import { LOCKED_MESSAGE, createAuth } from '../server/auth.js';
 import { fulltimeSnapshot, isProtected, teaser } from '../server/gate.js';
+import { FEED_VECTORS_FILE, describedSearch, type DescribedFeed } from '../server/feed-vectors.js';
 const {db}=openSQLite(resolve(process.cwd(),'data/atlas.sqlite'),true);
 // The query model loads on the first semantic search, from the copy the
 // refresh workflow bundles beside the snapshot.
@@ -22,6 +23,7 @@ function loadPayModel():PayModel|null {
 }
 const payModel=loadPayModel();
 const FULLTIME=resolve(process.cwd(),'data/fulltime.json');
+const FEED_VECTORS=resolve(process.cwd(),FEED_VECTORS_FILE);
 const mcp=createAtlasMcpHandler(db,{payModel:()=>payModel,embedder,fulltime:()=>fulltimeSnapshot(FULLTIME)});
 // Accounts switch on once AUTH_SECRET and the Upstash database are set in
 // Vercel. Until then every route stays open, as before.
@@ -46,5 +48,8 @@ export default {async fetch(request:Request):Promise<Response> {
   if(url.pathname==='/api/teaser')return Response.json(await teaser(db,url.searchParams.get('section')??'contract',FULLTIME),{headers:noStore});
   if(auth.enabled&&!user&&isProtected(url.pathname))return locked();
   if(url.pathname==='/api/fulltime')return Response.json(fulltimeSnapshot(FULLTIME),{headers:noStore});
+  // A described role on the Full-time or Startups feed, ranked by meaning.
+  const described=url.pathname.match(/^\/api\/(fulltime|startups)\/described$/);
+  if(described)return Response.json(await describedSearch(described[1] as DescribedFeed,(url.searchParams.get('q')??'').slice(0,300),embedder,FEED_VECTORS),{headers:noStore});
   return fetcher(request);
 }};

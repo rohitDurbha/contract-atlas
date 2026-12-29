@@ -9,7 +9,7 @@ import { jobFeed } from './db.js';
 import { startupCompanies, startupJobs } from './startups/collect.js';
 import { payText } from '../src/payLabel.js';
 
-export const PROTECTED = [/^\/api\/jobs(\/|$)/, /^\/api\/startups\/(jobs|companies)$/, /^\/api\/fulltime$/, /^\/api\/role-vectors$/];
+export const PROTECTED = [/^\/api\/jobs(\/|$)/, /^\/api\/startups\/(jobs|companies|described)$/, /^\/api\/fulltime(\/described)?$/, /^\/api\/role-vectors$/];
 export const isProtected = (path: string) => PROTECTED.some(r => r.test(path));
 
 // The Full-time snapshot is written by its workflow beside the database and
