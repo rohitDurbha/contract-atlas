@@ -68,8 +68,9 @@ export async function buildFeedVectors(
   embedder: { model: string; dimensions: number; embedPassages(texts: string[]): Promise<Float32Array[]> },
   feeds: Record<DescribedFeed, { id: string; text: string }[]>,
   reuse: Map<string, Float32Array> = new Map(),
-  batch = 256,
-): Promise<{ file: FeedVectorFile; cache: Map<string, Float32Array>; embedded: number }> {
+  options: { batch?: number; deadline?: number } = {},
+): Promise<{ file: FeedVectorFile; cache: Map<string, Float32Array>; embedded: number; pending: number }> {
+  const batch = options.batch ?? 256;
   const { quantize, bytesBase64 } = await import('../src/resumeMatch.js');
   const { createHash } = await import('node:crypto');
   const key = (text: string) => createHash('sha256').update(text).digest('base64url').slice(0, 22);
@@ -77,12 +78,18 @@ export async function buildFeedVectors(
   const wanted = [...new Set(Object.values(feeds).flat().map(r => r.text))];
   const todo = wanted.filter(t => !reuse.has(key(t)));
   for (const t of wanted) if (reuse.has(key(t))) cache.set(key(t), reuse.get(key(t))!);
+  // With a deadline the work stops between batches; roles still waiting are
+  // left out of this run's packs and embedded first on the next run.
+  let embedded = 0;
   for (let i = 0; i < todo.length; i += batch) {
+    if (options.deadline && Date.now() > options.deadline) break;
     const slice = todo.slice(i, i + batch);
     const vectors = await embedder.embedPassages(slice);
     slice.forEach((t, j) => cache.set(key(t), vectors[j]));
+    embedded += slice.length;
   }
-  const pack = (rows: { id: string; text: string }[]): RoleVectorPack => {
+  const pack = (all: { id: string; text: string }[]): RoleVectorPack => {
+    const rows = all.filter(r => cache.has(key(r.text)));
     const bytes = new Uint8Array(rows.length * embedder.dimensions), scales: number[] = [];
     rows.forEach((r, i) => {
       const { scale, bytes: values } = quantize(cache.get(key(r.text))!);
@@ -92,5 +99,5 @@ export async function buildFeedVectors(
     return { model: embedder.model, dimensions: embedder.dimensions, ids: rows.map(r => r.id), scales, vectors: bytesBase64(bytes) };
   };
   const file: FeedVectorFile = { model: embedder.model, dimensions: embedder.dimensions, builtAt: new Date().toISOString(), fulltime: pack(feeds.fulltime), startups: pack(feeds.startups) };
-  return { file, cache, embedded: todo.length };
+  return { file, cache, embedded, pending: todo.length - embedded };
 }

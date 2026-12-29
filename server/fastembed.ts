@@ -40,7 +40,9 @@ const BATCH_SIZE = 32;
 
 // With offline set, a missing model file is an error instead of a download,
 // which suits the read-only Vercel filesystem.
-export async function loadFastEmbedder(options: { cacheDir?: string; offline?: boolean } = {}): Promise<Embedder> {
+// maxLength is in tokens. Every input is padded to it, so short texts such as
+// role titles embed far faster with a small value and give the same vectors.
+export async function loadFastEmbedder(options: { cacheDir?: string; offline?: boolean; maxLength?: number } = {}): Promise<Embedder> {
   if (options.offline) {
     const missing = missingModelFiles(options.cacheDir ?? DEFAULT_MODEL_CACHE);
     if (missing.length) throw new Error(`The model is not bundled (missing ${missing.join(', ')}).`);
@@ -49,7 +51,7 @@ export async function loadFastEmbedder(options: { cacheDir?: string; offline?: b
   const model = await FlagEmbedding.init({
     model: EmbeddingModel.BGESmallENV15,
     cacheDir: options.cacheDir ?? DEFAULT_MODEL_CACHE,
-    maxLength: 512,
+    maxLength: options.maxLength ?? 512,
     showDownloadProgress: false,
   });
   const embed = async (texts: string[]): Promise<Float32Array[]> => {

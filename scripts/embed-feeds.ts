@@ -33,15 +33,18 @@ try {
     }
     catch { /* a damaged cache only means more embedding */ }
   }
-  const embedder = await loadFastEmbedder({ cacheDir: process.env.FASTEMBED_CACHE || DEFAULT_MODEL_CACHE });
-  const { file, cache, embedded } = await buildFeedVectors(embedder, {
+  // Role texts are a few dozen tokens, so a short padded length is enough and
+  // many times faster than the 512 tokens used for full descriptions.
+  const embedder = await loadFastEmbedder({ cacheDir: process.env.FASTEMBED_CACHE || DEFAULT_MODEL_CACHE, maxLength: 96 });
+  const budget = Number(process.env.EMBED_FEEDS_BUDGET_MS) || 8 * 60_000;
+  const { file, cache, embedded, pending } = await buildFeedVectors(embedder, {
     fulltime: fulltime.map(r => ({ id: r.id, text: fulltimeText(r) })),
     startups: jobs.map(j => ({ id: j.id, text: startupText(j, byId.get(j.companyId)) })),
-  }, reuse);
+  }, reuse, { batch: 128, deadline: started + budget });
   writeFileSync(FEED_VECTORS_FILE, JSON.stringify(file));
   mkdirSync(dirname(CACHE), { recursive: true });
   writeFileSync(CACHE, JSON.stringify(Object.fromEntries([...cache].map(([k, v]) => { const { scale, bytes } = quantize(v); return [k, [scale, bytesBase64(new Uint8Array(bytes.buffer, bytes.byteOffset, bytes.byteLength))]]; }))));
-  console.log(JSON.stringify({ feedVectors: { fulltime: file.fulltime?.ids.length ?? 0, startups: file.startups?.ids.length ?? 0, embedded, reused: cache.size - embedded, seconds: Math.round((Date.now() - started) / 1000) } }));
+  console.log(JSON.stringify({ feedVectors: { fulltime: file.fulltime?.ids.length ?? 0, startups: file.startups?.ids.length ?? 0, embedded, pending, reused: cache.size - embedded, seconds: Math.round((Date.now() - started) / 1000) } }));
 } catch (error) {
   console.log(`::warning title=Described search vectors were not built::${error instanceof Error ? error.message : error}`);
 }

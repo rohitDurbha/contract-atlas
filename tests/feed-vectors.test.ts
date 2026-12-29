@@ -38,6 +38,15 @@ describe('described search on the Full-time and Startups feeds', () => {
     expect(two.file.startups?.ids).toEqual(['s1', 's2']);
   });
 
+  it('stops at its deadline, keeps what it embedded and leaves the rest for the next run', async () => {
+    const feeds = { fulltime: [{ id: 'f1', text: 'Data pipelines' }, { id: 'f2', text: 'React frontend' }], startups: [{ id: 's1', text: 'Sales account' }] };
+    const none = await buildFeedVectors(passages(), feeds, new Map(), { deadline: Date.now() - 1 });
+    expect(none).toMatchObject({ embedded: 0, pending: 3 });
+    expect(none.file.fulltime?.ids).toEqual([]);
+    const some = await buildFeedVectors(passages(), feeds, new Map(), { batch: 2, deadline: Date.now() + 60_000 });
+    expect(some).toMatchObject({ embedded: 3, pending: 0 });
+  });
+
   it('ranks every role by meaning, closest first', async () => {
     const dir = mkdtempSync(join(tmpdir(), 'atlas-feed-vectors-'));
     const path = join(dir, 'feed-vectors.json');
