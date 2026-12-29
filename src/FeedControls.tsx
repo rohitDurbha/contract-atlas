@@ -1,9 +1,9 @@
 // The search card, category chips, filters panel parts and results toolbar
 // that every feed shares, so Contract, Full-time and Startups look and behave
 // the same and differ only in the filters each one offers.
-import { useState, type ReactNode, type RefObject } from 'react';
+import { useLayoutEffect, useRef, useState, type ReactNode, type RefObject } from 'react';
 import { motion } from 'motion/react';
-import { ArrowRight, MapPin, Search, SlidersHorizontal, X } from 'lucide-react';
+import { MapPin, Search, SlidersHorizontal, X } from 'lucide-react';
 import { GlassButton } from './components/liquid-glass';
 import { PillSelect } from './components/PillSelect';
 import { McpPill } from './McpPill';
@@ -43,23 +43,50 @@ export function SearchBar({ keyword, onKeyword, place, onPlace, onSubmit, placeh
     <form className="search-bar" role="search" onSubmit={e => { e.preventDefault(); onSubmit(); }}>
       <label className="keyword-input">{icon ?? <Search size={18} />}<input ref={inputRef} aria-keyshortcuts="/" value={keyword} onChange={e => onKeyword(e.target.value)} maxLength={maxLength} placeholder={placeholder} aria-label={keywordLabel} /><kbd>/</kbd></label>
       <label className="location-input"><MapPin size={18} /><input value={place} onChange={e => onPlace(e.target.value)} placeholder="City, state, or country" aria-label="Search location" /></label>
-      <button className="search-button" type="submit">Find my next role<ArrowRight size={17} /></button>
+      <button className="search-button search-go" type="submit" aria-label="Search roles"><Search size={17} /><span className="search-go-label">Search</span></button>
     </form>
   );
 }
 
-/** Chips for the main categories and a menu for the rest. An empty value is every role. */
+/**
+ * Chips for the main categories and a menu for the rest. An empty value is
+ * every role. The row sits beside the search bar, so it shows as many chips
+ * as fit and moves the others into the More categories menu.
+ */
 export function CategoryChips({ value, onChange, chips, more }: { value: string; onChange: (v: string) => void; chips: string[]; more: string[] }) {
+  const all = ['', ...chips];
+  const row = useRef<HTMLDivElement>(null);
+  const measure = useRef<HTMLDivElement>(null);
+  const [fit, setFit] = useState(all.length);
+  useLayoutEffect(() => {
+    const el = row.current, ruler = measure.current;
+    if (!el || !ruler) return;
+    const GAP = 7, MENU = 176;
+    const place = () => {
+      const widths = [...ruler.children].map(c => (c as HTMLElement).offsetWidth);
+      const room = el.clientWidth - MENU;
+      let used = 0, count = 0;
+      for (const w of widths) { if (used + w + GAP > room && count > 0) break; used += w + GAP; count++; }
+      setFit(Math.max(1, count));
+    };
+    place();
+    const ro = new ResizeObserver(place);
+    ro.observe(el);
+    void document.fonts?.ready.then(place);
+    return () => ro.disconnect();
+  }, [chips.join('|')]);
+  const shown = all.slice(0, fit);
+  const rest = [...all.slice(fit), ...more];
   return (
-    <div className="category-chips" aria-label="Role category">
-      <span>Category</span>
-      {['', ...chips].map(c => (
+    <div className="category-chips" aria-label="Role category" ref={row}>
+      {shown.map(c => (
         <button key={c || 'all'} type="button" aria-pressed={value === c} className={value === c ? 'chip selected' : 'chip'} onClick={() => onChange(c)}>
           {value === c && <motion.span layoutId="chip-pill" className="chip-pill" transition={SPRING} />}
           <span className="chip-label">{c || 'All roles'}</span>
         </button>
       ))}
-      {more.length > 0 && <PillSelect label="More role categories" hideLabel value={chips.includes(value) ? '' : value} onChange={onChange} options={[{ value: '', label: 'More categories' }, ...more.map(c => ({ value: c, label: c }))]} />}
+      {rest.length > 0 && <PillSelect label="More role categories" hideLabel value={shown.includes(value) ? '' : value} onChange={onChange} options={[{ value: '', label: 'More categories' }, ...rest.map(c => ({ value: c, label: c }))]} />}
+      <div className="chip-ruler" ref={measure} aria-hidden="true">{all.map(c => <span key={c || 'all'} className="chip"><span className="chip-label">{c || 'All roles'}</span></span>)}</div>
     </div>
   );
 }

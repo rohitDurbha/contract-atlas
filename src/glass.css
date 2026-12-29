@@ -325,9 +325,20 @@ button:focus-visible,a:focus-visible,[role=radio]:focus-visible,[role=tab]:focus
   .mobile-backdrop{height:100lvh;touch-action:none;overscroll-behavior:none}
 }
 /* ===== One search card on every feed, short enough to leave room ===== */
-.search-block{display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px}
+/* The search, its mode tabs and the category chips share one row, so the
+   roles start higher. The chips take the room that is left and move what
+   does not fit into More categories, and they drop to their own line when
+   the row is too narrow. */
+.search-block{display:flex;flex-wrap:wrap;align-items:center;gap:12px 14px;margin-bottom:26px}
 :root .search-block .search-mode{margin:0}
-:root .search-block .search-bar{flex:1 1 560px;min-width:0;max-width:700px}
+:root .search-block .search-bar{flex:0 1 520px;min-width:min(380px,100%);max-width:620px}
+:root .search-block .category-chips{position:relative;flex:1 1 300px;min-width:0;margin:0;flex-wrap:nowrap}
+.chip-ruler{position:absolute;left:0;top:0;display:flex;gap:7px;height:0;overflow:hidden;visibility:hidden;pointer-events:none;white-space:nowrap}
+/* The search button is a magnifying glass; on a phone it spans the card and says Search */
+:root .search-go{flex-shrink:0;justify-content:center;gap:8px}
+:root .search-go-label{display:none}
+@media(min-width:768px){:root .search-block .search-bar .search-go{width:38px;height:38px;padding:0!important;border-radius:12px}}
+@media(max-width:767px){:root .phone-panel .search-go{width:100%;padding:10px!important}:root .phone-panel .search-go-label{display:inline}}
 @media(min-width:768px){
   :root .search-block .search-bar{flex-direction:row;flex-wrap:nowrap;align-items:center;padding:5px}
   :root .search-block .search-bar label{padding:6px 12px;gap:10px}
@@ -425,3 +436,18 @@ button:focus-visible,a:focus-visible,[role=radio]:focus-visible,[role=tab]:focus
 /* Fields keep the same edge whether or not they hold the caret. */
 :root .filter-find:focus{border-color:var(--glass-line)!important}
 :root .sidebar :is(button,a):focus-visible{outline:2px solid color-mix(in srgb,var(--deep) 38%,transparent)!important;outline-offset:2px}
+/* ===== Compact forms =====
+   The Add a source form keeps to a readable width with fields and a button
+   the height of the other controls, instead of bars across the whole page. */
+:root .add-source-form{display:flex;flex-wrap:wrap;align-items:flex-end;gap:10px 12px;max-width:760px}
+:root .add-source-form label{flex:1 1 200px}
+:root .add-source-form label.wide{flex-basis:100%}
+:root .add-source-form input{height:36px;padding:0 11px;font-size:13px}
+:root .add-source-form .add-source-check{flex:0 0 auto;height:36px;padding:0 18px;display:inline-flex;align-items:center;gap:6px}
+:root .add-source-confirm{padding:9px 16px}
+/* Source directory figures and search, a little tighter */
+:root .source-summary{padding:14px 0;margin-bottom:20px}
+:root .source-summary strong{font-size:24px}
+:root .directory-toolbar{margin:20px 0}
+:root .directory-toolbar label{padding:0 12px;height:36px;width:320px}
+@media(max-width:900px){:root .directory-toolbar label{width:auto}}

@@ -130,10 +130,10 @@ export default function FullTime() {
           {(!isPhone || phoneSearch) && (
             <motion.div key="search" className={isPhone ? 'phone-panel' : 'search-block'} initial={isPhone ? { opacity: 0, height: 0 } : false} animate={{ opacity: 1, height: 'auto' }} exit={{ opacity: 0, height: 0 }} transition={{ duration: 0.28, ease: [0.2, 0.8, 0.2, 1] }}>
               <SearchBar inputRef={searchRef} keyword={filters.query} onKeyword={v => set({ query: v })} place={filters.place} onPlace={v => set({ place: v })} onSubmit={submit} placeholder="Job title, skill, or company" keywordLabel="Search job title, skill, or company" />
+              {!isPhone && <CategoryChips value={category} onChange={v => set({ families: v ? [v as RoleFamily] : [] })} chips={CHIP_FAMILIES} more={FAMILIES.filter(f => !CHIP_FAMILIES.includes(f))} />}
             </motion.div>
           )}
         </AnimatePresence>
-        {!isPhone && <CategoryChips value={category} onChange={v => set({ families: v ? [v as RoleFamily] : [] })} chips={CHIP_FAMILIES} more={FAMILIES.filter(f => !CHIP_FAMILIES.includes(f))} />}
 
         <div className={`feed-layout ${open || isMobile ? '' : 'filters-hidden'}`}>
           <AnimatePresence initial={false} mode="popLayout">

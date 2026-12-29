@@ -77,7 +77,7 @@ export default function ResumeMatch({ renderJob }: { renderJob: (job: Job) => Re
     </div>
     {fileName && <p className="resume-file"><FileText size={14}/>{fileName}<button type="button" aria-label="Clear resume" onClick={() => { setText(''); setFileName(''); setResults([]); setPhase('idle'); }}><X size={13}/></button></p>}
     <label className="resume-text"><span>Resume text</span>
-      <textarea value={text} maxLength={RESUME_MAX_CHARS} rows={8} placeholder="Paste your resume, or the parts about your experience and skills." onChange={e => setText(e.target.value)}/>
+      <textarea value={text} maxLength={RESUME_MAX_CHARS} rows={6} placeholder="Paste your resume, or the parts about your experience and skills." onChange={e => setText(e.target.value)}/>
       <small>{text.length.toLocaleString()} / {RESUME_MAX_CHARS.toLocaleString()} characters</small>
     </label>
     <div className="resume-actions">
