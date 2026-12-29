@@ -92,7 +92,7 @@ body::before{content:"";position:fixed;inset:0;z-index:-1;pointer-events:none;
 .select-pair{display:grid;gap:6px}
 .filter-select{height:30px;padding:0 8px!important;font-size:12px!important;border-radius:var(--r-md)!important}
 .filter-find{width:100%;height:28px;margin:0 0 6px;padding:0 9px;border:1px solid var(--glass-line);border-radius:var(--r-md);font-size:12px;color:var(--deep);outline:0}
-.filter-find:focus{border-color:color-mix(in srgb,var(--deep) 26%,var(--glass-line))!important}
+
 .filter-options{gap:6px}
 .company-options{max-height:168px}
 .check-filter{font-size:11.5px;gap:7px}
@@ -194,8 +194,8 @@ body::before{content:"";position:fixed;inset:0;z-index:-1;pointer-events:none;
    A field inside a pill shows its focus on the pill, never as a box around
    the bare input. */
 :is([data-glass-host],.search-bar,.filter-find-wrap) :is(input,textarea):focus-visible{outline:none!important;box-shadow:none!important}
-.search-bar:focus-within{box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--deep) 16%,transparent),inset 0 1px 0 var(--glass-hi),var(--glass-shadow)!important}
-[data-glass-host]:has(input:focus){box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--deep) 16%,transparent)}
+
+
 
 button:focus-visible,a:focus-visible,[role=radio]:focus-visible,[role=tab]:focus-visible{outline:2px solid color-mix(in srgb,var(--deep) 38%,transparent);outline-offset:2px}
 
@@ -374,10 +374,19 @@ button:focus-visible,a:focus-visible,[role=radio]:focus-visible,[role=tab]:focus
 :root :is(input,textarea,select,[contenteditable]):not([type=checkbox]):not([type=radio]):is(:focus,:focus-visible){outline:none!important;box-shadow:none!important}
 :root button:focus:not(:focus-visible),:root a:focus:not(:focus-visible),:root [role]:focus:not(:focus-visible),:root [tabindex]:focus:not(:focus-visible){outline:none!important}
 :root [data-glass-popup]:focus,:root [data-glass-popup] :focus{outline:none!important}
-:root .resume-text textarea:focus{border-color:color-mix(in srgb,var(--deep) 26%,var(--glass-line))!important}
-:root .add-source-form input:focus{border-color:color-mix(in srgb,var(--deep) 26%,var(--glass-line))!important}
+
+
 :root .sa-root :is(input,textarea):focus-visible{outline:none!important}
 /* Keyboard focus on buttons, links and switches is a soft neutral ring that
    follows the control's own rounded shape, never the blue accent. */
 :root .sa-root :focus-visible{outline-color:color-mix(in srgb,var(--fg) 38%,transparent)}
 :root input[type=checkbox]:focus-visible,:root input[type=radio]:focus-visible{outline:2px solid color-mix(in srgb,var(--deep) 38%,transparent);outline-offset:2px}
+/* The glass kit draws a blue #3291FF ring (Tailwind ring utilities) on its
+   pills, tabs and select triggers when they hold keyboard focus, which also
+   happens when focus returns to a select after typing in its search field.
+   Those rings are switched off everywhere: no blue box, ever. */
+:root :focus-visible,:root [data-glass-host]:focus-visible{--tw-ring-color:transparent!important;--tw-ring-offset-color:transparent!important;--tw-ring-offset-width:0px!important}
+:root [data-glass-host][role=combobox]:focus-visible{outline:none!important}
+/* Fields keep the same edge whether or not they hold the caret. */
+:root .filter-find:focus{border-color:var(--glass-line)!important}
+:root .sidebar :is(button,a):focus-visible{outline:2px solid color-mix(in srgb,var(--deep) 38%,transparent)!important;outline-offset:2px}
