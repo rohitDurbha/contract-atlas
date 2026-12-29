@@ -245,8 +245,6 @@ button:focus-visible,a:focus-visible,[role=radio]:focus-visible,[role=tab]:focus
 @media(max-width:600px){.mcp-panel{position:absolute;top:calc(100% + 8px);right:0;left:auto;width:calc(100vw - 40px)}}
 
 /* ===== Add a source: steps, examples and the pop-up with the outcome ===== */
-.add-source-steps{margin:0 0 14px;padding-left:20px;display:flex;flex-direction:column;gap:8px;font-size:12.5px;line-height:1.5;color:var(--muted)}
-.add-source-steps strong{color:var(--deep)}
 .add-source-examples{display:flex;flex-wrap:wrap;gap:6px;margin-top:6px}
 .add-source-examples button{display:inline-flex;align-items:center;gap:5px;height:26px;padding:0 10px;border-radius:999px;border:1px solid var(--glass-line);background:linear-gradient(180deg,var(--glass-fill),var(--glass-fill-2));box-shadow:inset 0 1px 0 var(--glass-hi);color:var(--deep);cursor:pointer}
 .add-source-examples code{font-size:11px}
@@ -436,14 +434,23 @@ button:focus-visible,a:focus-visible,[role=radio]:focus-visible,[role=tab]:focus
 /* Fields keep the same edge whether or not they hold the caret. */
 :root .filter-find:focus{border-color:var(--glass-line)!important}
 :root .sidebar :is(button,a):focus-visible{outline:2px solid color-mix(in srgb,var(--deep) 38%,transparent)!important;outline-offset:2px}
-/* ===== Compact forms =====
-   The Add a source form keeps to a readable width with fields and a button
-   the height of the other controls, instead of bars across the whole page. */
-:root .add-source-form{display:flex;flex-wrap:wrap;align-items:flex-end;gap:10px 12px;max-width:760px}
-:root .add-source-form label{flex:1 1 200px}
-:root .add-source-form label.wide{flex-basis:100%}
+/* ===== Add a source =====
+   The fields sit on one row across the panel, the link widest, and the help
+   is one line of example links under them, so the open panel is short and
+   has no empty half. */
+:root .add-source-toggle{padding:14px 18px}
+:root .add-source-body{padding:14px 18px 16px}
+:root .add-source-form{display:flex;flex-wrap:wrap;align-items:flex-end;gap:10px 12px}
+:root .add-source-form label{flex:1 1 180px;gap:5px;font-size:11.5px}
+:root .add-source-form label.add-source-link{flex:2.4 1 320px}
+:root .add-source-form label.add-source-country{flex:.6 1 120px}
 :root .add-source-form input{height:36px;padding:0 11px;font-size:13px}
 :root .add-source-form .add-source-check{flex:0 0 auto;height:36px;padding:0 18px;display:inline-flex;align-items:center;gap:6px}
+:root .add-source-help{display:flex;flex-wrap:wrap;align-items:center;gap:6px 10px;margin-top:12px}
+:root .add-source-hint{font-size:11.5px;color:var(--muted)}
+:root .add-source-help .add-source-examples{display:contents}
+:root .add-source-help .add-source-examples button{height:26px;font-size:11px}
+@media(max-width:900px){:root .add-source-form label.add-source-link{flex-basis:100%}:root .add-source-form .add-source-check{flex:1 1 100%;justify-content:center}:root .add-source-help .add-source-hint:last-child{margin-left:0}}
 :root .add-source-confirm{padding:9px 16px}
 /* Source directory figures and search, a little tighter */
 :root .source-summary{padding:14px 0;margin-bottom:20px}

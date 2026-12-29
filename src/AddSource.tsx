@@ -60,24 +60,24 @@ export default function AddSource() {
   return <section className={open ? 'add-source open' : 'add-source'} aria-labelledby="add-source-title">
     <button type="button" className="add-source-toggle" aria-expanded={open} onClick={() => setOpen(!open)}>
       <span className="add-source-icon"><Plus size={16} /></span>
-      <span><strong id="add-source-title">Add a source</strong><small>Paste a job board or careers page link. Nautilus checks whether it can read the roles before adding it.</small></span>
+      <span><strong id="add-source-title">Add a source</strong><small>Paste a job board or careers page link. Check link previews its roles, then Add puts them in the feed and a pop-up confirms.</small></span>
       <ChevronDown size={16} className="add-source-chevron" />
     </button>
     {open && <div className="add-source-body">
-      <ol className="add-source-steps">
-        <li>Copy the link to a company's job board or careers page. These shapes work best, with the company's own name in place of <em>company</em>.<div className="add-source-examples">{EXAMPLES.map(x => <button type="button" key={x} onClick={async () => { try { await navigator.clipboard.writeText(x); setCopied(x); setTimeout(() => setCopied(''), 1500); } catch { setUrl(x); } }}>{copied === x ? <Check size={11} /> : <Copy size={11} />}<code>{x}</code></button>)}</div></li>
-        <li>Paste it below and press <strong>Check link</strong>. Nautilus reads the roles and shows how they will look.</li>
-        <li>If it passes, press <strong>Add</strong>. A pop-up tells you once it is live, or explains why it could not be added.</li>
-      </ol>
       {config && !config.enabled && <p className="add-source-note">Adding sources is not switched on for this site yet.</p>}
       {config?.needsSignIn && <p className="add-source-note">Sign in to add a source. <button type="button" className="link-button" onClick={() => void navigate(`/login?next=${encodeURIComponent('/sources')}`)}>Sign in</button></p>}
+      {/* One row of fields that uses the panel's width, then a single line of help. */}
       <form onSubmit={check} className="add-source-form">
-        <label className="wide"><span className="field-name">Link</span><input type="url" required placeholder="https://jobs.ashbyhq.com/company or a careers page" value={url} onChange={e => setUrl(e.target.value)} /></label>
-        <label><span className="field-name">Company <em>(optional)</em></span><input placeholder="Read from the board" value={company} maxLength={80} onChange={e => setCompany(e.target.value)} /></label>
-        <label><span className="field-name">Country or region <em>(optional)</em></span><input placeholder="US" value={country} maxLength={40} onChange={e => setCountry(e.target.value)} /></label>
-        {config?.needsPasscode !== false && <label><span className="field-name">Passcode</span><input type="password" required autoComplete="current-password" value={passcode} onChange={e => setPasscode(e.target.value)} /></label>}
-        <button type="submit" className="add-source-check" disabled={busy !== null || config?.enabled === false || !!config?.needsSignIn}>{busy === 'check' ? 'Checking the link…' : 'Check link'}</button>
+        <label className="add-source-link"><span className="field-name">Job board or careers page link</span><input type="url" name="source-url" autoComplete="url" required placeholder="https://jobs.ashbyhq.com/company" value={url} onChange={e => setUrl(e.target.value)} /></label>
+        <label><span className="field-name">Company <em>(optional)</em></span><input name="organization" autoComplete="organization" placeholder="Read from the board" value={company} maxLength={80} onChange={e => setCompany(e.target.value)} /></label>
+        <label className="add-source-country"><span className="field-name">Country <em>(optional)</em></span><input name="country" autoComplete="country-name" placeholder="US" value={country} maxLength={40} onChange={e => setCountry(e.target.value)} /></label>
+        {config?.needsPasscode !== false && <label><span className="field-name">Passcode</span><input type="password" name="passcode" required autoComplete="current-password" value={passcode} onChange={e => setPasscode(e.target.value)} /></label>}
+        <button type="submit" className="add-source-check" disabled={busy !== null || config?.enabled === false || !!config?.needsSignIn}>{busy === 'check' ? 'Checking…' : 'Check link'}</button>
       </form>
+      <div className="add-source-help">
+        <span className="add-source-hint">Works best with</span>
+        <div className="add-source-examples">{EXAMPLES.map(x => <button type="button" key={x} onClick={async () => { try { await navigator.clipboard.writeText(x); setCopied(x); setTimeout(() => setCopied(''), 1500); } catch { setUrl(x); } }}>{copied === x ? <Check size={11} /> : <Copy size={11} />}<code title={x}>{x.replace(/^https:\/\//, '')}</code></button>)}</div>
+      </div>
       {error && <p className="add-source-error" role="alert">{error}</p>}
       {report && <div className={report.ok ? 'probe-report ok' : 'probe-report failed'} aria-live="polite">
         <div className="probe-heading"><span className="probe-mark">{report.ok ? <Check size={16} /> : <X size={16} />}</span><div><h3>{report.ok ? 'This source can be added' : 'This source cannot be added'}</h3><p>{report.message}</p>{reportCounts(report) && <small>{reportCounts(report)}</small>}</div></div>
