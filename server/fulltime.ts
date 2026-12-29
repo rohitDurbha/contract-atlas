@@ -63,19 +63,52 @@ export function isBoardContract(title: string, employment: string | null | undef
 // Mirrors the technical title terms the contract feed shows (server/db.ts),
 // kept here so this file stays free of database imports.
 const TECHNICAL_CONTRACT = /\b(?:software|developer|programmer|front ?end|back ?end|full ?stack|devops|devsecops|site reliability|sre|data|analytics|business intelligence|database|machine learning|deep learning|artificial intelligence|ai|ml|llm|nlp|computer vision|research(?:er)?|applied scientist|qa|sdet|test automation|cloud|platform engineer|bioinformatics|computational|statistician|java|python|\.net|javascript|typescript|react|angular|node\.?js|golang|ruby|php|scala|kotlin|ios|android|firmware|release engineer|aws|azure|gcp|kubernetes|databricks|snowflake|power bi|tableau|etl|sql|quantitative|engineer(?:ing)?)\b/i;
+// Some companies keep a second board that only their own staff can apply
+// through, such as Lush's "Internal Job Board" or Coupang's "coupanginternal",
+// and a few boards are sandboxes for testing. Their roles are not open to the
+// public, so neither tab lists them. Internal medicine practices keep theirs.
+const INTERNAL_SLUG = /internal(?!medicine)|sandbox|employeeopenings|employeesonly|referralboard/i;
+const INTERNAL_NAME = /\binternal\b(?!\s*medicine)|\bsandbox\b|\bemployees? only\b/i;
+export function internalBoard(board: { slug: string; company?: string }, company?: string | null): boolean {
+  return INTERNAL_SLUG.test(board.slug) || [board.company, company].some(n => !!n && INTERNAL_NAME.test(n));
+}
+
+// Boards often name the company with the page it lives on, as in "Rubrik Job
+// Board", "HackerRank Careers" or "Veo - Operations Careers". The card shows
+// only the company, and one company keeps one name across its boards.
+export function cleanCompanyName(raw: string): string {
+  const name = raw.replace(/\s+/g, ' ').trim();
+  const clean = name
+    .replace(/\s+[-–|:]\s+[^-–|:]*\b(?:careers?|job board|jobs board)\b[^-–|:]*$/i, '')
+    .replace(/\s+(?:careers?(?:\s+(?:page|site))?|job board|jobs board)$/i, '')
+    .trim();
+  return clean || name;
+}
+
+// Greenhouse has no placement field, so the title is the only place a board
+// says a role is part-time, per diem, casual, seasonal or temporary. A title
+// that offers part-time or full-time stays, and temporary work never counts
+// as full-time even when its hours do.
+const NOT_FULL_TIME = /\bpart[- ]?time\b|\bprn\b|\bper[- ]diem\b|\bcasual\b(?!\s+games?\b)|\bseasonal\b/i;
+export function fullTimeTitle(title: string): boolean {
+  // "Contract Specialist" is a full-time job, so only a marked contract counts.
+  if (/\btemporary\b|\btemp\b|\((?:[^)]*\b)?(?:contract|contractor|freelance|fixed[- ]term)\b[^)]*\)|[-–:]\s*contract(?:or)?\b/i.test(title)) return false;
+  return !NOT_FULL_TIME.test(title) || /\bfull[- ]?time\b/i.test(title);
+}
+
 function titleCaseSlug(slug: string): string {
   return slug.replace(/[-_]+/g, ' ').replace(/\b\w/g, c => c.toUpperCase()).trim();
 }
 function contractRole(board: FullTimeBoard, raw: { id: string; title: string; location: string; remote: boolean; country?: string | null; postedAt: string | null; url: string; employment?: string | null; description?: string | null; pay?: string | null; company?: string | null }): BoardContractRole | null {
   const title = raw.title.replace(/\s+/g, ' ').trim();
-  if (!title || !raw.url.startsWith('https://') || !isBoardContract(title, raw.employment)) return null;
+  if (!title || !raw.url.startsWith('https://') || !isBoardContract(title, raw.employment) || internalBoard(board, raw.company)) return null;
   // The contract feed is technical and US or remote, so other roles are left on the board.
   if (!TECHNICAL_CONTRACT.test(title) || !inUsOrRemote(raw.location, raw.remote, raw.country)) return null;
   const posted = raw.postedAt ? new Date(raw.postedAt) : null;
   return {
     id: `${board.ats}:${board.slug}:${raw.id}`,
     ats: board.ats,
-    company: raw.company?.trim() || board.company || titleCaseSlug(board.slug),
+    company: cleanCompanyName(raw.company?.trim() || board.company || titleCaseSlug(board.slug)),
     title,
     location: raw.location,
     country: raw.country ?? null,
@@ -170,6 +203,7 @@ function role(board: FullTimeBoard, now: string, raw: { id: string; title: strin
   if (!family || !raw.postedAt || !raw.url.startsWith('https://')) return null;
   // Contract, part-time and internship listings belong elsewhere.
   if (raw.employment && /contract|part[- ]?time|intern|temporary|temp\b|freelance/i.test(raw.employment)) return null;
+  if (!fullTimeTitle(title) || internalBoard(board, raw.company)) return null;
   if (!inUsOrRemote(raw.location, raw.remote, raw.country)) return null;
   const posted = new Date(raw.postedAt);
   if (Number.isNaN(posted.getTime())) return null;
@@ -177,7 +211,7 @@ function role(board: FullTimeBoard, now: string, raw: { id: string; title: strin
     id: `${board.ats}:${board.slug}:${raw.id}`,
     ats: board.ats,
     board: board.slug,
-    company: raw.company?.trim() || board.company || titleCase(board.slug),
+    company: cleanCompanyName(raw.company?.trim() || board.company || titleCase(board.slug)),
     title,
     family,
     location: raw.location || (raw.remote ? 'Remote' : ''),
@@ -294,7 +328,9 @@ export function mergeRoles(previous: FullTimeRole[], fresh: FullTimeRole[], answ
   const out = new Map<string, FullTimeRole>();
   for (const r of fresh) out.set(r.id, { ...r, firstSeenAt: old.get(r.id)?.firstSeenAt ?? r.firstSeenAt });
   // A board that did not answer this time keeps its roles until it does.
-  for (const r of previous) if (!out.has(r.id) && !answered.has(`${r.ats}:${r.board}`)) out.set(r.id, r);
+  // Roles kept from the last file pass the same rules as fresh ones, so a rule
+  // added later also reaches boards that did not answer this time.
+  for (const r of previous) if (!out.has(r.id) && !answered.has(`${r.ats}:${r.board}`) && fullTimeTitle(r.title) && !internalBoard({ slug: r.board }, r.company)) out.set(r.id, { ...r, company: cleanCompanyName(r.company) });
   return [...out.values()].filter(r => Date.parse(r.postedAt) >= cutoff && Date.parse(r.postedAt) <= Date.parse(now) + 3_600_000).sort((a, b) => b.postedAt.localeCompare(a.postedAt) || a.company.localeCompare(b.company));
 }
 

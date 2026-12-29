@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { boardFromUrl, collapseRoles, inUsOrRemote, mergeBoards, mergeRoles, parseAshby, parseGreenhouse, parseLever, readBoard, roleFamily, type FullTimeRole } from '../server/fulltime';
+import { boardContracts, boardFromUrl, cleanCompanyName, collapseRoles, inUsOrRemote, internalBoard, mergeBoards, mergeRoles, parseAshby, parseGreenhouse, parseLever, readBoard, roleFamily, type FullTimeRole } from '../server/fulltime';
 import { ago, filterRoles, DEFAULT_FILTERS } from '../src/fulltime/data';
 
 const now = '2026-12-27T20:00:00.000Z';
@@ -88,6 +88,32 @@ describe('reading the three job board APIs', () => {
     expect(roles[0]).toMatchObject({ company: 'Plaid', family: 'Analyst', team: 'Analytics' });
   });
 
+  it('leaves out part-time, per diem, casual and temporary titles on boards with no placement field', () => {
+    const titles = ['Casual Sales Ambassador - Promenade Temecula', 'Part Time Certified Nursing Assistant (AM)', 'Retail Sales Associate - Part Time', 'PRN Registered Nurse PreOp/PACU', 'Pharmacist - Per Diem', 'Temporary Sales Associate (Full Time) - Bethesda', 'Merchandising Operations Associate - Temporary Contract', 'Seasonal Operations Associate', 'Registered Nurse', 'Sales Associate (Part-Time or Full-Time)', 'Casual Games Engineer', 'Contract Specialist', 'Data Analyst (Contract)'];
+    const body = JSON.stringify({ jobs: titles.map((title, i) => ({ id: i, title, location: { name: 'Austin, TX' }, first_published: hoursAgo(2), absolute_url: `https://job-boards.greenhouse.io/acme/jobs/${i}`, company_name: 'Acme' })) });
+    expect(parseGreenhouse({ ats: 'greenhouse', slug: 'acme' }, body, now).map(r => r.title)).toEqual(['Registered Nurse', 'Sales Associate (Part-Time or Full-Time)', 'Casual Games Engineer', 'Contract Specialist']);
+  });
+
+  it('skips boards that only employees can apply through', () => {
+    for (const slug of ['internaljobsatlush', 'coupanginternal', 'nextinsurancemresandbox', 'remotereferralboardinternaluseonly', 'sanmaremployeeopenings']) expect([slug, internalBoard({ slug })]).toEqual([slug, true]);
+    for (const slug of ['lush', 'stripe', 'austininternalmedicine', 'evergreenresidentialemployeeservicescorp']) expect([slug, internalBoard({ slug })]).toEqual([slug, false]);
+    expect(internalBoard({ slug: 'cpmjobs' }, 'Chicago Public Media: Internal Totebag')).toBe(true);
+    expect(internalBoard({ slug: 'vegajobs' }, 'VEGA Americas Internal Applications')).toBe(true);
+    expect(internalBoard({ slug: 'clinic' }, 'Bay Internal Medicine Group')).toBe(false);
+    const job = (title: string, company: string) => ({ id: 1, title, location: { name: 'Remote - US' }, first_published: hoursAgo(2), absolute_url: 'https://job-boards.greenhouse.io/x/jobs/1', company_name: company });
+    expect(parseGreenhouse({ ats: 'greenhouse', slug: 'internaljobsatlush' }, JSON.stringify({ jobs: [job('Data Analyst', 'Lush')] }), now)).toEqual([]);
+    expect(parseGreenhouse({ ats: 'greenhouse', slug: 'lushjobs' }, JSON.stringify({ jobs: [job('Data Analyst', 'Internal Job Board')] }), now)).toEqual([]);
+    expect(boardContracts({ ats: 'greenhouse', slug: 'coupanginternal' }, JSON.stringify({ jobs: [job('Software Engineer (Contract)', 'Coupang Internal')] }))).toEqual([]);
+    expect(boardContracts({ ats: 'greenhouse', slug: 'coupang' }, JSON.stringify({ jobs: [job('Software Engineer (Contract)', 'Coupang')] }))).toHaveLength(1);
+  });
+
+  it('names the company without the careers page or job board wording', () => {
+    const cases: [string, string][] = [['Rubrik Job Board', 'Rubrik'], ['HackerRank Careers', 'HackerRank'], ['ATOMS Careers page', 'ATOMS'], ['JRC Careers', 'JRC'], ['Veo - Operations Careers', 'Veo'], ['Veo - Corporate Careers', 'Veo'], ['Stripe', 'Stripe'], ['Careers', 'Careers'], ['Careerbuilder', 'Careerbuilder'], ['Lush Handmade Cosmetics', 'Lush Handmade Cosmetics']];
+    for (const [raw, clean] of cases) expect([raw, cleanCompanyName(raw)]).toEqual([raw, clean]);
+    const body = JSON.stringify({ jobs: [{ id: 3, title: 'Data Analyst', location: { name: 'Remote - US' }, first_published: hoursAgo(2), absolute_url: 'https://job-boards.greenhouse.io/rubrik/jobs/3', company_name: 'Rubrik Job Board' }] });
+    expect(parseGreenhouse({ ats: 'greenhouse', slug: 'rubrik' }, body, now)[0].company).toBe('Rubrik');
+  });
+
   it('reports a board that no longer exists as null', async () => {
     expect(await readBoard({ ats: 'greenhouse', slug: 'gone' }, async () => { throw new Error('HTTP 404'); }, now)).toBeNull();
     await expect(readBoard({ ats: 'greenhouse', slug: 'busy' }, async () => { throw new Error('HTTP 503'); }, now)).rejects.toThrow('503');
@@ -115,6 +141,13 @@ describe('board list and snapshot upkeep', () => {
     const merged = mergeRoles(previous, [r('ashby:a:1', 'a', hoursAgo(10))], new Set(['ashby:a']), now, 7);
     expect(merged.map(x => x.id)).toEqual(['ashby:a:1', 'ashby:b:2']);
     expect(merged[0].firstSeenAt).toBe(hoursAgo(9));
+  });
+
+  it('applies the same rules to roles kept from the last file', () => {
+    const r = (id: string, board: string, title: string, company = 'C'): FullTimeRole => ({ id, ats: 'greenhouse', board, company, title, family: 'Business & Operations', location: 'Remote', remote: true, postedAt: hoursAgo(5), firstSeenAt: hoursAgo(5), url: 'https://x/y', team: null, pay: null });
+    const previous = [r('greenhouse:internaljobsatlush:1', 'internaljobsatlush', 'Sales Ambassador', 'Internal Job Board'), r('greenhouse:lush:2', 'lush', 'Part Time Sales Ambassador'), r('greenhouse:rubrik:3', 'rubrik', 'Account Executive', 'Rubrik Job Board')];
+    const merged = mergeRoles(previous, [], new Set(), now, 7);
+    expect(merged.map(x => [x.id, x.company])).toEqual([['greenhouse:rubrik:3', 'Rubrik']]);
   });
 });
 
