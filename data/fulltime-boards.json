@@ -1,5 +1,5 @@
 {
- "updatedAt": "2026-12-28T21:27:54.155Z",
+ "updatedAt": "2026-12-29T08:49:33.047Z",
  "discoveredAt": "2026-12-27T23:43:41.542Z",
  "boards": [
   {
@@ -7664,7 +7664,8 @@
   },
   {
    "ats": "greenhouse",
-   "slug": "callrail"
+   "slug": "callrail",
+   "company": "CallRail"
   },
   {
    "ats": "greenhouse",
@@ -7677,7 +7678,8 @@
   },
   {
    "ats": "greenhouse",
-   "slug": "cambiareducation"
+   "slug": "cambiareducation",
+   "company": "Cambiar Education"
   },
   {
    "ats": "greenhouse",
@@ -7689,7 +7691,8 @@
   },
   {
    "ats": "greenhouse",
-   "slug": "candid"
+   "slug": "candid",
+   "company": "Candid"
   },
   {
    "ats": "greenhouse",
@@ -7711,11 +7714,13 @@
   },
   {
    "ats": "greenhouse",
-   "slug": "canopyworks"
+   "slug": "canopyworks",
+   "company": "Canopy Works"
   },
   {
    "ats": "greenhouse",
-   "slug": "canto"
+   "slug": "canto",
+   "company": "Canto"
   },
   {
    "ats": "greenhouse",
@@ -7724,11 +7729,13 @@
   },
   {
    "ats": "greenhouse",
-   "slug": "capintel"
+   "slug": "capintel",
+   "company": "CapIntel"
   },
   {
    "ats": "greenhouse",
-   "slug": "capitalbank"
+   "slug": "capitalbank",
+   "company": "Capital Bank"
   },
   {
    "ats": "greenhouse",
@@ -7741,7 +7748,8 @@
   },
   {
    "ats": "greenhouse",
-   "slug": "capstoneintegratedsolutions"
+   "slug": "capstoneintegratedsolutions",
+   "company": "CapNexus"
   },
   {
    "ats": "greenhouse",
@@ -8496,11 +8504,6 @@
    "ats": "greenhouse",
    "slug": "concentric",
    "company": "Concentric"
-  },
-  {
-   "ats": "greenhouse",
-   "slug": "concentricadvisors",
-   "misses": 2
   },
   {
    "ats": "greenhouse",
@@ -9431,7 +9434,8 @@
   },
   {
    "ats": "greenhouse",
-   "slug": "dorsia"
+   "slug": "dorsia",
+   "company": "Dorsia"
   },
   {
    "ats": "greenhouse",
@@ -11126,11 +11130,13 @@
   },
   {
    "ats": "greenhouse",
-   "slug": "gigfinesse"
+   "slug": "gigfinesse",
+   "company": "GigFinesse"
   },
   {
    "ats": "greenhouse",
-   "slug": "gingerlabsinc"
+   "slug": "gingerlabsinc",
+   "company": "Notability"
   },
   {
    "ats": "greenhouse",
@@ -11139,7 +11145,8 @@
   },
   {
    "ats": "greenhouse",
-   "slug": "gitai"
+   "slug": "gitai",
+   "company": "GITAI"
   },
   {
    "ats": "greenhouse",
@@ -11163,11 +11170,13 @@
   },
   {
    "ats": "greenhouse",
-   "slug": "givewell"
+   "slug": "givewell",
+   "company": "GiveWell"
   },
   {
    "ats": "greenhouse",
-   "slug": "glance"
+   "slug": "glance",
+   "company": "Glance"
   },
   {
    "ats": "greenhouse",
@@ -12819,15 +12828,18 @@
   },
   {
    "ats": "greenhouse",
-   "slug": "jobsmckinneycom"
+   "slug": "jobsmckinneycom",
+   "company": "McKinney"
   },
   {
    "ats": "greenhouse",
-   "slug": "johnmcorcorancompany"
+   "slug": "johnmcorcorancompany",
+   "company": "John M. Corcoran & Company"
   },
   {
    "ats": "greenhouse",
-   "slug": "johnsonlawgroup"
+   "slug": "johnsonlawgroup",
+   "company": "Johnson Law Group"
   },
   {
    "ats": "greenhouse",
@@ -12841,7 +12853,8 @@
   },
   {
    "ats": "greenhouse",
-   "slug": "jomboymedia"
+   "slug": "jomboymedia",
+   "company": "Jomboy Media"
   },
   {
    "ats": "greenhouse",
@@ -14499,7 +14512,8 @@
   },
   {
    "ats": "greenhouse",
-   "slug": "mntn"
+   "slug": "mntn",
+   "company": "MNTN"
   },
   {
    "ats": "greenhouse",
@@ -14516,19 +14530,23 @@
   },
   {
    "ats": "greenhouse",
-   "slug": "mochihealth"
+   "slug": "mochihealth",
+   "company": "Mochi Health"
   },
   {
    "ats": "greenhouse",
-   "slug": "modemobile"
+   "slug": "modemobile",
+   "company": "Mode Mobile"
   },
   {
    "ats": "greenhouse",
-   "slug": "modenaallergyasthma"
+   "slug": "modenaallergyasthma",
+   "company": "Modena Allergy + Asthma"
   },
   {
    "ats": "greenhouse",
-   "slug": "modernanimal"
+   "slug": "modernanimal",
+   "company": "Modern Animal"
   },
   {
    "ats": "greenhouse",
@@ -14607,7 +14625,8 @@
   },
   {
    "ats": "greenhouse",
-   "slug": "moniepoint"
+   "slug": "moniepoint",
+   "company": "Moniepoint"
   },
   {
    "ats": "greenhouse",
@@ -15268,7 +15287,8 @@
   },
   {
    "ats": "greenhouse",
-   "slug": "nuitee"
+   "slug": "nuitee",
+   "misses": 1
   },
   {
    "ats": "greenhouse",
@@ -16058,7 +16078,8 @@
   },
   {
    "ats": "greenhouse",
-   "slug": "pandadoc"
+   "slug": "pandadoc",
+   "misses": 1
   },
   {
    "ats": "greenhouse",
@@ -16191,7 +16212,8 @@
   },
   {
    "ats": "greenhouse",
-   "slug": "patterndata"
+   "slug": "patterndata",
+   "company": "Pattern Data"
   },
   {
    "ats": "greenhouse",
@@ -16204,7 +16226,8 @@
   },
   {
    "ats": "greenhouse",
-   "slug": "paynearmeinc"
+   "slug": "paynearmeinc",
+   "company": "PayNearMe, Inc."
   },
   {
    "ats": "greenhouse",
@@ -16220,15 +16243,18 @@
   },
   {
    "ats": "greenhouse",
-   "slug": "paystand"
+   "slug": "paystand",
+   "company": "Paystand"
   },
   {
    "ats": "greenhouse",
-   "slug": "paytient"
+   "slug": "paytient",
+   "company": "Paytient"
   },
   {
    "ats": "greenhouse",
-   "slug": "pcdm"
+   "slug": "pcdm",
+   "company": "Premier Care Dental Management"
   },
   {
    "ats": "greenhouse",
@@ -16241,7 +16267,8 @@
   },
   {
    "ats": "greenhouse",
-   "slug": "pearceservices"
+   "slug": "pearceservices",
+   "company": "Pearce Services"
   },
   {
    "ats": "greenhouse",
@@ -16253,7 +16280,8 @@
   },
   {
    "ats": "greenhouse",
-   "slug": "pelago"
+   "slug": "pelago",
+   "company": "Pelago"
   },
   {
    "ats": "greenhouse",
@@ -17979,11 +18007,13 @@
   },
   {
    "ats": "greenhouse",
-   "slug": "saxbys"
+   "slug": "saxbys",
+   "company": "Saxbys"
   },
   {
    "ats": "greenhouse",
-   "slug": "sayari"
+   "slug": "sayari",
+   "company": "Sayari"
   },
   {
    "ats": "greenhouse",
@@ -19723,7 +19753,8 @@
   },
   {
    "ats": "greenhouse",
-   "slug": "thanx"
+   "slug": "thanx",
+   "company": "Thanx"
   },
   {
    "ats": "greenhouse",
@@ -19736,7 +19767,8 @@
   },
   {
    "ats": "greenhouse",
-   "slug": "thebaltimorebanner"
+   "slug": "thebaltimorebanner",
+   "company": "The Banner"
   },
   {
    "ats": "greenhouse",
@@ -19762,11 +19794,13 @@
   },
   {
    "ats": "greenhouse",
-   "slug": "thefarmersdog"
+   "slug": "thefarmersdog",
+   "company": "The Farmer's Dog"
   },
   {
    "ats": "greenhouse",
-   "slug": "thefloridapanthers"
+   "slug": "thefloridapanthers",
+   "company": "The Florida Panthers"
   },
   {
    "ats": "greenhouse",
@@ -19774,11 +19808,13 @@
   },
   {
    "ats": "greenhouse",
-   "slug": "thegershagency"
+   "slug": "thegershagency",
+   "company": "The Gersh Agency"
   },
   {
    "ats": "greenhouse",
-   "slug": "thegialliancemanagementllccompany"
+   "slug": "thegialliancemanagementllccompany",
+   "company": "The Specialty Alliance"
   },
   {
    "ats": "greenhouse",
@@ -19790,7 +19826,8 @@
   },
   {
    "ats": "greenhouse",
-   "slug": "theknotworldwide"
+   "slug": "theknotworldwide",
+   "company": "The Knot Worldwide"
   },
   {
    "ats": "greenhouse",
@@ -20113,7 +20150,8 @@
   },
   {
    "ats": "greenhouse",
-   "slug": "treasuryprime"
+   "slug": "treasuryprime",
+   "misses": 1
   },
   {
    "ats": "greenhouse",
@@ -21163,7 +21201,8 @@
   },
   {
    "ats": "greenhouse",
-   "slug": "westernveterinarypartnersllc"
+   "slug": "westernveterinarypartnersllc",
+   "company": "Western Veterinary Partners"
   },
   {
    "ats": "greenhouse",
