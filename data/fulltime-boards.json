@@ -1,5 +1,5 @@
 {
- "updatedAt": "2026-12-30T19:26:00.737Z",
+ "updatedAt": "2026-12-30T21:08:29.141Z",
  "discoveredAt": "2026-12-27T23:43:41.542Z",
  "boards": [
   {
@@ -1529,6 +1529,11 @@
   },
   {
    "ats": "ashby",
+   "slug": "etude",
+   "company": "Etude"
+  },
+  {
+   "ats": "ashby",
    "slug": "eventualcomputing",
    "company": "Eventual"
   },
@@ -1948,7 +1953,8 @@
   },
   {
    "ats": "ashby",
-   "slug": "heirloomcarbon"
+   "slug": "heirloomcarbon",
+   "company": "Heirloom Carbon"
   },
   {
    "ats": "ashby",
@@ -3730,6 +3736,11 @@
    "ats": "ashby",
    "slug": "sash",
    "company": "Singapore AI Safety Hub"
+  },
+  {
+   "ats": "ashby",
+   "slug": "satispay",
+   "company": "Satispay"
   },
   {
    "ats": "ashby",
@@ -12292,6 +12303,11 @@
   },
   {
    "ats": "greenhouse",
+   "slug": "imanage",
+   "company": "iManage"
+  },
+  {
+   "ats": "greenhouse",
    "slug": "imbibeinc",
    "company": "Imbibe"
   },
@@ -17367,11 +17383,6 @@
   },
   {
    "ats": "greenhouse",
-   "slug": "relationalai",
-   "misses": 2
-  },
-  {
-   "ats": "greenhouse",
    "slug": "relativity",
    "company": "Relativity Space"
   },
@@ -17435,11 +17446,6 @@
    "ats": "greenhouse",
    "slug": "remotetcx",
    "company": "Tucows Inc."
-  },
-  {
-   "ats": "greenhouse",
-   "slug": "remotewoman",
-   "misses": 2
   },
   {
    "ats": "greenhouse",
@@ -22336,6 +22342,12 @@
   {
    "ats": "lever",
    "slug": "oneimpression"
+  },
+  {
+   "ats": "lever",
+   "slug": "openpayd",
+   "company": "OpenPayd",
+   "misses": 1
   },
   {
    "ats": "lever",
