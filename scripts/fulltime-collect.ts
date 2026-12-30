@@ -30,19 +30,29 @@ const POOLS: Record<FullTimeAts, { workers: number; pauseMs: number }> = {
 };
 const sleep = (ms: number) => new Promise(r => setTimeout(r, ms));
 
+// When a host answers "too many requests", every worker reading that host
+// pauses together until the wait it asked for has passed. Each worker backing
+// off on its own kept the others knocking, which is what tripped Greenhouse.
+const cooldown = new Map<string, number>();
+const RETRIES = 4;
+
 async function get(url: string): Promise<string> {
-  for (let attempt = 0; attempt < 3; attempt++) {
+  const host = new URL(url).host;
+  for (let attempt = 0; attempt < RETRIES; attempt++) {
+    const wait = (cooldown.get(host) ?? 0) - Date.now();
+    if (wait > 0) await sleep(wait);
     const r = await fetch(url, { headers: { 'User-Agent': UA, Accept: 'application/json' }, signal: AbortSignal.timeout(60_000) });
     if (r.ok) return await r.text();
     // Wait as long as the host asks, up to a minute, before trying again.
     if (r.status === 429 || r.status >= 500) {
       const asked = Number(r.headers.get('retry-after'));
-      await sleep(Number.isFinite(asked) && asked > 0 ? Math.min(asked, 60) * 1000 : 5_000 * (attempt + 1));
+      const ms = Number.isFinite(asked) && asked > 0 ? Math.min(asked, 60) * 1000 : 5_000 * 2 ** attempt;
+      cooldown.set(host, Math.max(cooldown.get(host) ?? 0, Date.now() + ms));
       continue;
     }
     throw new Error(`HTTP ${r.status}`);
   }
-  throw new Error('HTTP 429 after retries');
+  throw new Error(`HTTP 429 after ${RETRIES} tries`);
 }
 
 /** Pulls a board's display name for roles from boards whose API gives none. */
@@ -74,34 +84,45 @@ async function main() {
   const answered = new Set<string>();
   const failed: string[] = [];
   const started = Date.now();
-  await Promise.all((['ashby', 'greenhouse', 'lever'] as const).map(async ats => {
-    const queue = toRead.filter(b => b.ats === ats);
-    const pool = POOLS[ats];
-    await Promise.all(Array.from({ length: pool.workers }, async () => {
-      for (let b = queue.shift(); b; b = queue.shift()) {
-        try {
-          const both = await readBoardAll(b, get, now);
-          const roles = both?.fullTime ?? null;
-          if (roles === null) b.misses = (b.misses ?? 0) + 1;
-          else {
-            contracts.push(...both!.contracts);
-            delete b.misses;
-            answered.add(boardKey(b));
-            if (roles.length && !b.company) {
-              b.company = await boardName(b);
-              if (b.company) for (const r of roles) r.company = b.company;
-            }
-            if (both!.contracts.length && !b.company) {
-              b.company = await boardName(b);
-            }
-            if (b.company) for (const r of both!.contracts) r.company = b.company;
-            fresh.push(...roles);
-          }
-        } catch (error) { failed.push(`${boardKey(b)} ${(error as Error).message}`); }
-        await sleep(pool.pauseMs);
-      }
+  const readOne = async (b: FullTimeBoard) => {
+    const both = await readBoardAll(b, get, now);
+    const roles = both?.fullTime ?? null;
+    if (roles === null) { b.misses = (b.misses ?? 0) + 1; return; }
+    contracts.push(...both!.contracts);
+    delete b.misses;
+    answered.add(boardKey(b));
+    if (roles.length && !b.company) {
+      b.company = await boardName(b);
+      if (b.company) for (const r of roles) r.company = b.company;
+    }
+    if (both!.contracts.length && !b.company) {
+      b.company = await boardName(b);
+    }
+    if (b.company) for (const r of both!.contracts) r.company = b.company;
+    fresh.push(...roles);
+  };
+  // Boards that still failed after their retries get one more slow pass at
+  // the end, once the host has had time to cool down.
+  const again: FullTimeBoard[] = [];
+  const pass = async (boards: FullTimeBoard[], pools: Record<FullTimeAts, { workers: number; pauseMs: number }>, last: boolean) => {
+    await Promise.all((['ashby', 'greenhouse', 'lever'] as const).map(async ats => {
+      const queue = boards.filter(b => b.ats === ats);
+      const pool = pools[ats];
+      await Promise.all(Array.from({ length: pool.workers }, async () => {
+        for (let b = queue.shift(); b; b = queue.shift()) {
+          try { await readOne(b); }
+          catch (error) { if (last) failed.push(`${boardKey(b)} ${(error as Error).message}`); else again.push(b); }
+          await sleep(pool.pauseMs);
+        }
+      }));
     }));
-  }));
+  };
+  await pass(toRead, POOLS, false);
+  if (again.length) {
+    console.log(`Trying ${again.length} boards again after a pause.`);
+    await sleep(30_000);
+    await pass(again, { ashby: { workers: 2, pauseMs: 500 }, greenhouse: { workers: 2, pauseMs: 500 }, lever: { workers: 1, pauseMs: 1000 } }, true);
+  }
   const roles = collapseRoles(mergeRoles(previous, fresh, answered, now, KEEP_DAYS));
   // Contract roles from boards still on the list that this run did not read,
   // or that did not answer, stay until the board answers again. Roles posted
