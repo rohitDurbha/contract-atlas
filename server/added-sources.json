@@ -151,5 +151,15 @@
     "ats": "lever",
     "board": "tenna",
     "addedAt": "2026-12-30T06:35:42.015Z"
+  },
+  {
+    "id": "klue",
+    "company": "Klue",
+    "provider": "Board",
+    "url": "https://jobs.ashbyhq.com/klue",
+    "country": "US",
+    "ats": "ashby",
+    "board": "klue",
+    "addedAt": "2026-12-30T07:01:13.137Z"
   }
 ]
