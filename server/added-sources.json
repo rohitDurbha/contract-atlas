@@ -141,5 +141,15 @@
     "ats": "ashby",
     "board": "kepora",
     "addedAt": "2026-12-30T06:30:42.483Z"
+  },
+  {
+    "id": "tenna",
+    "company": "Tenna",
+    "provider": "Board",
+    "url": "https://jobs.lever.co/tenna",
+    "country": "US",
+    "ats": "lever",
+    "board": "tenna",
+    "addedAt": "2026-12-30T06:35:42.015Z"
   }
 ]
