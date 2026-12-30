@@ -191,5 +191,15 @@
     "ats": "greenhouse",
     "board": "imanage",
     "addedAt": "2026-12-30T19:48:16.414Z"
+  },
+  {
+    "id": "loop",
+    "company": "Loop",
+    "provider": "Board",
+    "url": "https://ats.rippling.com/loop/jobs?page=0",
+    "country": "US",
+    "ats": "rippling",
+    "board": "loop",
+    "addedAt": "2026-12-30T20:15:29.415Z"
   }
 ]
