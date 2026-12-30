@@ -140,7 +140,7 @@ export function createSourceSubmitHandler(deps: SubmitDeps) {
   // Finds the run started for a request and says how it went. The reason
   // for a failure comes from the annotation the add-source script writes.
   async function runStatus(id: string): Promise<{ state: 'waiting' | 'running' | 'added' | 'failed'; message: string }> {
-    const r = await github(`actions/workflows/${WORKFLOW}/runs?event=workflow_dispatch&per_page=30`);
+    const r = await github(`actions/workflows/${WORKFLOW}/runs?event=workflow_dispatch&per_page=100`);
     if (!r.ok) return { state: 'waiting', message: 'Still waiting for the check to start.' };
     const runs = ((await r.json()) as { workflow_runs?: { id: number; display_title?: string; status: string; conclusion: string | null }[] }).workflow_runs ?? [];
     const run = runs.find(x => x.display_title?.includes(id));

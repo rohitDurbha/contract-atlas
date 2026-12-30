@@ -328,7 +328,7 @@ describe('the Add a source endpoints', () => {
   it('reports the outcome of a run in plain words, found by its request id', async () => {
     const id = 'a1b2c3d4e5f6a1b2c3d4e5f6';
     const responses: Record<string, unknown> = {
-      'actions/workflows/add-source.yml/runs?event=workflow_dispatch&per_page=30': { workflow_runs: [{ id: 7, display_title: `Add source ${id}`, status: 'completed', conclusion: 'failure' }] },
+      'actions/workflows/add-source.yml/runs?event=workflow_dispatch&per_page=100': { workflow_runs: [{ id: 7, display_title: `Add source ${id}`, status: 'completed', conclusion: 'failure' }] },
       'actions/runs/7/jobs': { jobs: [{ id: 99, steps: [{ name: 'Check the link', conclusion: 'failure' }] }] },
       'check-runs/99/annotations': [{ annotation_level: 'failure', title: 'Not added', message: 'This page asks visitors to sign in before it shows roles.' }],
     };

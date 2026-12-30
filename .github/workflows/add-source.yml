@@ -42,8 +42,12 @@ on:
 permissions:
   contents: write
   actions: write
+# Each request gets its own group, so many links added in a row all run.
+# GitHub keeps only one waiting run per group, so one shared group would
+# cancel every request but the newest. Rebuilds of the same recipe still take
+# turns, and the save step below copes with runs that finish together.
 concurrency:
-  group: contract-atlas-add-source
+  group: contract-atlas-add-source-${{ inputs.repair_id || inputs.request_id || github.run_id }}
   cancel-in-progress: false
 jobs:
   check-and-add:
@@ -93,18 +97,31 @@ jobs:
         run: |
           npm run typecheck && npm test
           node --import tsx -e "const m=await import('./server/sources.ts');if(!m.ADDED_SOURCES.some(s=>s.id===process.env.SOURCE_ID)){console.error('The new source did not load from server/added-sources.json.');process.exit(1)}console.log('Loaded',process.env.SOURCE_ID)"
+      # Other Add source runs may have pushed while this one checked its link,
+      # so the entry is put back on top of the newest main before each push.
       - name: Save the new source
         if: ${{ !inputs.check_only }}
         env:
           COMPANY: ${{ steps.probe.outputs.company }}
+          SOURCE_ID: ${{ steps.probe.outputs.id }}
           REPAIR_ID: ${{ inputs.repair_id }}
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add server/added-sources.json
-          if [ -n "$REPAIR_ID" ]; then git commit -m "Rebuild the recipe for $COMPANY"; else git commit -m "Add $COMPANY as a source"; fi
-          git pull --rebase origin main
-          git push
+          entry="$RUNNER_TEMP/entry.json"
+          node --import tsx scripts/merge-added-source.ts take "$SOURCE_ID" > "$entry"
+          for attempt in 1 2 3 4 5 6; do
+            git fetch -q origin main
+            git reset -q --hard origin/main
+            if [ -n "$REPAIR_ID" ]; then result=$(node --import tsx scripts/merge-added-source.ts put "$entry" --replace "$REPAIR_ID"); else result=$(node --import tsx scripts/merge-added-source.ts put "$entry"); fi
+            if [ "$result" = unchanged ]; then echo "$COMPANY is already saved, so there is nothing new to push."; exit 0; fi
+            git add server/added-sources.json
+            if [ -n "$REPAIR_ID" ]; then git commit -q -m "Rebuild the recipe for $COMPANY"; else git commit -q -m "Add $COMPANY as a source"; fi
+            if git push -q origin HEAD:main; then echo "Saved $COMPANY ($result)."; exit 0; fi
+            sleep $(( attempt * 4 + RANDOM % 5 ))
+          done
+          echo "::error title=Not saved::Another change kept landing first, so $COMPANY could not be saved. Try adding it again."
+          exit 1
       # Commits made with GITHUB_TOKEN start no workflow, so the refresh is
       # started by hand. It collects the new source and deploys the site.
       - name: Start a refresh
