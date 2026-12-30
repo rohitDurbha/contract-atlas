@@ -171,5 +171,15 @@
     "ats": "lever",
     "board": "dnb",
     "addedAt": "2026-12-30T07:18:54.326Z"
+  },
+  {
+    "id": "etude",
+    "company": "Etude",
+    "provider": "Board",
+    "url": "https://jobs.ashbyhq.com/etude",
+    "country": "US",
+    "ats": "ashby",
+    "board": "etude",
+    "addedAt": "2026-12-30T19:39:40.819Z"
   }
 ]
