@@ -458,3 +458,6 @@ button:focus-visible,a:focus-visible,[role=radio]:focus-visible,[role=tab]:focus
 :root .directory-toolbar{margin:20px 0}
 :root .directory-toolbar label{padding:0 12px;height:36px;width:320px}
 @media(max-width:900px){:root .directory-toolbar label{width:auto}}
+/* A tool page for a visitor who has not signed in: one glass panel under the page heading. */
+.locked-tool{display:flex;justify-content:center;padding:28px 0 72px}
+.locked-tool .locked-panel{max-width:420px}

@@ -16,8 +16,9 @@ import { useSavedIds } from './saved';
 import { RoleCard, type RoleTag } from './RoleCard';
 import { useAuth } from './auth';
 import { LockedRoles } from './LockedRoles';
+import { LockedTool } from './LockedTool';
 import { McpPill } from './McpPill';
-import { registerContractPage } from './sidebar';
+import { registerContractPage, type ContractView } from './sidebar';
 import { GlassTabs } from './components/liquid-glass';
 import type { Feed, Job, Overview, Source, Run } from './types';
 import { ALL_PROVIDERS, coverageNotice, directorySummary, filterSources, readableSourcesNote, sourceBadge } from './sourceLabels';
@@ -64,19 +65,22 @@ export default function App(){
   const [sort,setSort]=useState(['discovered','company','pay'].includes(startParams.get('sort')||'')?startParams.get('sort')!:'newest'),[page,setPage]=useState(1),[layout,setLayout]=useState<'grid'|'list'>('grid');
   const [selected,setSelected]=useState<Job|null>(null),[filterOpen,setFilterOpen]=useState(false),[info,setInfo]=useState(false);
   const [refreshing,setRefreshing]=useState(false),[notice,setNotice]=useState(''),[sourceQuery,setSourceQuery]=useState(''),[provider,setProvider]=useState(ALL_PROVIDERS),[showEmpty,setShowEmpty]=useState(true);
+  const auth=useAuth();
+  // The tools beside the feed are built on the roles, so they open with an account.
+  const toolsOpen=auth.ready&&!auth.locked;
+  const toolLocked=auth.ready&&auth.locked&&pageView!=='explore',toolWaiting=!auth.ready&&pageView!=='explore';
   const overview=useQuery({queryKey:['overview'],queryFn:()=>api<Overview>('/api/overview'),refetchInterval:60_000});
-  const sources=useQuery({queryKey:['sources'],queryFn:()=>api<Source[]>('/api/sources'),refetchInterval:60_000});
+  const sources=useQuery({queryKey:['sources'],queryFn:()=>api<Source[]>('/api/sources'),enabled:toolsOpen,refetchInterval:60_000});
   const keyword=searchMode==='keyword'&&!!search.trim();
   // A keyword search sorts by best match until another order is picked.
   const sortBy=keyword&&sort==='newest'?'relevance':!keyword&&sort==='relevance'?'newest':sort;
   const params=new URLSearchParams({page:String(page),sort:sortBy});
   applySearch(params,searchMode,search);if(searchLocation)params.set('location',searchLocation);if(category)params.set('category',category);if(country)params.set('country',country);if(freshness)params.set('freshness',freshness);if(onlyPay)params.set('pay','yes');companies.forEach(c=>params.append('company',c));modes.forEach(m=>params.append('mode',m));
   if(pageView==='saved') {if(saved.length)saved.forEach(id=>params.append('id',id));else params.append('id','__empty_saved__');}
-  const auth=useAuth();
   const feed=useQuery({queryKey:['jobs',params.toString(),pageView],queryFn:()=>api<Feed>(`/api/jobs?${params}`),enabled:auth.ready&&!auth.locked&&(pageView==='explore'||pageView==='saved'),placeholderData:previous=>previous,refetchInterval:60_000});
   const status=searchStatus(searchMode,search,feed.data?.search);
   const ranked=status?.tone==='semantic';
-  const runs=useQuery({queryKey:['runs'],queryFn:()=>api<(Run & {processed:number})[]>('/api/runs'),enabled:pageView==='activity',refetchInterval:refreshing?3000:60_000});
+  const runs=useQuery({queryKey:['runs'],queryFn:()=>api<(Run & {processed:number})[]>('/api/runs'),enabled:toolsOpen&&pageView==='activity',refetchInterval:refreshing?3000:60_000});
   useEffect(()=>{setPage(1);},[search,searchLocation,category,companies,modes,country,freshness,onlyPay,sort,pageView]);
   useEffect(()=>{const focusSearch=(event:KeyboardEvent)=>{const tag=(event.target as HTMLElement)?.tagName;if(event.key==='/'&&!['INPUT','TEXTAREA','SELECT'].includes(tag)){event.preventDefault();searchRef.current?.focus();}};window.addEventListener('keydown',focusSearch);return()=>window.removeEventListener('keydown',focusSearch);},[]);
   useEffect(()=>{if(!notice)return;const timeout=setTimeout(()=>setNotice(''),6500);return()=>clearTimeout(timeout);},[notice]);
@@ -86,7 +90,7 @@ export default function App(){
   const coverageText=coverageNotice(stats);
   const summary=directorySummary(allSources);
   const shownSources=filterSources(allSources,{query:sourceQuery,provider,showEmpty});
-  const lastChecked=allSources.map(s=>s.lastCheckedAt).filter((x):x is string=>!!x).sort().at(-1)||null;
+  const lastChecked=stats?.lastRun?.completedAt??stats?.lastRun?.startedAt??null;
   const activeFilters=companies.length+modes.length+Number(!!category)+Number(!!country)+Number(!!freshness)+Number(onlyPay)+Number(!!search)+Number(!!searchLocation);
   // The Filters button counts only what is set inside the filters panel; the search and category show for themselves.
   const panelFilters=companies.length+modes.length+Number(!!country)+Number(!!freshness)+Number(onlyPay);
@@ -119,7 +123,8 @@ export default function App(){
   return <div className="app-shell">
     <main>
       <div className="main-content">
-        {(pageView==='explore'||pageView==='saved')&&<>
+        {toolLocked&&<LockedToolView view={pageView}/>}
+        {(pageView==='explore'||(pageView==='saved'&&!toolLocked&&!toolWaiting))&&<>
           {pageView==='explore'&&<NavSlot side="trailing"><span className="freshness-indicator"><span className={stats?.scheduleEnabled?'live-dot':'neutral-dot'}/>Checked {ago(lastChecked)}{stats?.nextRefreshAt?`, next at ${new Date(stats.nextRefreshAt).toLocaleTimeString(undefined,{hour:'numeric',minute:'2-digit'})}`:''}</span></NavSlot>}
           <section className="ft-head contract-head">
             <div>
@@ -148,15 +153,15 @@ export default function App(){
             <p className="feed-footnote">Public listings from original sources. Coverage varies by source.</p></motion.section>
           </div>
         </>}
-        {pageView==='resume'&&<>
+        {pageView==='resume'&&toolsOpen&&<>
           <PageHeading eyebrow="PRIVATE BY DESIGN" title="See where your resume fits." text="Drop your resume and every current role is ranked by how closely it matches, right here in your browser."/>
-          {auth.locked?<LockedRoles section="contract" noun="contract roles"/>:<ResumeMatch renderJob={job=><JobCard job={job} saved={saved.includes(job.id)} onSave={()=>save(job)} onOpen={()=>openJob(job)}/>}/>}
+          <ResumeMatch renderJob={job=><JobCard job={job} saved={saved.includes(job.id)} onSave={()=>save(job)} onOpen={()=>openJob(job)}/>}/>
         </>}
-        {pageView==='trends'&&<>
+        {pageView==='trends'&&toolsOpen&&<>
           <PageHeading eyebrow="READ THE MARKET" title="Where contract demand is heading." text="Posting volume, the skills employers ask for and the hourly rates they list, drawn from the same roles you can browse."/>
           <Suspense fallback={<p className="trends-message" role="status">Loading market trends…</p>}><Trends/></Suspense>
         </>}
-        {pageView==='sources'&&<>
+        {pageView==='sources'&&toolsOpen&&<>
           <PageHeading eyebrow="SOURCE DIRECTORY" title="Good work starts at the source." text="Company talent communities, together at last. See what’s connected and jump straight to any original portal."/>
           <div className="source-summary"><div><strong>{summary.total}</strong><span>Company communities</span></div><div><strong>{summary.complete}</strong><span>Complete feeds</span></div><div><strong>{summary.empty}</strong><span>No open roles</span></div><div><strong>{summary.providers}</strong><span>Provider families</span></div><div><strong>{summary.restricted}</strong><span>Access restricted</span></div></div>
           <AddSource/>
@@ -164,7 +169,7 @@ export default function App(){
           <div className="source-grid">{sources.isPending&&Array.from({length:6},(_,i)=><div key={i} className="skeleton-card source-skeleton" aria-hidden="true"><div/><div/><div/></div>)}{shownSources.map(s=><div className="source-card" key={s.id}><div className="source-card-top"><CompanyMark id={s.id} company={s.company}/><span className={`status-badge ${sourceBadge(s).className}`}><span/>{sourceBadge(s).label}</span></div><h2>{s.company}</h2><span className="provider-label">{s.provider} <span>·</span> {s.country}</span><p>{s.message || 'This portal is registered and awaiting its first collection.'}{s.advertisedCount!==null&&<span className="source-count-check">{s.fetchedCount ?? 0} collected / {s.advertisedCount} advertised by the feed</span>}</p><div className="source-card-footer"><div><strong>{s.jobCount}</strong> roles <span>·</span> {ago(s.lastCheckedAt)}</div><a href={s.url} target="_blank" rel="noopener noreferrer" aria-label={`Open ${s.company} source`}><ArrowUpRight size={19}/></a></div></div>)}</div>
           {!sources.isPending&&!shownSources.length&&<Empty icon={<Search size={30}/>} title="No communities found." text={showEmpty?'Try another company name or provider.':'Try another company name or provider, or show sources with no open roles.'} action="Clear source filters" onAction={()=>{setSourceQuery('');setProvider(ALL_PROVIDERS);setShowEmpty(true);}}/>}
         </>}
-        {pageView==='activity'&&<>
+        {pageView==='activity'&&toolsOpen&&<>
           <PageHeading eyebrow="YOUR ALWAYS-ON JOB RADAR" title="Fresh roles. Clear signals." text="Follow each collection run and see exactly when your sources were checked."/>
           <div className="activity-banner"><div><h2>{stats?.scheduleEnabled?'Hourly source checks are scheduled.':'Your job radar is ready.'}</h2><p>{stats?.nextRefreshAt?`Next scheduled window: ${localDate(stats.nextRefreshAt)}. Source checks run automatically; start times can vary.`:'View source check times below to see how current the published feed is.'}</p></div><button onClick={refreshRoles} disabled={refreshing}><RefreshCw size={16} className={refreshing?'spin':''}/> Reload feed</button></div>
           <div className="run-table"><div className="table-heading"><h2>Refresh history</h2><span>Latest 20 runs</span></div>{runs.isPending?<div className="table-loading" aria-hidden="true">{Array.from({length:6},(_,i)=><div key={i}/>)}</div>:!runs.data?.length?<Empty icon={<Clock3 size={28}/>} title="No refresh runs yet." text="Every collection run will appear here with its results."/>:<div className="table-scroll"><table><thead><tr><th>Started</th><th>Outcome</th><th>Connected sources</th><th>New roles</th><th>Roles checked</th></tr></thead><tbody>{runs.data.map(r=><tr key={r.id}><td>{localDate(r.startedAt)}</td><td><span className={`status-badge ${r.status==='completed'?'healthy':r.status==='running'?'pending':'blocked'}`}><span/>{r.status==='partial'?'Partially completed':r.status[0].toUpperCase()+r.status.slice(1)}</span></td><td>{r.successCount} / {r.sourceCount}</td><td>{r.newCount}</td><td>{r.jobCount}</td></tr>)}</tbody></table></div>}</div>
@@ -188,6 +193,15 @@ function initialView(){
 }
 
 function PageHeading({title,text}:{eyebrow?:string;title:string;text:string}){return <section className="page-heading"><h1>{title}</h1><p>{text}</p></section>;}
+// What a visitor who has not signed in sees on each tool page, under the same heading as the tool itself.
+const LOCKED_VIEWS:Partial<Record<ContractView,{title:string;text:string;lockTitle:string;lockText:string}>>={
+  saved:{title:'Saved roles',text:'Keep the roles you like in one place and come back to them whenever you are ready.',lockTitle:'Sign in to keep saved roles',lockText:'Create a free account to save roles and come back to your shortlist whenever you like.'},
+  resume:{title:'See where your resume fits.',text:'Drop your resume and every current role is ranked by how closely it matches, right here in your browser.',lockTitle:'Sign in to match your resume',lockText:'Create a free account to rank every open role against your resume, privately in your browser.'},
+  trends:{title:'Where contract demand is heading.',text:'Posting volume, the skills employers ask for and the hourly rates they list, drawn from the same roles you can browse.',lockTitle:'Sign in to see market trends',lockText:'Create a free account to see weekly demand, the skills employers want and the rates they list.'},
+  sources:{title:'Good work starts at the source.',text:'Company talent communities, together at last. See what’s connected and jump straight to any original portal.',lockTitle:'Sign in to browse the source directory',lockText:'Create a free account to browse every connected job board and add sources of your own.'},
+  activity:{title:'Fresh roles. Clear signals.',text:'Follow each collection run and see exactly when your sources were checked.',lockTitle:'Sign in to follow refresh activity',lockText:'Create a free account to follow every collection run and see when each source was checked.'},
+};
+function LockedToolView({view}:{view:ContractView}){const v=LOCKED_VIEWS[view];if(!v)return null;return <><PageHeading title={v.title} text={v.text}/><LockedTool title={v.lockTitle} text={v.lockText}/></>;}
 function JobCard({job,saved,onSave,onOpen,index=0}:{job:Job;saved:boolean;onSave:()=>void;onOpen:()=>void;index?:number}){
   const tags:RoleTag[]=[{label:job.workMode==='Unspecified'?'Workplace not specified':job.workMode,remote:job.workMode==='Remote',icon:job.workMode==='Remote'?<Wifi size={11}/>:undefined},{label:job.employmentType||'Contract'}];
   if(seniorityLabel(job))tags.push({label:seniorityLabel(job)!});

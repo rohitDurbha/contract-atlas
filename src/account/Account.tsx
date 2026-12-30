@@ -5,6 +5,7 @@ import { GlassButton, GlassTabs } from '../components/liquid-glass';
 import { GlassInput } from '../components/liquid-glass/glass-input';
 import { SPRING, navigate, pageBeforeAccount, usePath, useTitle } from '../shell';
 import { authPost, refreshAfterAuth, signOut, useAuth } from '../auth';
+import { clearSourceRequests } from '../sourceRequests';
 import { PASSWORD_MAX, emailProblem, nameProblem, normalizeEmail, passwordProblem, passwordRules } from '../../server/password-policy';
 import './account.css';
 
@@ -66,7 +67,7 @@ export default function Account() {
     e.preventDefault();
     if (!password) { setError('Enter your password to delete your account.'); return; }
     setBusy(true); setError('');
-    try { await authPost('/api/auth/delete', { password }); setPassword(''); await refreshAfterAuth(); setDone('Your account is deleted. Nothing about it is left on Nautilus.'); }
+    try { await authPost('/api/auth/delete', { password }); setPassword(''); clearSourceRequests(); await refreshAfterAuth(); setDone('Your account is deleted. Nothing about it is left on Nautilus.'); }
     catch (err) { setError(err instanceof Error ? err.message : String(err)); }
     finally { setBusy(false); }
   }

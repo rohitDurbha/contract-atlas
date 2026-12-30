@@ -1,5 +1,6 @@
 import { useQuery } from '@tanstack/react-query';
 import { queryClient } from './prefetch';
+import { clearSourceRequests } from './sourceRequests';
 
 // Who is signed in, as far as the page needs to know: whether accounts are on
 // and whether this browser holds a session. The session itself lives in an
@@ -35,6 +36,7 @@ export async function refreshAfterAuth() {
 
 export async function signOut() {
   await authPost('/api/auth/logout').catch(() => undefined);
+  clearSourceRequests();
   await refreshAfterAuth();
 }
 

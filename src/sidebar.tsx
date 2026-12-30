@@ -1,11 +1,12 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { motion } from 'motion/react';
 import { useQuery } from '@tanstack/react-query';
-import { Activity, Bookmark, CircleHelp, FileText, Globe2, Mail, RefreshCw, ShieldCheck, TrendingUp } from 'lucide-react';
+import { Activity, Bookmark, CircleHelp, FileText, Globe2, LockKeyhole, Mail, RefreshCw, ShieldCheck, TrendingUp } from 'lucide-react';
 import { MENU_EVENT, SPRING, navigate, useMedia, usePath, type Section } from './shell';
 import { queryClient } from './prefetch';
 import { useSavedIds } from './saved';
 import { refract } from './glass';
+import { useAuth } from './auth';
 
 // The sidebar, rendered once beside every page. Its tools belong to the
 // contract feed, so on the contract page they change the view in place and on
@@ -77,10 +78,12 @@ export function Sidebar({ section }: { section: Section }) {
   const glass = useRef<HTMLDivElement>(null);
   useEffect(() => { if (isMobile || !glass.current) return; return refract(glass.current, 'glass-sidebar', { bezel: 16, lens: 0.25, scale: 18, blur: 7, saturate: 1.7 }); }, [isMobile]);
 
-  // The "Checked" note reads the same cached data the contract page uses.
-  const sources = useQuery({ queryKey: ['sources'], queryFn: () => getJson<{ lastCheckedAt?: string | null }[]>('/api/sources'), enabled: onContract, refetchInterval: 60_000 });
-  const overview = useQuery({ queryKey: ['overview'], queryFn: () => getJson<{ scheduleEnabled?: boolean }>('/api/overview'), enabled: onContract, refetchInterval: 60_000 });
-  const lastChecked = (sources.data ?? []).map(s => s.lastCheckedAt).filter((x): x is string => !!x).sort().at(-1) ?? null;
+  // The "Checked" note reads the same cached overview the contract page uses.
+  const overview = useQuery({ queryKey: ['overview'], queryFn: () => getJson<{ scheduleEnabled?: boolean; lastRun?: { startedAt: string; completedAt: string | null } | null }>('/api/overview'), enabled: onContract, refetchInterval: 60_000 });
+  const lastChecked = overview.data?.lastRun?.completedAt ?? overview.data?.lastRun?.startedAt ?? null;
+  // The tools are built on the roles, so they show only to a signed-in visitor.
+  const auth = useAuth();
+  const tools = auth.ready && !auth.locked;
 
   const go = (view: ContractView) => {
     setOpen(false);
@@ -127,14 +130,23 @@ export function Sidebar({ section }: { section: Section }) {
         }}>
         <div className="sidebar-glass" ref={glass} aria-hidden="true" />
         <nav aria-label="Contract tools">
-          {item('saved', <Bookmark size={18} />, 'Saved roles', saved.length > 0 ? <span className="nav-count">{saved.length}</span> : null)}
-          {item('resume', <FileText size={18} />, 'Match my resume')}
-          {item('trends', <TrendingUp size={18} />, 'Market trends')}
+          {tools && <>
+            {item('saved', <Bookmark size={18} />, 'Saved roles', saved.length > 0 ? <span className="nav-count">{saved.length}</span> : null)}
+            {item('resume', <FileText size={18} />, 'Match my resume')}
+            {item('trends', <TrendingUp size={18} />, 'Market trends')}
+          </>}
+          {auth.ready && auth.locked && (
+            <button className="nav-item" onClick={() => { setOpen(false); void navigate(`/login?next=${encodeURIComponent(window.location.pathname + window.location.search)}`); }}>
+              <LockKeyhole size={18} /><span className="nav-label">Sign in for every tool</span>
+            </button>
+          )}
         </nav>
         <div className="sidebar-bottom">
-          {item('sources', <Globe2 size={15} />, 'Source directory', undefined, true)}
-          {item('activity', <Activity size={15} />, 'Refresh activity', undefined, true)}
-          <button className="side-small" disabled={refreshing} onClick={reload}><RefreshCw size={15} className={refreshing ? 'spin' : ''} /><span className="nav-label">{refreshing ? 'Loading feed…' : 'Reload feed'}</span></button>
+          {tools && <>
+            {item('sources', <Globe2 size={15} />, 'Source directory', undefined, true)}
+            {item('activity', <Activity size={15} />, 'Refresh activity', undefined, true)}
+            <button className="side-small" disabled={refreshing} onClick={reload}><RefreshCw size={15} className={refreshing ? 'spin' : ''} /><span className="nav-label">{refreshing ? 'Loading feed…' : 'Reload feed'}</span></button>
+          </>}
           <button className="side-small" onClick={info}><CircleHelp size={15} /><span className="nav-label">How Nautilus works</span></button>
           {onContract && <p className="side-note nav-label"><span className={overview.data?.scheduleEnabled ? 'live-dot' : 'neutral-dot'} />Checked {ago(lastChecked)}</p>}
           <div className="side-about">

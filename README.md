@@ -153,14 +153,14 @@ The REST endpoints are read-only and answer write requests with 405. Routes mark
 | `GET /api/startups/described?q=` | Yes | Every startup role with its similarity to a description |
 | `GET /api/role-vectors` | Yes | Packed vectors of every contract role, used by the in-browser resume match |
 | `GET /api/overview` | No | Feed counts, source health and the latest run |
-| `GET /api/sources` | No | Every contract source with its status and collection times |
-| `GET /api/trends` | No | Weekly volume, category mix, top skills and pay quartiles. Takes `weeks`, `category`, `company` and `skills` |
-| `GET /api/market-summary` | No | The newest weekly market note, or `null` |
-| `GET /api/runs` | No | The twenty most recent collection runs |
+| `GET /api/sources` | Yes | Every contract source with its status and collection times |
+| `GET /api/trends` | Yes | Weekly volume, category mix, top skills and pay quartiles. Takes `weeks`, `category`, `company` and `skills` |
+| `GET /api/market-summary` | Yes | The newest weekly market note, or `null` |
+| `GET /api/runs` | Yes | The twenty most recent collection runs |
 | `GET /api/health` | No | A simple health check |
 | `POST /api/mcp` | Key | The MCP server described below |
 
-The site also uses `/api/auth/*` for sign-up, sign-in and account deletion, `/api/sources/*` for the Add a source form and `/api/teaser` for the blurred cards that signed-out visitors see.
+Signed-out visitors see the newest few roles on each feed and the counts in the page header, and the saved roles, resume match, market trends, source directory and refresh activity open once they sign in. The site also uses `/api/auth/*` for sign-up, sign-in and account deletion, `/api/sources/*` for the Add a source form and `/api/teaser` for the blurred cards that signed-out visitors see.
 
 ## MCP server
 

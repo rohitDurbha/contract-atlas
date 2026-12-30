@@ -2,26 +2,25 @@ import { useEffect, useState } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
 import { CheckCircle2, Loader2, X, XCircle } from 'lucide-react';
 import { SPRING } from './shell';
+import { useAuth } from './auth';
+import { SOURCE_REQUESTS_EVENT as EVENT, readSourceRequests as read, writeSourceRequests as write, type SourceRequest as Watch } from './sourceRequests';
 
 // Follows a source someone asked to add and tells them how it went, in a
 // small glass pop-up, wherever they are on the site. Requests are kept in this
-// browser only, by their random id.
-interface Watch { id: string; label: string; state: 'waiting' | 'running' | 'added' | 'failed'; message: string; seen?: boolean }
-const KEY = 'nautilus-source-requests';
-const EVENT = 'nautilus:source-watch';
-const read = (): Watch[] => { try { const v = JSON.parse(localStorage.getItem(KEY) ?? '[]'); return Array.isArray(v) ? v : []; } catch { return []; } };
-const write = (list: Watch[]) => { try { localStorage.setItem(KEY, JSON.stringify(list.slice(-5))); } catch { /* not kept */ } window.dispatchEvent(new Event(EVENT)); };
+// browser only, by their random id, and only a signed-in visitor sees them.
 
 export function watchSource(id: string, label: string, message: string) {
   write([...read().filter(w => w.id !== id), { id, label, state: 'waiting', message }]);
 }
 
 export function SourceWatcher() {
+  const auth = useAuth();
+  const hidden = !auth.ready || auth.locked;
   const [list, setList] = useState<Watch[]>(read);
   useEffect(() => { const on = () => setList(read()); window.addEventListener(EVENT, on); window.addEventListener('storage', on); return () => { window.removeEventListener(EVENT, on); window.removeEventListener('storage', on); }; }, []);
   const pending = list.filter(w => w.state === 'waiting' || w.state === 'running');
   useEffect(() => {
-    if (!pending.length) return;
+    if (hidden || !pending.length) return;
     let stop = false;
     const tick = async () => {
       for (const w of pending) {
@@ -37,8 +36,8 @@ export function SourceWatcher() {
     const id = window.setInterval(tick, 15_000);
     return () => { stop = true; window.clearInterval(id); };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [pending.map(p => p.id).join()]);
-  const shown = list.filter(w => !w.seen);
+  }, [hidden, pending.map(p => p.id).join()]);
+  const shown = hidden ? [] : list.filter(w => !w.seen);
   const dismiss = (id: string) => write(read().map(x => (x.id === id ? { ...x, seen: true } : x)).filter(x => !(x.seen && (x.state === 'added' || x.state === 'failed'))));
   return (
     <div className="source-toasts" aria-live="polite">

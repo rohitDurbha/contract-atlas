@@ -1,5 +1,8 @@
 // What a visitor who is not signed in may see. Every route that returns roles
-// needs a signed-in session once accounts are switched on. The teaser route
+// needs a signed-in session once accounts are switched on, and so do the tools
+// built on them: the source directory, refresh history, market trends and the
+// weekly market note. The counts in /api/overview stay open for the page
+// header. The teaser route
 // gives the newest few roles of each page in full, then more cards with only
 // the company, place, kind and time, and never the title or link of those.
 import { readFileSync, statSync } from 'node:fs';
@@ -9,7 +12,7 @@ import { jobFeed } from './db.js';
 import { startupCompanies, startupJobs } from './startups/collect.js';
 import { payText } from '../src/payLabel.js';
 
-export const PROTECTED = [/^\/api\/jobs(\/|$)/, /^\/api\/startups\/(jobs|companies|described)$/, /^\/api\/fulltime(\/described)?$/, /^\/api\/role-vectors$/];
+export const PROTECTED = [/^\/api\/jobs(\/|$)/, /^\/api\/startups\/(jobs|companies|described)$/, /^\/api\/fulltime(\/described)?$/, /^\/api\/role-vectors$/, /^\/api\/(sources|runs|trends|market-summary)$/];
 export const isProtected = (path: string) => PROTECTED.some(r => r.test(path));
 
 // The Full-time snapshot is written by its workflow beside the database and

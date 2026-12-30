@@ -161,7 +161,12 @@ describe('admins', () => {
 describe('what needs signing in', () => {
   it('covers every route that returns roles', () => {
     for (const p of ['/api/jobs', '/api/jobs/abc', '/api/startups/jobs', '/api/startups/companies', '/api/fulltime', '/api/role-vectors']) expect(isProtected(p)).toBe(true);
-    for (const p of ['/api/overview', '/api/startups/overview', '/api/teaser', '/api/auth/me', '/api/trends']) expect(isProtected(p)).toBe(false);
+    for (const p of ['/api/overview', '/api/startups/overview', '/api/teaser', '/api/auth/me', '/api/health']) expect(isProtected(p)).toBe(false);
+  });
+
+  it('covers the tools built on the roles, and leaves the Add a source steps to their own checks', () => {
+    for (const p of ['/api/sources', '/api/runs', '/api/trends', '/api/market-summary']) expect(isProtected(p)).toBe(true);
+    for (const p of ['/api/sources/check', '/api/sources/add', '/api/sources/status', '/api/sources/submit']) expect(isProtected(p)).toBe(false);
   });
 });
 
