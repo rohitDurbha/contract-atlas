@@ -1,5 +1,5 @@
 {
- "updatedAt": "2026-12-30T06:36:56.531Z",
+ "updatedAt": "2026-12-30T06:52:50.414Z",
  "discoveredAt": "2026-12-27T23:43:41.542Z",
  "boards": [
   {
@@ -3844,7 +3844,8 @@
   },
   {
    "ats": "ashby",
-   "slug": "sfdata"
+   "slug": "sfdata",
+   "company": "San Francisco Data"
   },
   {
    "ats": "ashby",
@@ -10269,7 +10270,8 @@
   },
   {
    "ats": "greenhouse",
-   "slug": "excella"
+   "slug": "excella",
+   "company": "Excella"
   },
   {
    "ats": "greenhouse",
@@ -16905,7 +16907,8 @@
   },
   {
    "ats": "greenhouse",
-   "slug": "prophero"
+   "slug": "prophero",
+   "misses": 1
   },
   {
    "ats": "greenhouse",
@@ -17954,7 +17957,8 @@
   },
   {
    "ats": "greenhouse",
-   "slug": "sandstonecarealexandria"
+   "slug": "sandstonecarealexandria",
+   "company": "Sandstone Care - Alexandria, Virginia"
   },
   {
    "ats": "greenhouse",
@@ -20159,7 +20163,8 @@
   {
    "ats": "greenhouse",
    "slug": "tribalscale",
-   "company": "TribalScale"
+   "company": "TribalScale",
+   "misses": 1
   },
   {
    "ats": "greenhouse",
@@ -21974,7 +21979,8 @@
   },
   {
    "ats": "lever",
-   "slug": "connext-network"
+   "slug": "connext-network",
+   "misses": 1
   },
   {
    "ats": "lever",
