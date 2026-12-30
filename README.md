@@ -176,7 +176,7 @@ The site runs entirely on free plans. The workflow stops if the repository becom
 3. Allow GitHub Actions to write repository contents so it can commit each new snapshot.
 4. Optionally store `GROQ_API_KEY` or `GEMINI_API_KEY` as a GitHub Actions secret to turn on the LLM enrichment described below.
 
-To turn on the reliable two hour schedule, deploy the dispatcher to the Cloudflare Workers free plan. Every two hours it starts the Full-time workflow, which then always starts the refresh, so all three feeds refresh together and the site is published once. The runs at 00, 08 and 16 UTC read all of the Full-time boards. The other runs read only the boards that posted a matching role in the last week, which keeps the requests to Ashby, Greenhouse and Lever close to what three full runs a day would send.
+To turn on the reliable two hour schedule, deploy the dispatcher to the Cloudflare Workers free plan. Every two hours it starts the Full-time workflow, which then always starts the refresh, so all three feeds refresh together and the site is published once. Every run reads all of the Full-time boards, so a new role shows up within one cycle wherever it was posted. The collector reads Greenhouse gently and waits as long as a board asks before trying again, which keeps twelve runs a day polite to Ashby, Greenhouse and Lever. A manual run can pick the lighter hot sweep from the workflow's sweep input, which reads only the boards that posted a matching role in the last week.
 
 1. Create a fine-grained GitHub token for this repository only, with read and write access to Actions.
 2. Run `npx wrangler login` and then `npx wrangler deploy --config dispatcher/wrangler.jsonc` from the repository root.

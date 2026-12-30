@@ -8,7 +8,6 @@
     "REPOSITORY": "rohitDurbha/contract-atlas",
     "WORKFLOW": "fulltime.yml",
     "REFRESH_WORKFLOW": "refresh.yml",
-    "BRANCH": "main",
-    "FULL_SWEEP_HOURS": "0,8,16"
+    "BRANCH": "main"
   }
 }

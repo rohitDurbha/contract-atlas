@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import worker, { sweepFor } from '../dispatcher/worker.js';
+import worker from '../dispatcher/worker.js';
 
 const env = {
   GITHUB_TOKEN: 'test-token',
@@ -8,7 +8,6 @@ const env = {
   WORKFLOW: 'fulltime.yml',
   REFRESH_WORKFLOW: 'refresh.yml',
   BRANCH: 'main',
-  FULL_SWEEP_HOURS: '0,8,16',
 };
 
 function mockFetch(response: Response) {
@@ -29,14 +28,14 @@ afterEach(() => {
 });
 
 describe('dispatcher scheduled trigger', () => {
-  it('asks GitHub to start the Full-time workflow with a hot sweep between full sweeps', async () => {
+  it('asks GitHub to start the Full-time workflow with a full sweep', async () => {
     const fetchMock = mockFetch(new Response(null, { status: 204 }));
     await runScheduled();
     expect(fetchMock).toHaveBeenCalledTimes(1);
     const [url, init] = fetchMock.mock.calls[0];
     expect(url).toBe('https://api.github.com/repos/owner/contract-atlas/actions/workflows/fulltime.yml/dispatches');
     expect(init?.method).toBe('POST');
-    expect(JSON.parse(String(init?.body))).toEqual({ ref: 'main', inputs: { sweep: 'hot' } });
+    expect(JSON.parse(String(init?.body))).toEqual({ ref: 'main', inputs: { sweep: 'full' } });
     const headers = init?.headers as Record<string, string>;
     expect(headers.Authorization).toBe('Bearer test-token');
     expect(headers.Accept).toBe('application/vnd.github+json');
@@ -44,16 +43,12 @@ describe('dispatcher scheduled trigger', () => {
     expect(headers['X-GitHub-Api-Version']).toBe('2022-11-28');
   });
 
-  it('asks for a full sweep at the full sweep hours', async () => {
-    const fetchMock = mockFetch(new Response(null, { status: 204 }));
-    await runScheduled(Date.parse('2026-12-02T16:07:00Z'));
-    expect(JSON.parse(String(fetchMock.mock.calls[0][1]?.body))).toEqual({ ref: 'main', inputs: { sweep: 'full' } });
-  });
-
-  it('picks the sweep by UTC hour', () => {
-    expect([0, 2, 8, 10, 16, 22].map(h => sweepFor(Date.UTC(2026, 11, 2, h, 7), env))).toEqual(['full', 'hot', 'full', 'hot', 'full', 'hot']);
-    expect(sweepFor(Date.UTC(2026, 11, 2, 4, 7), {})).toBe('hot');
-    expect(sweepFor(Date.UTC(2026, 11, 2, 4, 7), { FULL_SWEEP_HOURS: '4' })).toBe('full');
+  it('asks for a full sweep at every hour of the day', async () => {
+    for (const hour of [0, 3, 8, 13, 22]) {
+      const fetchMock = mockFetch(new Response(null, { status: 204 }));
+      await runScheduled(Date.UTC(2026, 11, 2, hour, 7));
+      expect(JSON.parse(String(fetchMock.mock.calls[0][1]?.body))).toEqual({ ref: 'main', inputs: { sweep: 'full' } });
+    }
   });
 
   it('fails the cron run with the GitHub status and message when the dispatch is refused', async () => {
@@ -110,7 +105,7 @@ describe('dispatcher config', () => {
     expect(config.vars.BRANCH).toBe('main');
     expect(config.vars.WORKFLOW).toBe('fulltime.yml');
     expect(config.vars.REFRESH_WORKFLOW).toBe('refresh.yml');
-    expect(config.vars.FULL_SWEEP_HOURS).toBe('0,8,16');
+    expect(config.vars.FULL_SWEEP_HOURS).toBeUndefined();
   });
 
   it('targets a workflow that takes the sweep and always starts the refresh', () => {

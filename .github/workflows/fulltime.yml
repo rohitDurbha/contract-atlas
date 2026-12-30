@@ -4,9 +4,9 @@ name: Full-time roles
 # rebuilt from Common Crawl's public URL index once a month, or on demand.
 #
 # The Cloudflare dispatcher in dispatcher/ starts this workflow every two
-# hours. Three of those runs a day read every board (full sweep) and the rest
-# read only the boards with a matching role (hot sweep). Each run then starts
-# the refresh, which collects the other feeds and publishes the site once.
+# hours, and every run reads every board. Each run then starts the refresh,
+# which collects the other feeds and publishes the site once. A manual run can
+# choose the lighter hot sweep, which reads only boards with a matching role.
 on:
   schedule:
     # Backup for the dispatcher, at a minute few other jobs use. It is skipped

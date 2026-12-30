@@ -8,16 +8,17 @@
 // startup roles and publishes the site once. All three feeds therefore
 // refresh every two hours.
 //
-// Three runs a day read all of the about 4,800 Full-time boards (a full
-// sweep). The others read only the boards that have posted a matching role in
-// the last week (a hot sweep), which keeps the requests to those job boards
-// low. The worker uses a few milliseconds of CPU, well inside the free plan.
+// Every run reads all of the about 4,800 Full-time boards, so a new role
+// reaches the site within one cycle wherever it is posted. The collector reads
+// Greenhouse gently and waits as long as a board asks, which keeps twelve runs
+// a day polite. The worker uses a few milliseconds of CPU, well inside the
+// free plan.
 //
 // Secrets (set with `npx wrangler secret put GITHUB_TOKEN`):
 //   GITHUB_TOKEN  fine-grained token with Actions read and write on this repo
 export default {
   async scheduled(event, env, ctx) {
-    ctx.waitUntil(dispatch(env, sweepFor(event?.scheduledTime ?? Date.now(), env)));
+    ctx.waitUntil(dispatch(env));
   },
   // GET /status reports the latest run of both workflows, to check by hand.
   async fetch(request, env) {
@@ -36,16 +37,10 @@ export default {
   },
 };
 
-/** A full sweep at the listed UTC hours, a hot sweep the rest of the time. */
-export function sweepFor(time, env) {
-  const hours = String(env.FULL_SWEEP_HOURS ?? '0,8,16').split(',').map(Number);
-  return hours.includes(new Date(time).getUTCHours()) ? 'full' : 'hot';
-}
-
-async function dispatch(env, sweep) {
+async function dispatch(env) {
   const response = await github(env, `actions/workflows/${env.WORKFLOW}/dispatches`, {
     method: 'POST',
-    body: JSON.stringify({ ref: env.BRANCH, inputs: { sweep } }),
+    body: JSON.stringify({ ref: env.BRANCH, inputs: { sweep: 'full' } }),
   });
   if (response.status !== 204) throw new Error(`Workflow dispatch failed with HTTP ${response.status}: ${await response.text()}`);
 }
