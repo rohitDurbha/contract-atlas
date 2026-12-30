@@ -211,5 +211,15 @@
     "ats": "ashby",
     "board": "satispay",
     "addedAt": "2026-12-30T20:31:52.148Z"
+  },
+  {
+    "id": "openpayd",
+    "company": "OpenPayd",
+    "provider": "Board",
+    "url": "https://jobs.lever.co/OpenPayd",
+    "country": "US",
+    "ats": "lever",
+    "board": "OpenPayd",
+    "addedAt": "2026-12-30T20:41:13.284Z"
   }
 ]
