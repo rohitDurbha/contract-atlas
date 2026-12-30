@@ -1,5 +1,5 @@
 {
- "updatedAt": "2026-12-30T22:08:29.102Z",
+ "updatedAt": "2026-12-30T23:08:30.332Z",
  "discoveredAt": "2026-12-27T23:43:41.542Z",
  "boards": [
   {
@@ -18202,7 +18202,8 @@
   },
   {
    "ats": "greenhouse",
-   "slug": "sensei"
+   "slug": "sensei",
+   "company": "Sensei Wellness Holdings Inc.,"
   },
   {
    "ats": "greenhouse",
@@ -22342,12 +22343,6 @@
   {
    "ats": "lever",
    "slug": "oneimpression"
-  },
-  {
-   "ats": "lever",
-   "slug": "openpayd",
-   "company": "OpenPayd",
-   "misses": 2
   },
   {
    "ats": "lever",
