@@ -1,5 +1,5 @@
 {
- "updatedAt": "2026-12-29T22:50:26.655Z",
+ "updatedAt": "2026-12-30T06:36:56.531Z",
  "discoveredAt": "2026-12-27T23:43:41.542Z",
  "boards": [
   {
@@ -2215,6 +2215,11 @@
    "ats": "ashby",
    "slug": "keenable",
    "company": "Keenable"
+  },
+  {
+   "ats": "ashby",
+   "slug": "kepora",
+   "company": "Kepora"
   },
   {
    "ats": "ashby",
@@ -22556,6 +22561,11 @@
    "ats": "lever",
    "slug": "teamsnap",
    "company": "TeamSnap"
+  },
+  {
+   "ats": "lever",
+   "slug": "tenna",
+   "company": "Tenna"
   },
   {
    "ats": "lever",
