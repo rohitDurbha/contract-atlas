@@ -1,5 +1,5 @@
 {
- "updatedAt": "2026-12-30T17:17:00.058Z",
+ "updatedAt": "2026-12-30T19:26:00.737Z",
  "discoveredAt": "2026-12-27T23:43:41.542Z",
  "boards": [
   {
@@ -16463,7 +16463,8 @@
   },
   {
    "ats": "greenhouse",
-   "slug": "pingcap"
+   "slug": "pingcap",
+   "company": "TiDB"
   },
   {
    "ats": "greenhouse",
@@ -17367,7 +17368,7 @@
   {
    "ats": "greenhouse",
    "slug": "relationalai",
-   "misses": 1
+   "misses": 2
   },
   {
    "ats": "greenhouse",
@@ -17438,7 +17439,7 @@
   {
    "ats": "greenhouse",
    "slug": "remotewoman",
-   "misses": 1
+   "misses": 2
   },
   {
    "ats": "greenhouse",
