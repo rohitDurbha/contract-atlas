@@ -5,7 +5,7 @@
 import { appendFile, readFile, writeFile } from 'node:fs/promises';
 import { createSafeGet } from '../server/safe-fetch';
 import { SOURCES } from '../server/sources';
-import { probeSource, type ProbeReport } from '../server/source-probe';
+import { fulltimeBoards, probeSource, type ProbeReport } from '../server/source-probe';
 import { investigate, type InvestigateResult } from '../server/investigator';
 import { FreeAi } from '../server/free-ai';
 import { createRecipeSend } from '../server/recipe';
@@ -110,7 +110,7 @@ async function main() {
   if (repairId) return await repair(repairId, dryRun);
   if (!url) { console.error('Give the link to check, for example: npm run add-source -- https://jobs.ashbyhq.com/acme'); process.exit(1); }
 
-  const report = await probeSource({ url, company, country }, { get: createSafeGet(), existing: SOURCES });
+  const report = await probeSource({ url, company, country }, { get: createSafeGet(), existing: SOURCES, boardsInUse: fulltimeBoards() });
   console.log(JSON.stringify({ ok: report.ok, message: report.message, source: report.source, api: report.api, totalRoles: report.totalRoles, contractRoles: report.contractRoles, describedRoles: report.describedRoles, checks: report.checks }, null, 2));
   if (process.env.GITHUB_STEP_SUMMARY) await appendFile(process.env.GITHUB_STEP_SUMMARY, reportMarkdown(report));
   if (report.ok && report.source) {

@@ -11,7 +11,7 @@
 import { createHash, randomBytes, timingSafeEqual } from 'node:crypto';
 import { createSafeGet } from './safe-fetch.js';
 import { SOURCES } from './sources.js';
-import { linkProblem, probeSource, type ProbeReport } from './source-probe.js';
+import { fulltimeBoards, linkProblem, probeSource, type ProbeDeps, type ProbeReport } from './source-probe.js';
 import type { Get } from './startups/boards.js';
 
 export interface SubmitEnv {
@@ -28,6 +28,8 @@ export interface SubmitDeps {
   fetch?: typeof fetch;
   /** Milliseconds the link check may take before it gives up. */
   deadlineMs?: number;
+  /** The Full-time boards to treat as already read; tests pass their own. */
+  boardsInUse?: ProbeDeps['boardsInUse'];
   now?: () => number;
 }
 export const SUBMIT_PATHS = ['/api/sources/check', '/api/sources/add', '/api/sources/submit', '/api/sources/status'];
@@ -119,7 +121,7 @@ export function createSourceSubmitHandler(deps: SubmitDeps) {
       const deadline = deps.deadlineMs ?? 25_000;
       let timer: ReturnType<typeof setTimeout> | undefined;
       const timeout = new Promise<null>(resolve => { timer = setTimeout(() => resolve(null), deadline); });
-      const report = await Promise.race([probeSource({ url, company, country }, { get, existing: SOURCES }), timeout]).finally(() => clearTimeout(timer));
+      const report = await Promise.race([probeSource({ url, company, country }, { get, existing: SOURCES, boardsInUse: deps.boardsInUse ?? fulltimeBoards() }), timeout]).finally(() => clearTimeout(timer));
       if (!report) return json({ error: `The check took longer than ${Math.round(deadline / 1000)} seconds. Start the Add source workflow instead, which has more time.` }, 504);
       return json(report satisfies ProbeReport);
     }

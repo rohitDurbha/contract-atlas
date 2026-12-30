@@ -149,7 +149,8 @@ describe('checking a WordPress job board link', () => {
     const { get } = site(() => envelope([row(1)], 1, 1), { [page]: html, 'https://staffco.com/robots.txt': '' });
     const r = await probeSource({ url: 'https://staffco.com/jobs/other-search/' }, { get: async url => get(url === 'https://staffco.com/jobs/other-search/' ? page : url), now, existing: [...SOURCES, source] });
     expect(r.ok).toBe(false);
-    expect(r.message).toBe('StaffCo is already in the source directory.');
+    // Another page on the same site is caught before anything is fetched.
+    expect(r.message).toBe('StaffCo is already in the source directory, read from another page on the same site.');
   });
 });
 

@@ -1,6 +1,7 @@
 // Checks a link someone wants to add as a source. It works out which public
 // listing the link leads to, reads it once, parses every role the way the
 // refresh would, and reports whether the source can join the feed.
+import { readFileSync } from 'node:fs';
 import { load } from 'cheerio/slim';
 import type { Job } from '../src/types.js';
 import { collectSource, jobDetailLinks, parseJSONLD, robotsAllowed, describeError, type Collection } from './adapters.js';
@@ -39,6 +40,9 @@ export interface ProbeDeps {
   get: Get;
   now?: string;
   existing: SourceConfig[];
+  /** Ashby, Greenhouse and Lever boards the Full-time collector already reads.
+   * Their contract roles already reach the contract feed through Job boards. */
+  boardsInUse?: { ats: string; slug: string; company?: string }[];
   /** Reads a source of a built-in provider. Defaults to the refresh's own collector. */
   collect?: (source: SourceConfig, now: string) => Promise<Collection>;
 }
@@ -75,6 +79,13 @@ function uniqueId(base: string, existing: SourceConfig[]): string {
 }
 function titleCase(slug: string): string {
   return slug.replace(/[-_.]+/g, ' ').replace(/\b[a-z]/g, c => c.toUpperCase()).trim();
+}
+// Hosts that serve many companies' boards side by side, where another page
+// is usually another company. The same-site rule leaves these alone.
+const SHARED_HOST = /(^|\.)(jobvite\.com|smartrecruiters\.com|paylocity\.com|ultipro\.com|adp\.com|dayforcehcm\.com|taleo\.net|oraclecloud\.com|successfactors\.(com|eu)|myworkdayjobs\.com|myworkdaysite\.com|applytojob\.com|breezy\.hr|jazzhr\.com|bamboohr\.com|wellfound\.com|linkedin\.com|indeed\.com|dover\.com|magnitglobal\.com|recruitee\.com|workable\.com|ashbyhq\.com|greenhouse\.io|lever\.co|rippling\.com|gem\.com|teamtailor\.com|comeet\.(com|co)|manatal\.com|notion\.site|github\.io|google\.com)$/i;
+function sameSite(a: string, b: string): boolean {
+  try { return new URL(a).hostname.replace(/^www\./, '').toLowerCase() === new URL(b).hostname.replace(/^www\./, '').toLowerCase(); }
+  catch { return false; }
 }
 function samePage(a: string, b: string): boolean {
   try {
@@ -129,6 +140,12 @@ function pageName(html: string): string | null {
   return (site && brandName(site)) || brandName($('title').first().text()) || null;
 }
 
+/** The boards the Full-time collector reads, from its list in the repo. Empty if the list is missing. */
+export function fulltimeBoards(path = 'data/fulltime-boards.json'): NonNullable<ProbeDeps['boardsInUse']> {
+  try { return (JSON.parse(readFileSync(path, 'utf8')) as { boards?: { ats: string; slug: string; company?: string }[] }).boards ?? []; }
+  catch { return []; }
+}
+
 /** Checks one link and reports whether it can be added. Never throws. */
 export async function probeSource(input: ProbeInput, deps: ProbeDeps): Promise<ProbeReport> {
   const now = deps.now ?? new Date().toISOString();
@@ -146,6 +163,15 @@ export async function probeSource(input: ProbeInput, deps: ProbeDeps): Promise<P
   if (duplicate) {
     checks.push({ name: 'Not already a source', ok: false, detail: `${duplicate.company} already uses this link.` });
     return report({ message: `${duplicate.company} is already in the source directory.` });
+  }
+  // Another page on a company's own careers site is the same source. Shared
+  // board hosts and staffing portals are left to the board checks below.
+  if (!knownProvider(url) && !boardsInHtml(url.href).length && !SHARED_HOST.test(url.hostname)) {
+    const site = deps.existing.find(s => sameSite(s.url, url.href) && !boardsInHtml(s.url).length);
+    if (site) {
+      checks.push({ name: 'Not already a source', ok: false, detail: `${site.company} already reads roles from ${url.hostname.replace(/^www\./, '')}.` });
+      return report({ message: `${site.company} is already in the source directory, read from another page on the same site.` });
+    }
   }
 
   try {
@@ -216,6 +242,12 @@ async function probeBoards(input: ProbeInput, url: URL, boards: Board[], via: st
   if (existing) {
     checks.push({ name: 'Not already a source', ok: false, detail: `${existing.company} already reads this ${ATS_NAMES[existing.ats!]} board.` });
     return report({ message: `${existing.company} is already in the source directory.` });
+  }
+  const inUse = deps.boardsInUse?.find(f => boards.some(b => b.ats === f.ats && b.board.toLowerCase() === f.slug.toLowerCase()));
+  if (inUse) {
+    const name = inUse.company || input.company?.trim() || inUse.slug;
+    checks.push({ name: 'Not already a source', ok: false, detail: `Nautilus already reads this ${ATS_NAMES[inUse.ats as Ats]} board for the Full-time page, and its contract roles already show on Contract.` });
+    return report({ message: `${name} is already covered. Its ${ATS_NAMES[inUse.ats as Ats]} board feeds the Full-time page, and its contract roles already show on Contract.` });
   }
   const errors: string[] = [];
   let found: { board: Board; read: BoardRead } | null = null;

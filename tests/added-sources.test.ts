@@ -172,6 +172,27 @@ describe('checking a link', () => {
     expect(again.message).toBe('Acme is already in the source directory.');
   });
 
+  it('refuses a board the Full-time collector already reads, since its contract roles are already on Contract', async () => {
+    const boardsInUse = [{ ats: 'greenhouse', slug: 'acmecorp', company: 'Acme Corp' }];
+    const r = await probeSource({ url: 'https://job-boards.greenhouse.io/AcmeCorp' }, { get: web({}).get, now, existing: SOURCES, boardsInUse });
+    expect(r).toMatchObject({ ok: false, message: 'Acme Corp is already covered. Its Greenhouse board feeds the Full-time page, and its contract roles already show on Contract.' });
+    expect(r.checks.find(c => c.name === 'Not already a source')).toMatchObject({ ok: false });
+    // A careers page that embeds that board is caught the same way.
+    const page = '<html><title>Careers at Acme Corp</title><a href="https://boards.greenhouse.io/acmecorp">Open roles</a></html>';
+    const viaPage = await probeSource({ url: 'https://acme.example/careers' }, { get: web({ 'https://acme.example/careers': page, 'https://acme.example/robots.txt': '' }).get, now, existing: SOURCES, boardsInUse });
+    expect(viaPage.ok).toBe(false);
+    expect(viaPage.message).toMatch(/already covered/);
+  });
+
+  it('refuses another page on a careers site that is already a source, but not on shared board hosts', async () => {
+    const existing = [...SOURCES, { ...source(), id: 'umbrella', company: 'Umbrella', provider: 'Recipe' as const, url: 'https://umbrella.com/careers', ats: undefined, board: undefined }];
+    const r = await probeSource({ url: 'https://www.umbrella.com/jobs/search' }, { get: web({}).get, now, existing });
+    expect(r).toMatchObject({ ok: false, message: 'Umbrella is already in the source directory, read from another page on the same site.' });
+    const shared = [...SOURCES, { ...source(), id: 'initech', company: 'Initech', provider: 'Recipe' as const, url: 'https://jobs.jobvite.com/initech/jobs', ats: undefined, board: undefined }];
+    const other = await probeSource({ url: 'https://jobs.jobvite.com/hooli/jobs' }, { get: web({ 'https://jobs.jobvite.com/robots.txt': '' }).get, now, existing: shared });
+    expect(other.message).not.toMatch(/already in the source directory/);
+  });
+
   it('explains why a link fails', async () => {
     const disallowed = await probeSource({ url: 'https://umbrella.com/careers' }, { get: web({ 'https://umbrella.com/robots.txt': 'User-agent: *\nDisallow: /careers' }).get, now, existing: SOURCES });
     expect(disallowed.message).toBe('The site asks automated tools not to read this page, so it cannot be added.');
