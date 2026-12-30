@@ -1,5 +1,5 @@
 {
- "updatedAt": "2026-12-30T07:04:19.397Z",
+ "updatedAt": "2026-12-30T17:17:00.058Z",
  "discoveredAt": "2026-12-27T23:43:41.542Z",
  "boards": [
   {
@@ -10227,7 +10227,8 @@
   },
   {
    "ats": "greenhouse",
-   "slug": "everway"
+   "slug": "everway",
+   "company": "Everway"
   },
   {
    "ats": "greenhouse",
@@ -15237,7 +15238,8 @@
   },
   {
    "ats": "greenhouse",
-   "slug": "northwestadministratorsinc"
+   "slug": "northwestadministratorsinc",
+   "company": "Northwest Administrators, Inc."
   },
   {
    "ats": "greenhouse",
@@ -16912,11 +16914,6 @@
   },
   {
    "ats": "greenhouse",
-   "slug": "prophero",
-   "misses": 2
-  },
-  {
-   "ats": "greenhouse",
    "slug": "prophet",
    "company": "Prophet"
   },
@@ -17369,7 +17366,8 @@
   },
   {
    "ats": "greenhouse",
-   "slug": "relationalai"
+   "slug": "relationalai",
+   "misses": 1
   },
   {
    "ats": "greenhouse",
@@ -17439,7 +17437,8 @@
   },
   {
    "ats": "greenhouse",
-   "slug": "remotewoman"
+   "slug": "remotewoman",
+   "misses": 1
   },
   {
    "ats": "greenhouse",
@@ -20167,12 +20166,6 @@
   },
   {
    "ats": "greenhouse",
-   "slug": "tribalscale",
-   "company": "TribalScale",
-   "misses": 2
-  },
-  {
-   "ats": "greenhouse",
    "slug": "tripactions",
    "company": "Navan"
   },
@@ -21984,11 +21977,6 @@
   },
   {
    "ats": "lever",
-   "slug": "connext-network",
-   "misses": 2
-  },
-  {
-   "ats": "lever",
    "slug": "convelio",
    "company": "Convelio"
   },
@@ -22023,6 +22011,11 @@
    "ats": "lever",
    "slug": "disher",
    "company": "DISHER"
+  },
+  {
+   "ats": "lever",
+   "slug": "dnb",
+   "company": "Dun & Bradstreet"
   },
   {
    "ats": "lever",
