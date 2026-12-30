@@ -5,6 +5,7 @@
 .account-card h1{margin:4px 0 0;font-family:var(--serif);font-weight:400;font-size:30px;line-height:1.1;color:var(--deep);text-align:center}
 .account-card h2{margin:0;font-size:15px;color:var(--deep)}
 .account-lede{margin:0;font-size:13.5px;line-height:1.55;color:var(--muted);text-align:center}
+.account-admin{margin:0;padding:8px 14px;border-radius:16px;border:1px solid color-mix(in srgb,var(--accent) 35%,var(--glass-line));background:color-mix(in srgb,var(--accent) 10%,transparent);font-size:12.5px;line-height:1.5;color:var(--deep);text-align:center}
 .account-form{display:flex;flex-direction:column;gap:12px;margin-top:4px}
 .account-field{display:flex;flex-direction:column;gap:6px}
 .account-field>span{font-size:12px;font-weight:600;color:var(--deep);padding-left:4px}

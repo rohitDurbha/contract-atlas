@@ -24,6 +24,10 @@ export interface AuthEnv {
   UPSTASH_REDIS_REST_TOKEN?: string;
   /** Bearer token for GET /api/admin/stats. */
   STATS_TOKEN?: string;
+  /** Comma-separated emails of the site's admins, whose accounts skip the
+   * daily limits on checking and adding sources. Only their keyed
+   * fingerprints are kept in memory, the same way every account is stored. */
+  ADMIN_EMAILS?: string;
   /** Local development only: keep accounts in memory. */
   AUTH_DEV_MEMORY?: string;
 }
@@ -98,8 +102,10 @@ export interface Auth {
   user(request: Request): string | null;
   /** The account behind an MCP connection key, or null. */
   mcpUser(request: Request): Promise<string | null>;
-  /** Counts one more of something per account per day; false once the limit is reached. */
+  /** Counts one more of something per account per day; false once the limit is reached. Admins always pass. */
   allow(user: string, what: string, perDay: number): Promise<boolean>;
+  /** Whether a signed-in account is one of the site's admins. */
+  isAdmin(user: string | null): boolean;
   /** Answers the account routes, or returns null for any other path. */
   handle(request: Request): Promise<Response | null>;
 }
@@ -115,6 +121,8 @@ export function createAuth(env: AuthEnv, options: { store?: Store; now?: () => n
   const mac = (purpose: string, value: string) => createHmac('sha256', key(purpose)).update(value).digest('base64url');
   const fingerprint = (email: string) => mac('email', email).slice(0, 32);
   const sameMac = (a: string, b: string) => a.length === b.length && timingSafeEqual(Buffer.from(a), Buffer.from(b));
+  const admins = new Set(secret ? (env.ADMIN_EMAILS ?? '').split(',').map(e => e.trim()).filter(e => !emailProblem(e)).map(e => fingerprint(normalizeEmail(e))) : []);
+  const isAdmin = (u: string | null) => !!u && enabled && admins.has(u);
 
   const sign = (purpose: string, payload: object) => { const body = b64(JSON.stringify(payload)); return `${body}.${mac(purpose, body)}`; };
   const read = (purpose: string, value: string): Record<string, unknown> | null => {
@@ -162,7 +170,10 @@ export function createAuth(env: AuthEnv, options: { store?: Store; now?: () => n
 
   async function handle(request: Request): Promise<Response | null> {
     const path = new URL(request.url).pathname;
-    if (path === '/api/auth/me') return json({ enabled, signedIn: !!user(request) });
+    if (path === '/api/auth/me') {
+      const u = user(request);
+      return json(isAdmin(u) ? { enabled, signedIn: true, admin: true } : { enabled, signedIn: !!u });
+    }
     if (path === '/api/visit') {
       if (request.method !== 'POST') return json({ error: 'Use POST.' }, 405);
       if (enabled) await store!.run([['INCR', 'visits:total'], ['INCR', `visits:d:${day()}`], ['EXPIRE', `visits:d:${day()}`, 400 * 86_400, 'NX']]).catch(() => undefined);
@@ -232,9 +243,9 @@ export function createAuth(env: AuthEnv, options: { store?: Store; now?: () => n
   }
 
   async function allow(u: string, what: string, perDay: number): Promise<boolean> {
-    if (!enabled) return true;
+    if (!enabled || isAdmin(u)) return true;
     return !(await limited(`${what}:${u}:${day()}`, perDay, 86_400));
   }
 
-  return { enabled, user, mcpUser, allow, handle };
+  return { enabled, user, mcpUser, allow, isAdmin, handle };
 }

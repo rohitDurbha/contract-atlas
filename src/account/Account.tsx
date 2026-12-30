@@ -96,6 +96,7 @@ export default function Account() {
           <h1>Your account</h1>
           {!auth.signedIn && !done ? <><p className="account-lede">You are signed out.</p><button className="view-pill" onClick={() => go('login')}>Sign in</button></> : done ? <p className="account-lede">{done}</p> : <>
             <p className="account-lede">You are signed in on this browser. Signing out removes the session from this browser only.</p>
+            {auth.admin && <p className="account-admin">This is an admin account, so you can check and add as many sources as you like each day.</p>}
             <GlassButton size="sm" onClick={async () => { await signOut(); void navigate('/'); }}>Sign out</GlassButton>
             <form className="account-form account-delete" onSubmit={remove} noValidate>
               <h2>Delete your account</h2>

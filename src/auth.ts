@@ -4,7 +4,7 @@ import { queryClient } from './prefetch';
 // Who is signed in, as far as the page needs to know: whether accounts are on
 // and whether this browser holds a session. The session itself lives in an
 // HttpOnly cookie that scripts on the page cannot read.
-export interface AuthState { enabled: boolean; signedIn: boolean }
+export interface AuthState { enabled: boolean; signedIn: boolean; admin?: boolean }
 export const authQuery = {
   queryKey: ['auth'],
   queryFn: async (): Promise<AuthState> => {
@@ -17,7 +17,7 @@ export const authQuery = {
 export function useAuth() {
   const q = useQuery(authQuery);
   const locked = !!q.data?.enabled && !q.data.signedIn;
-  return { ready: q.isSuccess, enabled: !!q.data?.enabled, signedIn: !!q.data?.signedIn, locked };
+  return { ready: q.isSuccess, enabled: !!q.data?.enabled, signedIn: !!q.data?.signedIn, admin: !!q.data?.admin, locked };
 }
 
 export async function authPost<T = Record<string, unknown>>(path: string, body: Record<string, unknown> = {}): Promise<T> {

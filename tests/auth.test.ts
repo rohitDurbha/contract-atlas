@@ -117,6 +117,47 @@ describe('accounts', () => {
   });
 });
 
+describe('admins', () => {
+  const signUp = async (auth: ReturnType<typeof createAuth>, email: string) => {
+    const r = (await auth.handle(post('/api/auth/signup', { name: 'Ada Lovelace', email, password: GOOD })))!;
+    return new Request(`${ORIGIN}/api/auth/me`, { headers: { cookie: cookieOf(r) } });
+  };
+
+  it('lets admin accounts past the daily limits and holds everyone else to them', async () => {
+    const auth = createAuth({ AUTH_SECRET: SECRET, ADMIN_EMAILS: ' Ada@Example.com , not-an-email' }, { store: memoryStore(), cost: 10 });
+    const admin = auth.user(await signUp(auth, 'ada@example.com'))!;
+    const other = auth.user(await signUp(auth, 'grace@example.com'))!;
+    expect(auth.isAdmin(admin)).toBe(true);
+    expect(auth.isAdmin(other)).toBe(false);
+    expect(auth.isAdmin(null)).toBe(false);
+    for (let i = 0; i < 12; i++) expect(await auth.allow(admin, 'source-add', 5)).toBe(true);
+    const others = [];
+    for (let i = 0; i < 6; i++) others.push(await auth.allow(other, 'source-add', 5));
+    expect(others).toEqual([true, true, true, true, true, false]);
+  });
+
+  it('tells only the admin about admin status, and keeps no admin email in the store', async () => {
+    const store = memoryStore();
+    const auth = createAuth({ AUTH_SECRET: SECRET, ADMIN_EMAILS: 'ada@example.com' }, { store, cost: 10 });
+    const adminReq = await signUp(auth, 'ada@example.com'), otherReq = await signUp(auth, 'grace@example.com');
+    const adminMe = await (await auth.handle(adminReq))!.json();
+    const otherMe = await (await auth.handle(otherReq))!.json();
+    expect(adminMe).toEqual({ enabled: true, signedIn: true, admin: true });
+    expect(otherMe).toEqual({ enabled: true, signedIn: true });
+    const signedOut = await (await auth.handle(new Request(`${ORIGIN}/api/auth/me`)))!.json();
+    expect(signedOut).toEqual({ enabled: true, signedIn: false });
+    const keys = [auth.user(adminReq), auth.user(otherReq)];
+    expect(keys.every(k => typeof k === 'string')).toBe(true);
+    expect(JSON.stringify(await store.run(keys.map(k => ['HGET', 'users', k!])))).not.toMatch(/ada|grace|example/i);
+  });
+
+  it('has no admins without the setting or the secret', async () => {
+    const auth = createAuth({ AUTH_SECRET: SECRET }, { store: memoryStore(), cost: 10 });
+    expect(auth.isAdmin(auth.user(await signUp(auth, 'ada@example.com')))).toBe(false);
+    expect(createAuth({ ADMIN_EMAILS: 'ada@example.com' }).isAdmin('anything')).toBe(false);
+  });
+});
+
 describe('what needs signing in', () => {
   it('covers every route that returns roles', () => {
     for (const p of ['/api/jobs', '/api/jobs/abc', '/api/startups/jobs', '/api/startups/companies', '/api/fulltime', '/api/role-vectors']) expect(isProtected(p)).toBe(true);

@@ -57,7 +57,7 @@ The Market trends page at `/trends` charts weekly posting volume, the most reque
 
 ### Add a source
 
-Anyone who is signed in can add a job board from the Sources page by pasting a link, up to five a day. The checker recognises the portals and boards Nautilus already reads, follows board links from careers pages, reads WP Job Manager sites and schema.org job data, and shows sample roles before anything is saved. It refuses a board that the site already reads in any form, including boards the Full-time feed covers. When no built-in reader fits, an investigator opens the page in a headless browser and asks a free model to write a small recipe. Nautilus then runs that recipe for real and saves the source only when its roles check out. The same checks are also available as the Add source workflow in the Actions tab.
+Anyone who is signed in can add a job board from the Sources page by pasting a link, up to five a day, and admin accounts have no daily limit. The checker recognises the portals and boards Nautilus already reads, follows board links from careers pages, reads WP Job Manager sites and schema.org job data, and shows sample roles before anything is saved. It refuses a board that the site already reads in any form, including boards the Full-time feed covers. When no built-in reader fits, an investigator opens the page in a headless browser and asks a free model to write a small recipe. Nautilus then runs that recipe for real and saves the source only when its roles check out. The same checks are also available as the Add source workflow in the Actions tab.
 
 ### Connect an AI agent
 
@@ -250,6 +250,7 @@ Without the model keys the refresh simply skips enrichment and the market note. 
 | `AUTH_SECRET` | Turns accounts on. Use a random string of at least 32 characters |
 | `KV_REST_API_URL`, `KV_REST_API_TOKEN` | Added for you when an Upstash for Redis database is connected in Vercel Storage |
 | `STATS_TOKEN` | Optional. Unlocks the account and visit counts at `/api/admin/stats` |
+| `ADMIN_EMAILS` | Optional. Comma-separated emails whose accounts can check and add sources with no daily limit. Only keyed fingerprints of them are kept, like every account |
 | `SOURCE_SUBMIT_PASSCODE` | Turns on the Add a source form behind a passcode you choose, for a site without accounts |
 | `GITHUB_DISPATCH_TOKEN` | A fine-grained token for this repository with Actions read and write, used to start the Add source workflow |
 
