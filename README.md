@@ -1,6 +1,6 @@
 # Nautilus
 
-Your job navigator. Nautilus (formerly Contract Atlas) is a searchable feed of technical contract roles collected from the public job boards that large companies use for their contingent workforce. It pulls listings from 43 portals across TalentNet, Magnit, KellyOCG, Raise, Insight Global, INSPYR and Tundra, cleans them up, and publishes a fresh snapshot every two hours.
+Your job navigator. Nautilus (formerly Contract Atlas) is a searchable feed of technical contract roles collected from the public job boards that large companies use for their contingent workforce. It pulls listings from 43 portals across TalentNet, Magnit, KellyOCG, Raise, Insight Global, INSPYR and Tundra, cleans them up, and publishes a fresh snapshot every hour.
 
 You can browse the live feed at **https://contract-atlas-amber.vercel.app**.
 
@@ -50,7 +50,7 @@ The refresh workflow in `.github/workflows/refresh.yml` collects every source, v
 
 The workflow runs in three situations.
 
-1. Every two hours, started by the Full-time workflow when it finishes. The Cloudflare dispatcher in `dispatcher/` starts that workflow on time, because GitHub often skips scheduled runs when it is busy.
+1. Every hour, started by the Full-time workflow when it finishes. The Cloudflare dispatcher in `dispatcher/` starts that workflow on time, because GitHub often skips scheduled runs when it is busy.
 2. On every push to `main` that changes code, so each fix is tested and goes live within a few minutes.
 3. By hand from the Actions tab whenever a manual refresh is needed.
 
@@ -176,12 +176,12 @@ The site runs entirely on free plans. The workflow stops if the repository becom
 3. Allow GitHub Actions to write repository contents so it can commit each new snapshot.
 4. Optionally store `GROQ_API_KEY` or `GEMINI_API_KEY` as a GitHub Actions secret to turn on the LLM enrichment described below.
 
-To turn on the reliable two hour schedule, deploy the dispatcher to the Cloudflare Workers free plan. Every two hours it starts the Full-time workflow, which then always starts the refresh, so all three feeds refresh together and the site is published once. Every run reads all of the Full-time boards, so a new role shows up within one cycle wherever it was posted. The collector reads Greenhouse gently and waits as long as a board asks before trying again, which keeps twelve runs a day polite to Ashby, Greenhouse and Lever. A manual run can pick the lighter hot sweep from the workflow's sweep input, which reads only the boards that posted a matching role in the last week.
+To turn on the reliable hourly schedule, deploy the dispatcher to the Cloudflare Workers free plan. Every hour it starts the Full-time workflow, which then always starts the refresh, so all three feeds refresh together and the site is published once. Every run reads all of the Full-time boards, so a new role shows up within one cycle wherever it was posted. The collector reads Greenhouse gently and waits as long as a board asks before trying again, which keeps twenty four runs a day polite to Ashby, Greenhouse and Lever. A manual run can pick the lighter hot sweep from the workflow's sweep input, which reads only the boards that posted a matching role in the last week.
 
 1. Create a fine-grained GitHub token for this repository only, with read and write access to Actions.
 2. Run `npx wrangler login` and then `npx wrangler deploy --config dispatcher/wrangler.jsonc` from the repository root.
 3. Run `npx wrangler secret put GITHUB_TOKEN --config dispatcher/wrangler.jsonc` and paste the token when it asks.
-4. After the next even hour, open the worker's `/status` page to confirm that both workflows show a recent `workflow_dispatch` run. When GitHub refuses the token, the page answers 502 with GitHub's status and message instead of saying no run exists.
+4. A few minutes after the next hour, open the worker's `/status` page to confirm that both workflows show a recent `workflow_dispatch` run. When GitHub refuses the token, the page answers 502 with GitHub's status and message instead of saying no run exists.
 
 The worker is covered by `tests/dispatcher.test.ts`, which checks the dispatch request, the error a refused dispatch throws, the status page and the cron settings with a mocked `fetch`.
 
@@ -196,7 +196,7 @@ To turn it on, add `GROQ_API_KEY` or `GEMINI_API_KEY` (or both) as a GitHub Acti
 The step is careful with the free quotas and with the feed itself.
 
 - Each run enriches at most 40 roles, newest postings first, and waits four seconds between calls. The `ENRICH_MAX_PER_RUN` and `ENRICH_DELAY_MS` repository variables change both numbers without a code change.
-- Calls are sized for the free tiers. The prompt sends the first 2,000 characters of a description plus any later sentences that mention pay, Groq's `gpt-oss-20b` runs with low reasoning effort, and both providers stop at 600 output tokens. Groq's free tier for `gpt-oss-20b` allows 10 requests and 8,000 tokens a minute and 100 requests and 200,000 tokens a day, so each run holds Groq under 8 requests and 6,500 tokens a minute and to 6 requests and 12,000 tokens a run, which spreads its daily allowance over about 14 refreshes. Gemini takes the remaining calls at up to 10 requests a minute and 40 a run. Each run prints the tokens and requests each provider used and the reasons any call failed.
+- Calls are sized for the free tiers. The prompt sends the first 2,000 characters of a description plus any later sentences that mention pay, Groq's `gpt-oss-20b` runs with low reasoning effort, and both providers stop at 600 output tokens. Groq's free tier for `gpt-oss-20b` allows 10 requests and 8,000 tokens a minute and 100 requests and 200,000 tokens a day, so each run holds Groq under 8 requests and 6,500 tokens a minute and to 3 requests and 6,000 tokens a run, which spreads its daily allowance over about 28 hourly refreshes. Gemini takes the remaining calls at up to 10 requests a minute and 20 a run. Each run prints the tokens and requests each provider used and the reasons any call failed.
 - A role is sent again only when its title, company, location, work mode, pay or description changes, because each answer is stored with a hash of the text it was given.
 - After three failed calls in a row the run stops enriching, and a missing key or a failing provider never fails the refresh or blocks a publish.
 - Every answer is cleaned before it is saved. Labels outside the known lists become `unknown`, skill lists are trimmed to fifteen short names and hourly pay outside 5 to 1000 is dropped.

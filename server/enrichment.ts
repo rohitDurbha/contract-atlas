@@ -46,14 +46,16 @@ const PAY_EXCERPT_CHARS = 400;
 // day, read Dec 14, 2026) and conservative figures for Gemini Flash Lite,
 // whose free tier is shown only in the account's AI Studio dashboard. The
 // per minute figures are kept under the real limits. The per run figures share
-// the daily allowance over about 14 refreshes a day, counting the two hourly
-// schedule and code pushes, so Groq gets 6 requests a run (84 a day, leaving
-// room for the weekly market note) and Gemini answers the rest. A provider
-// whose run share is spent is skipped for the rest of that run.
+// the daily allowance over about 28 refreshes a day, counting the hourly
+// schedule and code pushes, so Groq gets 3 requests a run (84 a day, leaving
+// room for the weekly market note) and Gemini answers the rest. New roles
+// arrive at the same pace whatever the schedule, so each hourly run needs
+// about half of what a two hour run did. A provider whose run share is spent
+// is skipped for the rest of that run, and its roles wait for the next run.
 export interface ProviderLimit { tokensPerMinute: number; tokensPerRun: number; requestsPerMinute?: number; requestsPerRun?: number }
 export const PROVIDER_LIMITS: Record<ProviderName, ProviderLimit> = {
-  groq: { tokensPerMinute: 6500, tokensPerRun: 12_000, requestsPerMinute: 8, requestsPerRun: 6 },
-  gemini: { tokensPerMinute: 200_000, tokensPerRun: 60_000, requestsPerMinute: 10, requestsPerRun: 40 },
+  groq: { tokensPerMinute: 6500, tokensPerRun: 6_000, requestsPerMinute: 8, requestsPerRun: 3 },
+  gemini: { tokensPerMinute: 200_000, tokensPerRun: 30_000, requestsPerMinute: 10, requestsPerRun: 20 },
 };
 // Upper bound on the tokens a call writes, reasoning included. Groq is held to
 // it with max_completion_tokens and low reasoning effort, and Gemini with

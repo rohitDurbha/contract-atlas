@@ -125,10 +125,11 @@ describe('keeping prompts inside free tier limits', () => {
 
   it('holds Groq under its free tier of 10 requests a minute and 100 a day', () => {
     expect(PROVIDER_LIMITS.groq.requestsPerMinute).toBeLessThan(10);
-    // About 14 refreshes a day, with room left for the weekly market note.
-    expect(14 * PROVIDER_LIMITS.groq.requestsPerRun!).toBeLessThan(100);
+    // About 28 refreshes a day (hourly plus code pushes), with room left for
+    // the weekly market note.
+    expect(28 * PROVIDER_LIMITS.groq.requestsPerRun!).toBeLessThan(100);
     expect(PROVIDER_LIMITS.groq.tokensPerMinute).toBeLessThan(8000);
-    expect(14 * PROVIDER_LIMITS.groq.tokensPerRun).toBeLessThan(200_000);
+    expect(28 * PROVIDER_LIMITS.groq.tokensPerRun).toBeLessThan(200_000);
   });
 });
 
@@ -368,9 +369,11 @@ describe('enriching pending roles during a refresh', () => {
 
   it('stops early when the provider keeps failing and never throws', () => withRoles(async (db, add) => {
     for (const key of ['a', 'b', 'c', 'd', 'e']) await add(key, 'Data Engineer ' + key, 1);
+    // A roomy budget, so only the failures decide when the run stops.
+    const roomy = () => new TokenBudget({ groq: { tokensPerMinute: 100_000, tokensPerRun: 100_000, requestsPerMinute: 100, requestsPerRun: 100 }, gemini: { tokensPerMinute: 100_000, tokensPerRun: 100_000 } }, () => 0, async () => {});
     let calls = 0;
     const down = (async () => { calls++; return reply(503, { error: 'down' }); }) as unknown as typeof globalThis.fetch;
-    const stopped = await enrichPending(db, [groq], { fetch: down, sleep: noSleep, now });
+    const stopped = await enrichPending(db, [groq], { fetch: down, sleep: noSleep, now, budget: roomy() });
     expect(stopped).toMatchObject({ status: 'stopped', attempted: 3, failed: 3, enriched: 0 });
     // Each busy answer is tried once more before the role counts as failed.
     expect(stopped.failures).toEqual({ 'groq: HTTP 503': 6 });
@@ -379,9 +382,9 @@ describe('enriching pending roles during a refresh', () => {
     // One bad answer between good ones does not stop the run.
     let n = 0;
     const flaky = (async () => (++n === 2 ? reply(200, { choices: [{ message: { content: 'nope' } }] }) : answer())) as unknown as typeof globalThis.fetch;
-    const done = await enrichPending(db, [groq], { fetch: flaky, sleep: noSleep, now });
+    const done = await enrichPending(db, [groq], { fetch: flaky, sleep: noSleep, now, budget: roomy() });
     expect(done).toMatchObject({ status: 'done', attempted: 5, enriched: 4, failed: 1, failures: { 'groq: answer did not match the schema': 1 } });
-    const clean = await enrichPending(db, [groq], { fetch: answer as unknown as typeof globalThis.fetch, sleep: noSleep, now });
+    const clean = await enrichPending(db, [groq], { fetch: answer as unknown as typeof globalThis.fetch, sleep: noSleep, now, budget: roomy() });
     expect(clean.failures).toBeUndefined();
     expect(clean.tokens).toEqual({ groq: expect.any(Number) });
 

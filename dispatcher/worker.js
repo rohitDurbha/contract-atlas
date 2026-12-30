@@ -2,16 +2,16 @@
 //
 // GitHub runs scheduled workflows on a best-effort basis and drops many of
 // them when its queue is busy, so the two-hour schedule ran only a few times
-// a day. Cloudflare cron triggers fire on time on the free plan, so every two
-// hours this worker asks GitHub to start the Full-time workflow. When that
-// finishes it always starts the refresh, which collects the contract and
-// startup roles and publishes the site once. All three feeds therefore
-// refresh every two hours.
+// a day. Cloudflare cron triggers fire on time on the free plan, so every hour
+// this worker asks GitHub to start the Full-time workflow. When that finishes
+// it always starts the refresh, which collects the contract and startup roles
+// and publishes the site once. All three feeds therefore refresh every hour,
+// and one cycle takes about half an hour.
 //
 // Every run reads all of the about 4,800 Full-time boards, so a new role
 // reaches the site within one cycle wherever it is posted. The collector reads
-// Greenhouse gently and waits as long as a board asks, which keeps twelve runs
-// a day polite. The worker uses a few milliseconds of CPU, well inside the
+// Greenhouse gently and waits as long as a board asks, which keeps twenty four
+// runs a day polite. The worker uses a few milliseconds of CPU, well inside the
 // free plan.
 //
 // Secrets (set with `npx wrangler secret put GITHUB_TOKEN`):

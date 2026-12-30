@@ -98,9 +98,9 @@ describe('dispatcher config', () => {
   const fulltime = readFileSync(new URL('../.github/workflows/fulltime.yml', import.meta.url), 'utf8');
   const refresh = readFileSync(new URL('../.github/workflows/refresh.yml', import.meta.url), 'utf8');
 
-  it('fires every two hours and points at this repository and workflows', () => {
+  it('fires every hour and points at this repository and workflows', () => {
     expect(config.main).toBe('worker.js');
-    expect(config.triggers.crons).toEqual(['7 */2 * * *']);
+    expect(config.triggers.crons).toEqual(['7 * * * *']);
     expect(config.vars.REPOSITORY.toLowerCase()).toBe('rohitdurbha/contract-atlas');
     expect(config.vars.BRANCH).toBe('main');
     expect(config.vars.WORKFLOW).toBe('fulltime.yml');

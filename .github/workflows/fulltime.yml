@@ -3,8 +3,8 @@ name: Full-time roles
 # and writes data/fulltime.json, served by the API for the Full-time tab. The board list is
 # rebuilt from Common Crawl's public URL index once a month, or on demand.
 #
-# The Cloudflare dispatcher in dispatcher/ starts this workflow every two
-# hours, and every run reads every board. Each run then starts the refresh,
+# The Cloudflare dispatcher in dispatcher/ starts this workflow every hour,
+# and every run reads every board. Each run then starts the refresh,
 # which collects the other feeds and publishes the site once. A manual run can
 # choose the lighter hot sweep, which reads only boards with a matching role.
 on:

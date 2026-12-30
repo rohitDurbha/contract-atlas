@@ -2,8 +2,8 @@ name: Refresh Contract Atlas
 on:
   schedule:
     # Backup for the Cloudflare dispatcher, whose Full-time run starts this
-    # workflow every two hours. It is skipped when a refresh started in the
-    # last hour and fifty minutes.
+    # workflow every hour. It is skipped when a refresh started in the last
+    # hour and fifty minutes, so it only runs when the dispatcher is missing.
     - cron: '47 1-23/2 * * *'
   workflow_dispatch:
   # Every code change pushed to main is tested, collected and deployed, so a
