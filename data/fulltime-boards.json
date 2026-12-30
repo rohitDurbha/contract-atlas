@@ -1,5 +1,5 @@
 {
- "updatedAt": "2026-12-30T06:52:50.414Z",
+ "updatedAt": "2026-12-30T07:04:19.397Z",
  "discoveredAt": "2026-12-27T23:43:41.542Z",
  "boards": [
   {
@@ -2255,6 +2255,11 @@
   {
    "ats": "ashby",
    "slug": "klim"
+  },
+  {
+   "ats": "ashby",
+   "slug": "klue",
+   "company": "Klue"
   },
   {
    "ats": "ashby",
@@ -16908,7 +16913,7 @@
   {
    "ats": "greenhouse",
    "slug": "prophero",
-   "misses": 1
+   "misses": 2
   },
   {
    "ats": "greenhouse",
@@ -20164,7 +20169,7 @@
    "ats": "greenhouse",
    "slug": "tribalscale",
    "company": "TribalScale",
-   "misses": 1
+   "misses": 2
   },
   {
    "ats": "greenhouse",
@@ -21980,7 +21985,7 @@
   {
    "ats": "lever",
    "slug": "connext-network",
-   "misses": 1
+   "misses": 2
   },
   {
    "ats": "lever",
