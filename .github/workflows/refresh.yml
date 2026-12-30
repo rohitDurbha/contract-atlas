@@ -2,9 +2,10 @@ name: Refresh Contract Atlas
 on:
   schedule:
     # Backup for the Cloudflare dispatcher, whose Full-time run starts this
-    # workflow every hour. It is skipped when a refresh started in the last
-    # hour and fifty minutes, so it only runs when the dispatcher is missing.
-    - cron: '47 1-23/2 * * *'
+    # workflow every hour. GitHub drops many scheduled runs, so the backup is
+    # tried four times an hour (REFRESH_SLOT_MINUTES in server/policy.ts) and
+    # steps aside when the live snapshot holds a run from the last 50 minutes.
+    - cron: '8,23,38,53 * * * *'
   workflow_dispatch:
   # Every code change pushed to main is tested, collected and deployed, so a
   # fix reaches the live site within minutes. Snapshot commits made by this
@@ -18,9 +19,6 @@ permissions:
   contents: write
   # Needed to start the Add source workflow when a recipe needs repair.
   actions: write
-concurrency:
-  group: contract-atlas-refresh
-  cancel-in-progress: false
 jobs:
   due:
     if: github.ref == 'refs/heads/main'
@@ -39,14 +37,24 @@ jobs:
         run: |
           run=true
           if [ "$EVENT" = schedule ]; then
-            last=$(gh api "repos/$REPO/actions/workflows/refresh.yml/runs?per_page=5" --jq "[.workflow_runs[] | select(.id != $SELF)][0].created_at // empty" || true)
-            if [ -n "$last" ] && [ $(( $(date +%s) - $(date -d "$last" +%s) )) -lt 6600 ]; then run=false; echo "A refresh started at $last, so this backup run is skipped."; fi
+            # Skipped backup runs count as workflow runs too, so the last run
+            # the live site published decides, and a refresh still collecting
+            # will publish soon. When neither can be read the refresh goes ahead.
+            busy=$(gh api "repos/$REPO/actions/workflows/refresh.yml/runs?status=in_progress&per_page=5" --jq "[.workflow_runs[] | select(.id != $SELF)] | length" || echo 0)
+            last=$(curl -fsS --max-time 20 https://contract-atlas-amber.vercel.app/api/overview | jq -r '.lastRun.startedAt // empty' || true)
+            if [ "${busy:-0}" -gt 0 ]; then run=false; echo "Another refresh is collecting, so this backup run is skipped."
+            elif [ -n "$last" ] && [ $(( $(date +%s) - $(date -d "$last" +%s) )) -lt 3000 ]; then run=false; echo "The live site holds a refresh that started at $last, so this backup run is skipped."; fi
           fi
           echo "run=$run" >> "$GITHUB_OUTPUT"
   collect-and-publish:
     needs: due
     # Standard Linux runner in a PUBLIC repository; no paid/larger runners.
     if: github.ref == 'refs/heads/main' && needs.due.outputs.run == 'true'
+    # The group sits on this job so a backup run that steps aside never
+    # replaces a pushed change waiting for its turn.
+    concurrency:
+      group: contract-atlas-refresh
+      cancel-in-progress: false
     env:
       # Public project identifiers; only VERCEL_TOKEN is a credential.
       VERCEL_ORG_ID: team_Q3tFZbZwOv0nEhb9j6ptDpzP

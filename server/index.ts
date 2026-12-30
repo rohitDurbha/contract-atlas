@@ -1,4 +1,5 @@
 import { RETIRED_SOURCE_IDS } from './sources.js';
+import { nextRefreshWindow } from './policy.js';
 const retiredSql=RETIRED_SOURCE_IDS.map(()=>'?').join(',');
 import { Hono } from 'hono';
 import { secureHeaders } from 'hono/secure-headers';
@@ -48,7 +49,7 @@ app.get('/api/overview',async c=> {
     db.prepare("SELECT value FROM settings WHERE key='schedule_enabled'").first<{value:string}>(),
   ]);
   const enabled=schedule?.value==='true';
-  const overview:Overview={totalJobs:stats?.total||0,newToday:stats?.today||0,remoteJobs:stats?.remote||0,companyCount:stats?.companies||0,sourceCount:sourceStats.total,healthySources:sourceStats.healthy,completeSources:sourceStats.complete,partialSources:sourceStats.partial,emptySources:sourceStats.empty,lastRun:last?formatRun(last):null,nextRefreshAt:enabled&&last?new Date(Math.max(Date.parse(last.started_at)+3_600_000,Date.now())).toISOString():null,scheduleEnabled:enabled};
+  const overview:Overview={totalJobs:stats?.total||0,newToday:stats?.today||0,remoteJobs:stats?.remote||0,companyCount:stats?.companies||0,sourceCount:sourceStats.total,healthySources:sourceStats.healthy,completeSources:sourceStats.complete,partialSources:sourceStats.partial,emptySources:sourceStats.empty,lastRun:last?formatRun(last):null,nextRefreshAt:enabled&&last?nextRefreshWindow(last.started_at):null,scheduleEnabled:enabled};
   return c.json(overview);
 });
 // The full startup role list is a couple of megabytes of JSON, so it is compressed.

@@ -264,7 +264,7 @@ The Cloudflare Worker in `dispatcher/` starts the cycle on time, because GitHub 
 3. Run `npx wrangler secret put GITHUB_TOKEN --config dispatcher/wrangler.jsonc` and paste the token at the prompt.
 4. A few minutes after the next hour, open the Worker's `/status` page and check that both workflows show a recent `workflow_dispatch` run.
 
-Both GitHub schedules stay in place as backups. Each scheduled run first checks whether a run of the same workflow started recently and stops early when one did, so the backups only matter when the Worker is missing.
+Both GitHub schedules stay in place as backups. GitHub dropped about seven in ten scheduled refresh runs in late December, which left gaps of seven to ten hours, so the refresh backup is tried four times an hour at the minutes listed in `REFRESH_SLOT_MINUTES` in `server/policy.ts`. Each try stops early when another refresh is still collecting or when the live site already holds a run from the last 50 minutes, so the contract and startup feeds refresh about once an hour even while the Worker is missing. The Full-time backup keeps its three daily runs and the same early stop.
 
 ## Data rules
 

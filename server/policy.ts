@@ -64,3 +64,27 @@ const FIXED_TERM = /\b\d{1,2}[- ]months?[- ](?:fixed[- ])?(?:term|contract)\b|\b
 export function statesFixedTerm(...texts: string[]): boolean {
   return texts.some(text => FIXED_TERM.test(text));
 }
+
+// GitHub drops many scheduled runs when its queue is busy, so the refresh
+// workflow tries its backup schedule four times an hour at these minutes. A
+// try steps aside when the published snapshot holds a run that started within
+// the step-aside window, so the feed refreshes about once an hour whether or
+// not the Cloudflare dispatcher is deployed.
+export const REFRESH_SLOT_MINUTES = [8, 23, 38, 53] as const;
+export const REFRESH_STEP_ASIDE_MINUTES = 50;
+
+// The first backup slot at which a refresh would actually run, given when the
+// last published run started. It never answers with the current moment, so an
+// overdue refresh shows the next real try.
+export function nextRefreshWindow(lastStartedAt: string, now: number = Date.now()): string {
+  const earliest = Math.max(Date.parse(lastStartedAt) + REFRESH_STEP_ASIDE_MINUTES * 60_000, now);
+  const hour = new Date(earliest);
+  hour.setUTCMinutes(0, 0, 0);
+  for (let offset = 0; offset < 2; offset++) {
+    for (const minute of REFRESH_SLOT_MINUTES) {
+      const slot = hour.getTime() + offset * 3_600_000 + minute * 60_000;
+      if (slot >= earliest) return new Date(slot).toISOString();
+    }
+  }
+  throw new Error('No refresh slot found within two hours.');
+}
