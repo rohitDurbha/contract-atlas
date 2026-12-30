@@ -88,6 +88,22 @@ describe('reading the three job board APIs', () => {
     expect(roles[0]).toMatchObject({ company: 'Plaid', family: 'Analyst', team: 'Analytics' });
   });
 
+  it('marks postings of one opening with a shared key', () => {
+    const gh = JSON.stringify({ jobs: [
+      { id: 1, internal_job_id: 77, title: 'Software Engineer', location: { name: 'San Francisco, CA' }, first_published: hoursAgo(2), absolute_url: 'https://x.com/1', company_name: 'Lyft' },
+      { id: 2, internal_job_id: 77, title: 'Software Engineer', location: { name: 'New York, NY' }, first_published: hoursAgo(2), absolute_url: 'https://x.com/2', company_name: 'Lyft' },
+      { id: 3, internal_job_id: 78, title: 'Software Engineer', location: { name: 'New York, NY' }, first_published: hoursAgo(2), absolute_url: 'https://x.com/3', company_name: 'Lyft' },
+    ] });
+    expect(parseGreenhouse({ ats: 'greenhouse', slug: 'lyft' }, gh, now).map(r => r.job)).toEqual(['gh77', 'gh77', 'gh78']);
+    const posting = (id: string, location: string, description: string) => ({ id, text: 'Data Analyst', createdAt: Date.parse(hoursAgo(3)), country: 'US', categories: { location, commitment: 'Full-time' }, hostedUrl: `https://jobs.lever.co/acme/${id}`, descriptionPlain: description });
+    const same = 'Work with the growth team on weekly experiments and the dashboards that track them.';
+    const keys = parseLever({ ats: 'lever', slug: 'acme' }, JSON.stringify([posting('a', 'Denver, CO', same), posting('b', 'Austin, TX', same), posting('c', 'Austin, TX', 'Own pricing analysis for the marketplace team and present it to leadership each month.'), posting('d', 'Austin, TX', '')]), now).map(r => r.job);
+    expect(keys[0]).toMatch(/^lv[0-9a-f]{16}$/);
+    expect(keys[1]).toBe(keys[0]);
+    expect(keys[2]).not.toBe(keys[0]);
+    expect(keys[3]).toBeUndefined();
+  });
+
   it('leaves out part-time, per diem, casual and temporary titles on boards with no placement field', () => {
     const titles = ['Casual Sales Ambassador - Promenade Temecula', 'Part Time Certified Nursing Assistant (AM)', 'Retail Sales Associate - Part Time', 'PRN Registered Nurse PreOp/PACU', 'Pharmacist - Per Diem', 'Temporary Sales Associate (Full Time) - Bethesda', 'Merchandising Operations Associate - Temporary Contract', 'Seasonal Operations Associate', 'Registered Nurse', 'Sales Associate (Part-Time or Full-Time)', 'Casual Games Engineer', 'Contract Specialist', 'Data Analyst (Contract)'];
     const body = JSON.stringify({ jobs: titles.map((title, i) => ({ id: i, title, location: { name: 'Austin, TX' }, first_published: hoursAgo(2), absolute_url: `https://job-boards.greenhouse.io/acme/jobs/${i}`, company_name: 'Acme' })) });
@@ -154,23 +170,40 @@ describe('board list and snapshot upkeep', () => {
 describe('one listing per job', () => {
   const r = (id: string, company: string, title: string, location: string, posted: string, remote = false): FullTimeRole => ({ id, ats: 'greenhouse', board: company.toLowerCase(), company, title, family: 'Business & Operations', location, remote, postedAt: posted, firstSeenAt: posted, url: `https://x/${id}`, team: null, pay: null });
 
-  it('folds the same title in many places into one role', () => {
+  it('keeps different openings with the same title apart, even in the same city', () => {
     const roles = collapseRoles([
-      r('1', 'Agency', 'Work From Home - Insurance Agent', 'Austin, TX', hoursAgo(1)),
-      r('2', 'Agency', 'Insurance Agent - Remote', 'Dallas, TX', hoursAgo(3), true),
-      r('3', 'Agency', 'Insurance Agent (Part time)', 'Houston, TX', hoursAgo(2)),
-      r('4', 'Agency', 'Office Manager', 'Austin, TX', hoursAgo(4)),
+      { ...r('lyft-447', 'Lyft', 'Software Engineer', 'San Francisco, CA', hoursAgo(3)), job: 'gh6608926002' },
+      { ...r('lyft-450', 'Lyft', 'Software Engineer', 'San Francisco, CA', hoursAgo(2)), job: 'gh6608932002' },
+      { ...r('lyft-452', 'Lyft', 'Software Engineer', 'New York, NY', hoursAgo(1)), job: 'gh6608935002' },
     ]);
-    expect(roles.map(x => x.id)).toEqual(['1', '4']);
-    expect(roles[0].location).toBe('Austin, TX and 2 more places');
-    expect(roles[0].remote).toBe(true);
-    expect(roles[0].firstSeenAt).toBe(hoursAgo(3));
+    expect(roles.map(x => [x.id, x.location])).toEqual([['lyft-452', 'New York, NY'], ['lyft-450', 'San Francisco, CA'], ['lyft-447', 'San Francisco, CA']]);
   });
 
-  it('keeps at most a set number of roles for each company, newest first', () => {
-    const many = Array.from({ length: 6 }, (_, i) => r(`a${i}`, 'Big', `Role ${i}`, 'Remote', hoursAgo(i + 1)));
-    const roles = collapseRoles([...many, r('b', 'Small', 'Analyst', 'Remote', hoursAgo(9))], 3);
-    expect(roles.map(x => x.id)).toEqual(['a0', 'a1', 'a2', 'b']);
+  it('folds one opening that the board lists in several places', () => {
+    const roles = collapseRoles([
+      { ...r('a', 'Lyft', 'Accountant, Lease & Fleet', 'San Francisco, CA', hoursAgo(2)), job: 'gh6577413002' },
+      { ...r('b', 'Lyft', 'Accountant, Lease & Fleet', 'New York, NY', hoursAgo(1)), job: 'gh6577413002' },
+      r('c', 'Lyft', 'Accountant, Lease & Fleet', 'Seattle, WA', hoursAgo(4)),
+    ]);
+    expect(roles.map(x => [x.id, x.location])).toEqual([['b', 'New York, NY and 1 more place'], ['c', 'Seattle, WA']]);
+    expect(roles[0].firstSeenAt).toBe(hoursAgo(2));
+  });
+
+  it('folds mass hiring of one title into one role', () => {
+    const cities = ['Austin, TX', 'Dallas, TX', 'Houston, TX', 'El Paso, TX', 'Waco, TX', 'Plano, TX', 'Irving, TX'];
+    const roles = collapseRoles([
+      ...cities.map((c, i) => r(`m${i}`, 'Agency', i % 2 ? 'Insurance Agent - Remote' : 'Work From Home - Insurance Agent', c, hoursAgo(i + 1), i === 3)),
+      r('o', 'Agency', 'Office Manager', 'Austin, TX', hoursAgo(9)),
+    ]);
+    expect(roles.map(x => x.id)).toEqual(['m0', 'o']);
+    expect(roles[0].location).toBe('Austin, TX and 6 more places');
+    expect(roles[0].remote).toBe(true);
+    expect(roles[0].firstSeenAt).toBe(hoursAgo(7));
+  });
+
+  it('keeps every role a company posts, with no cap per company', () => {
+    const many = Array.from({ length: 45 }, (_, i) => r(`a${i}`, 'Big', `Role ${i}`, 'Remote', hoursAgo(i + 1)));
+    expect(collapseRoles([...many, r('b', 'Small', 'Analyst', 'Remote', hoursAgo(99))])).toHaveLength(46);
   });
 });
 

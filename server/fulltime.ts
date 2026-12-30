@@ -1,4 +1,4 @@
-// Full-time roles for the Full-time tab. Every few hours a workflow reads the
+// Full-time roles for the Full-time tab. Every hour a workflow reads the
 // public job board APIs of Ashby, Greenhouse and Lever for a long list of
 // company boards and keeps entry and mid-level roles in the United States or
 // remote, across the same kinds of work as the contract feed: software, data,
@@ -26,6 +26,10 @@ export interface FullTimeRole {
   url: string;
   team: string | null;
   pay: string | null;
+  /** Postings of one opening that the board lists in several places share
+   * this key. Greenhouse gives every opening an internal job id, Lever repeats
+   * the same description, and Ashby already lists every place in one posting. */
+  job?: string;
 }
 export interface FullTimeSnapshot {
   updatedAt: string;
@@ -197,7 +201,7 @@ function titleCase(slug: string): string {
   return slug.replace(/[-_]+/g, ' ').replace(/\b\w/g, c => c.toUpperCase()).trim();
 }
 
-function role(board: FullTimeBoard, now: string, raw: { id: string; title: string; location: string; remote: boolean; country?: string | null; postedAt: string | null; url: string; team?: string | null; pay?: string | null; company?: string | null; employment?: string | null }): FullTimeRole | null {
+function role(board: FullTimeBoard, now: string, raw: { id: string; title: string; location: string; remote: boolean; country?: string | null; postedAt: string | null; url: string; team?: string | null; pay?: string | null; company?: string | null; employment?: string | null; job?: string | null }): FullTimeRole | null {
   const title = raw.title.replace(/\s+/g, ' ').trim();
   const family = roleFamily(title);
   if (!family || !raw.postedAt || !raw.url.startsWith('https://')) return null;
@@ -221,6 +225,7 @@ function role(board: FullTimeBoard, now: string, raw: { id: string; title: strin
     url: raw.url,
     team: raw.team?.trim() || null,
     pay: raw.pay?.trim() || null,
+    ...(raw.job ? { job: raw.job } : {}),
   };
 }
 
@@ -238,9 +243,22 @@ export function parseGreenhouse(board: FullTimeBoard, body: string, now: string)
   const data = JSON.parse(body) as { jobs?: any[] };
   return (data.jobs ?? []).flatMap(j => {
     const location = String(j.location?.name ?? '');
-    const r = role(board, now, { id: String(j.id), title: String(j.title ?? ''), location, remote: /\bremote\b/i.test(location), postedAt: j.first_published ?? null, url: String(j.absolute_url ?? ''), company: j.company_name ?? null });
+    const r = role(board, now, { id: String(j.id), title: String(j.title ?? ''), location, remote: /\bremote\b/i.test(location), postedAt: j.first_published ?? null, url: String(j.absolute_url ?? ''), company: j.company_name ?? null, job: j.internal_job_id ? `gh${j.internal_job_id}` : null });
     return r ? [r] : [];
   });
+}
+
+// A short fingerprint of a posting's text, so Lever postings that repeat the
+// same description in several places can share a card. Plain arithmetic keeps
+// this module safe to import in the browser, which shares its role families.
+function textKey(text: string): string {
+  let a = 0x811c9dc5, b = 0x01000193 ^ text.length;
+  for (let i = 0; i < text.length; i++) {
+    const c = text.charCodeAt(i);
+    a = Math.imul(a ^ c, 0x01000193);
+    b = Math.imul(b ^ c, 0x5bd1e995);
+  }
+  return (a >>> 0).toString(16).padStart(8, '0') + (b >>> 0).toString(16).padStart(8, '0');
 }
 
 export function parseLever(board: FullTimeBoard, body: string, now: string): FullTimeRole[] {
@@ -248,7 +266,8 @@ export function parseLever(board: FullTimeBoard, body: string, now: string): Ful
   return (Array.isArray(data) ? data : []).flatMap(j => {
     const location = [j.categories?.location, ...(j.categories?.allLocations ?? [])].filter((v, i, a) => v && a.indexOf(v) === i).join(' / ');
     const pay = j.salaryRange ? `${j.salaryRange.currency ?? ''} ${j.salaryRange.min ?? ''} – ${j.salaryRange.max ?? ''} ${j.salaryRange.interval ?? ''}`.replace(/\s+/g, ' ').trim() : null;
-    const r = role(board, now, { id: String(j.id), title: String(j.text ?? ''), location, remote: j.workplaceType === 'remote', country: j.country ?? null, postedAt: typeof j.createdAt === 'number' ? new Date(j.createdAt).toISOString() : null, url: String(j.hostedUrl ?? ''), team: j.categories?.team ?? null, pay, employment: j.categories?.commitment ?? null });
+    const text = `${j.descriptionPlain ?? ''}${JSON.stringify(j.lists ?? [])}${j.additionalPlain ?? ''}`.replace(/\s+/g, ' ').trim();
+    const r = role(board, now, { id: String(j.id), title: String(j.text ?? ''), location, remote: j.workplaceType === 'remote', country: j.country ?? null, postedAt: typeof j.createdAt === 'number' ? new Date(j.createdAt).toISOString() : null, url: String(j.hostedUrl ?? ''), team: j.categories?.team ?? null, pay, employment: j.categories?.commitment ?? null, job: text.length > 40 ? `lv${textKey(text)}` : null });
     return r ? [r] : [];
   });
 }
@@ -308,33 +327,40 @@ export function mergeBoards(current: FullTimeBoard[], found: FullTimeBoard[]): F
   return [...map.values()].sort((a, b) => boardKey(a).localeCompare(boardKey(b)));
 }
 
-// One company often posts the same title in dozens of places, and a few post
-// hundreds of near-identical roles. Those become one card each, naming the
-// first place and how many more, and no company holds more than a share of
-// the tab, so it stays varied.
-export const MAX_PER_COMPANY = 30;
+// Two postings with the same title are usually two different openings, often
+// on different teams, so each keeps its own card. They share a card only when
+// the board says they are one opening listed in several places, or when a
+// company posts one title more than MASS_POSTING times, which is mass hiring
+// such as a clinic chain posting the same technician role in every city.
+// Every company keeps all of its roles.
+export const MASS_POSTING = 6;
 const titleKey = (t: string) => t.toLowerCase().replace(/^(?:work from home|fully remote|100% remote|remote|hybrid)\s*[-–:|]\s*/, '').replace(/\s*[-–(|].*$/, '').replace(/\s+/g, ' ').trim();
-export function collapseRoles(roles: FullTimeRole[], maxPerCompany = MAX_PER_COMPANY): FullTimeRole[] {
-  const groups = new Map<string, FullTimeRole[]>();
+function fold(list: FullTimeRole[]): FullTimeRole {
+  list.sort((a, b) => Date.parse(b.postedAt) - Date.parse(a.postedAt));
+  const lead = list[0];
+  const places = [...new Set(list.map(r => r.location).filter(Boolean))];
+  const firstSeenAt = list.reduce((min, r) => (r.firstSeenAt < min ? r.firstSeenAt : min), lead.firstSeenAt);
+  return { ...lead, firstSeenAt, remote: list.some(r => r.remote), location: places.length > 1 ? `${places[0]} and ${places.length - 1} more ${places.length === 2 ? 'place' : 'places'}` : lead.location };
+}
+export function collapseRoles(roles: FullTimeRole[], massPosting = MASS_POSTING): FullTimeRole[] {
+  const byTitle = new Map<string, FullTimeRole[]>();
   for (const r of roles) {
     const key = `${r.company.toLowerCase()}|${titleKey(r.title)}`;
-    const list = groups.get(key);
-    if (list) list.push(r); else groups.set(key, [r]);
+    const list = byTitle.get(key);
+    if (list) list.push(r); else byTitle.set(key, [r]);
   }
   const merged: FullTimeRole[] = [];
-  for (const list of groups.values()) {
-    list.sort((a, b) => Date.parse(b.postedAt) - Date.parse(a.postedAt));
-    const lead = list[0];
-    const places = [...new Set(list.map(r => r.location).filter(Boolean))];
-    const firstSeenAt = list.reduce((min, r) => (r.firstSeenAt < min ? r.firstSeenAt : min), lead.firstSeenAt);
-    merged.push({ ...lead, firstSeenAt, remote: list.some(r => r.remote), location: places.length > 1 ? `${places[0]} and ${places.length - 1} more ${places.length === 2 ? 'place' : 'places'}` : lead.location });
+  for (const list of byTitle.values()) {
+    if (list.length > massPosting) { merged.push(fold(list)); continue; }
+    const byOpening = new Map<string, FullTimeRole[]>();
+    for (const r of list) {
+      const key = r.job ?? r.id;
+      const same = byOpening.get(key);
+      if (same) same.push(r); else byOpening.set(key, [r]);
+    }
+    for (const same of byOpening.values()) merged.push(fold(same));
   }
-  const perCompany = new Map<string, number>();
-  return merged.sort((a, b) => Date.parse(b.postedAt) - Date.parse(a.postedAt)).filter(r => {
-    const n = (perCompany.get(r.company) ?? 0) + 1;
-    perCompany.set(r.company, n);
-    return n <= maxPerCompany;
-  });
+  return merged.sort((a, b) => Date.parse(b.postedAt) - Date.parse(a.postedAt));
 }
 
 /** Combines this run's roles with the last file's, keeping when each was first seen. */

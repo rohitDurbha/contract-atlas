@@ -276,6 +276,7 @@ Both GitHub schedules stay in place as backups. GitHub dropped about seven in te
 - A blocked or failing source keeps its earlier listings until it recovers.
 - A complete collection retires listings missing for 48 hours, a nearly complete one waits seven days, and any other partial collection retires nothing.
 - Closed listings are deleted after two weeks, and rows older than 120 days leave the snapshot.
+- In the Full-time feed two postings share a card only when the board marks them as one opening listed in several places, or when a company posts one title more than six times.
 
 Free plans come with quotas, so collection or publishing pauses whenever GitHub Actions or Vercel reach a limit. Vercel Hobby is meant for personal and non-commercial projects, which fits this one.
 
