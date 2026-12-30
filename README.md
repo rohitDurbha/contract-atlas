@@ -50,7 +50,7 @@ The refresh workflow in `.github/workflows/refresh.yml` collects every source, v
 
 The workflow runs in three situations.
 
-1. Every two hours on a schedule, started by the Cloudflare dispatcher in `dispatcher/` because GitHub often skips scheduled runs when it is busy.
+1. Every two hours, started by the Full-time workflow when it finishes. The Cloudflare dispatcher in `dispatcher/` starts that workflow on time, because GitHub often skips scheduled runs when it is busy.
 2. On every push to `main` that changes code, so each fix is tested and goes live within a few minutes.
 3. By hand from the Actions tab whenever a manual refresh is needed.
 
@@ -176,16 +176,16 @@ The site runs entirely on free plans. The workflow stops if the repository becom
 3. Allow GitHub Actions to write repository contents so it can commit each new snapshot.
 4. Optionally store `GROQ_API_KEY` or `GEMINI_API_KEY` as a GitHub Actions secret to turn on the LLM enrichment described below.
 
-To turn on the reliable two hour schedule, deploy the dispatcher to the Cloudflare Workers free plan.
+To turn on the reliable two hour schedule, deploy the dispatcher to the Cloudflare Workers free plan. Every two hours it starts the Full-time workflow, which then always starts the refresh, so all three feeds refresh together and the site is published once. The runs at 00, 08 and 16 UTC read all of the Full-time boards. The other runs read only the boards that posted a matching role in the last week, which keeps the requests to Ashby, Greenhouse and Lever close to what three full runs a day would send.
 
-1. Create a fine-grained GitHub token for this repository with read and write access to Actions.
+1. Create a fine-grained GitHub token for this repository only, with read and write access to Actions.
 2. Run `npx wrangler login` and then `npx wrangler deploy --config dispatcher/wrangler.jsonc` from the repository root.
 3. Run `npx wrangler secret put GITHUB_TOKEN --config dispatcher/wrangler.jsonc` and paste the token when it asks.
-4. After the next even hour, open the worker's `/status` page to confirm that a `workflow_dispatch` run started. When GitHub refuses the token, the page answers 502 with GitHub's status and message instead of saying no run exists.
+4. After the next even hour, open the worker's `/status` page to confirm that both workflows show a recent `workflow_dispatch` run. When GitHub refuses the token, the page answers 502 with GitHub's status and message instead of saying no run exists.
 
 The worker is covered by `tests/dispatcher.test.ts`, which checks the dispatch request, the error a refused dispatch throws, the status page and the cron settings with a mocked `fetch`.
 
-The GitHub schedule stays in place as a backup. All runs share one concurrency group, so two collections never overlap.
+Both GitHub schedules stay in place as backups. Each scheduled run first checks whether a run of the same workflow started recently and stops early when one did, so the backups only run when the dispatcher is missing. Runs of each workflow share one concurrency group, so two collections never overlap.
 
 ## LLM enrichment
 

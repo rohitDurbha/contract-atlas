@@ -4,9 +4,14 @@
 // request a second, is read one board at a time. A board that answers 404
 // three runs in a row is dropped from the list.
 //
+// FULLTIME_SWEEP=hot reads only the boards with a matching role in the last
+// snapshot (see hotBoards). The Cloudflare dispatcher asks for hot sweeps
+// between the three full sweeps a day, so the feeds refresh every two hours
+// without reading every board twelve times a day.
+//
 // Run with: node --import tsx scripts/fulltime-collect.ts
 import { readFile, writeFile } from 'node:fs/promises';
-import { boardKey, collapseRoles, mergeBoards, mergeRoles, readBoardAll, type BoardContractRole, type FullTimeAts, type FullTimeBoard, type FullTimeRole, type FullTimeSnapshot } from '../server/fulltime';
+import { boardKey, collapseRoles, contractBoardKey, hotBoards, mergeBoards, mergeRoles, readBoardAll, type BoardContractRole, type FullTimeAts, type FullTimeBoard, type FullTimeRole, type FullTimeSnapshot } from '../server/fulltime';
 import { knownBoards } from './fulltime-discover';
 
 const BOARDS = 'data/fulltime-boards.json';
@@ -16,9 +21,11 @@ const OUT = 'data/fulltime.json';
 const CONTRACTS = 'data/board-contract-roles.json';
 const KEEP_DAYS = 7;
 const UA = 'ContractAtlas/1.0 (public job aggregator; full-time roles)';
+// Greenhouse answered some full sweeps with "too many requests", so it is read
+// a little more gently.
 const POOLS: Record<FullTimeAts, { workers: number; pauseMs: number }> = {
   ashby: { workers: 6, pauseMs: 150 },
-  greenhouse: { workers: 8, pauseMs: 100 },
+  greenhouse: { workers: 6, pauseMs: 200 },
   lever: { workers: 1, pauseMs: 1000 },
 };
 const sleep = (ms: number) => new Promise(r => setTimeout(r, ms));
@@ -27,7 +34,12 @@ async function get(url: string): Promise<string> {
   for (let attempt = 0; attempt < 3; attempt++) {
     const r = await fetch(url, { headers: { 'User-Agent': UA, Accept: 'application/json' }, signal: AbortSignal.timeout(60_000) });
     if (r.ok) return await r.text();
-    if (r.status === 429 || r.status >= 500) { await sleep(5_000 * (attempt + 1)); continue; }
+    // Wait as long as the host asks, up to a minute, before trying again.
+    if (r.status === 429 || r.status >= 500) {
+      const asked = Number(r.headers.get('retry-after'));
+      await sleep(Number.isFinite(asked) && asked > 0 ? Math.min(asked, 60) * 1000 : 5_000 * (attempt + 1));
+      continue;
+    }
     throw new Error(`HTTP ${r.status}`);
   }
   throw new Error('HTTP 429 after retries');
@@ -52,13 +64,18 @@ async function main() {
   file.boards = mergeBoards(file.boards, await knownBoards());
   let previous: FullTimeRole[] = [];
   try { previous = (JSON.parse(await readFile(OUT, 'utf8')) as FullTimeSnapshot).roles; } catch { /* first run */ }
+  let previousContracts: BoardContractRole[] = [];
+  let coverage = 0;
+  try { ({ roles: previousContracts, boardsAnswered: coverage } = JSON.parse(await readFile(CONTRACTS, 'utf8')) as { roles: BoardContractRole[]; boardsAnswered: number }); } catch { /* first run */ }
+  const hot = process.env.FULLTIME_SWEEP === 'hot';
+  const toRead = hot ? hotBoards(file.boards, previous, previousContracts, await knownBoards()) : file.boards;
   const fresh: FullTimeRole[] = [];
   const contracts: BoardContractRole[] = [];
   const answered = new Set<string>();
   const failed: string[] = [];
   const started = Date.now();
   await Promise.all((['ashby', 'greenhouse', 'lever'] as const).map(async ats => {
-    const queue = file.boards.filter(b => b.ats === ats);
+    const queue = toRead.filter(b => b.ats === ats);
     const pool = POOLS[ats];
     await Promise.all(Array.from({ length: pool.workers }, async () => {
       for (let b = queue.shift(); b; b = queue.shift()) {
@@ -86,14 +103,28 @@ async function main() {
     }));
   }));
   const roles = collapseRoles(mergeRoles(previous, fresh, answered, now, KEEP_DAYS));
+  // Contract roles from boards still on the list that this run did not read,
+  // or that did not answer, stay until the board answers again. Roles posted
+  // more than 45 days ago are not carried over, so a board that keeps failing
+  // cannot hold stale roles on the site for ever.
+  const listed = new Set(file.boards.filter(b => (b.misses ?? 0) < 3).map(boardKey));
+  const carryFrom = Date.parse(now) - 45 * 86_400_000;
+  contracts.push(...previousContracts.filter(r => {
+    const k = contractBoardKey(r);
+    return listed.has(k) && !answered.has(k) && (!r.postedAt || Date.parse(r.postedAt) >= carryFrom);
+  }));
   const kept = file.boards.filter(b => (b.misses ?? 0) < 3);
-  const snapshot: FullTimeSnapshot = { updatedAt: now, boardsChecked: file.boards.length, boardsAnswered: answered.size, keepDays: KEEP_DAYS, roles };
+  // A hot sweep reads only active boards, so the boards answered by the last
+  // full sweep still describe how much of the list is covered.
+  const boardsAnswered = hot ? Math.max(coverage, answered.size) : answered.size;
+  const snapshot: FullTimeSnapshot = { updatedAt: now, boardsChecked: file.boards.length, boardsAnswered, keepDays: KEEP_DAYS, roles };
   await writeFile(OUT, JSON.stringify(snapshot) + '\n');
-  await writeFile(CONTRACTS, JSON.stringify({ updatedAt: now, boardsAnswered: answered.size, roles: contracts.sort((a, b) => (b.postedAt ?? '').localeCompare(a.postedAt ?? '')) }) + '\n');
+  await writeFile(CONTRACTS, JSON.stringify({ updatedAt: now, boardsAnswered, roles: contracts.sort((a, b) => (b.postedAt ?? '').localeCompare(a.postedAt ?? '')) }) + '\n');
   await writeFile(BOARDS, JSON.stringify({ ...file, updatedAt: now, boards: kept }, null, 1) + '\n');
   const day = roles.filter(r => Date.parse(now) - Date.parse(r.postedAt) <= 86_400_000).length;
   console.log(`${contracts.length} contract roles saved for the contract feed.`);
-  console.log(`Read ${answered.size} of ${file.boards.length} boards in ${Math.round((Date.now() - started) / 1000)}s. ${roles.length} matching roles kept, ${day} posted in the last 24 hours. ${file.boards.length - kept.length} dead boards dropped, ${failed.length} boards failed this run.`);
+  console.log(`${hot ? 'Hot sweep' : 'Full sweep'} of ${toRead.length} boards.`);
+  console.log(`Read ${answered.size} of ${toRead.length} boards in ${Math.round((Date.now() - started) / 1000)}s. ${roles.length} matching roles kept, ${day} posted in the last 24 hours. ${file.boards.length - kept.length} dead boards dropped, ${failed.length} boards failed this run.`);
   for (const f of failed.slice(0, 10)) console.log(`  failed ${f}`);
 }
 

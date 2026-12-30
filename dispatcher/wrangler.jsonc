@@ -6,7 +6,9 @@
   "triggers": { "crons": ["7 */2 * * *"] },
   "vars": {
     "REPOSITORY": "rohitDurbha/contract-atlas",
-    "WORKFLOW": "refresh.yml",
-    "BRANCH": "main"
+    "WORKFLOW": "fulltime.yml",
+    "REFRESH_WORKFLOW": "refresh.yml",
+    "BRANCH": "main",
+    "FULL_SWEEP_HOURS": "0,8,16"
   }
 }

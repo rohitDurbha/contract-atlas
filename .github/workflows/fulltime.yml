@@ -2,9 +2,15 @@ name: Full-time roles
 # Reads Ashby, Greenhouse and Lever company boards through their public APIs
 # and writes data/fulltime.json, served by the API for the Full-time tab. The board list is
 # rebuilt from Common Crawl's public URL index once a month, or on demand.
+#
+# The Cloudflare dispatcher in dispatcher/ starts this workflow every two
+# hours. Three of those runs a day read every board (full sweep) and the rest
+# read only the boards with a matching role (hot sweep). Each run then starts
+# the refresh, which collects the other feeds and publishes the site once.
 on:
   schedule:
-    # Every eight hours, at a minute few other jobs use.
+    # Backup for the dispatcher, at a minute few other jobs use. It is skipped
+    # when the dispatcher started a run in the last two and a half hours.
     - cron: '41 1,9,17 * * *'
   workflow_dispatch:
     inputs:
@@ -13,6 +19,12 @@ on:
         required: false
         default: false
         type: boolean
+      sweep:
+        description: Read every board (full) or only boards with a matching role (hot)
+        required: false
+        default: full
+        type: choice
+        options: [full, hot]
 permissions:
   contents: write
   # Needed to start the refresh, which deploys the new snapshot.
@@ -21,9 +33,31 @@ concurrency:
   group: contract-atlas-fulltime
   cancel-in-progress: false
 jobs:
-  collect:
-    # Standard Linux runner in a PUBLIC repository; no paid/larger runners.
+  due:
     if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 3
+    outputs:
+      run: ${{ steps.check.outputs.run }}
+    steps:
+      - name: Skip the backup schedule when the dispatcher ran recently
+        id: check
+        env:
+          GH_TOKEN: ${{ github.token }}
+          EVENT: ${{ github.event_name }}
+          REPO: ${{ github.repository }}
+          SELF: ${{ github.run_id }}
+        run: |
+          run=true
+          if [ "$EVENT" = schedule ]; then
+            last=$(gh api "repos/$REPO/actions/workflows/fulltime.yml/runs?per_page=5" --jq "[.workflow_runs[] | select(.id != $SELF)][0].created_at // empty" || true)
+            if [ -n "$last" ] && [ $(( $(date +%s) - $(date -d "$last" +%s) )) -lt 9000 ]; then run=false; echo "A run started at $last, so this backup run is skipped."; fi
+          fi
+          echo "run=$run" >> "$GITHUB_OUTPUT"
+  collect:
+    needs: due
+    # Standard Linux runner in a PUBLIC repository; no paid/larger runners.
+    if: github.ref == 'refs/heads/main' && needs.due.outputs.run == 'true'
     runs-on: ubuntu-24.04
     timeout-minutes: 120
     steps:
@@ -39,18 +73,21 @@ jobs:
         id: due
         env:
           FORCE: ${{ inputs.discover }}
+          SWEEP: ${{ inputs.sweep || 'full' }}
         run: |
           node -e '
             const f = require("fs");
             let at = 0;
             try { at = Date.parse(JSON.parse(f.readFileSync("data/fulltime-boards.json", "utf8")).discoveredAt) || 0; } catch {}
-            const due = process.env.FORCE === "true" || Date.now() - at > 30 * 86400000;
+            const due = process.env.FORCE === "true" || (process.env.SWEEP === "full" && Date.now() - at > 30 * 86400000);
             f.appendFileSync(process.env.GITHUB_OUTPUT, `discover=${due}\n`);
             console.log(due ? "The board list is due for a rebuild." : "The board list is fresh.");'
       - name: Rebuild the board list from Common Crawl
         if: steps.due.outputs.discover == 'true'
         run: node --import tsx scripts/fulltime-discover.ts
-      - name: Read every board
+      - name: Read the boards
+        env:
+          FULLTIME_SWEEP: ${{ inputs.sweep || 'full' }}
         run: node --import tsx scripts/fulltime-collect.ts
       - name: Save the snapshot
         id: save
@@ -65,9 +102,10 @@ jobs:
           for i in 1 2 3; do git pull --rebase origin main && git push && break; sleep 10; done
           echo "changed=true" >> "$GITHUB_OUTPUT"
       # Commits made with GITHUB_TOKEN start no workflow, so the refresh that
-      # deploys the site is started here.
+      # collects the other feeds and deploys the site is started here. It runs
+      # even when this collection failed, so Contract and Startups still refresh.
       - name: Deploy through the refresh
-        if: steps.save.outputs.changed == 'true'
+        if: ${{ !cancelled() }}
         env:
           GH_TOKEN: ${{ github.token }}
         run: gh workflow run refresh.yml --ref main

@@ -1,7 +1,10 @@
 name: Refresh Contract Atlas
 on:
   schedule:
-    - cron: '17 */2 * * *'
+    # Backup for the Cloudflare dispatcher, whose Full-time run starts this
+    # workflow every two hours. It is skipped when a refresh started in the
+    # last hour and fifty minutes.
+    - cron: '47 1-23/2 * * *'
   workflow_dispatch:
   # Every code change pushed to main is tested, collected and deployed, so a
   # fix reaches the live site within minutes. Snapshot commits made by this
@@ -19,9 +22,31 @@ concurrency:
   group: contract-atlas-refresh
   cancel-in-progress: false
 jobs:
-  collect-and-publish:
-    # Standard Linux runner in a PUBLIC repository; no paid/larger runners.
+  due:
     if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 3
+    outputs:
+      run: ${{ steps.check.outputs.run }}
+    steps:
+      - name: Skip the backup schedule when a refresh ran recently
+        id: check
+        env:
+          GH_TOKEN: ${{ github.token }}
+          EVENT: ${{ github.event_name }}
+          REPO: ${{ github.repository }}
+          SELF: ${{ github.run_id }}
+        run: |
+          run=true
+          if [ "$EVENT" = schedule ]; then
+            last=$(gh api "repos/$REPO/actions/workflows/refresh.yml/runs?per_page=5" --jq "[.workflow_runs[] | select(.id != $SELF)][0].created_at // empty" || true)
+            if [ -n "$last" ] && [ $(( $(date +%s) - $(date -d "$last" +%s) )) -lt 6600 ]; then run=false; echo "A refresh started at $last, so this backup run is skipped."; fi
+          fi
+          echo "run=$run" >> "$GITHUB_OUTPUT"
+  collect-and-publish:
+    needs: due
+    # Standard Linux runner in a PUBLIC repository; no paid/larger runners.
+    if: github.ref == 'refs/heads/main' && needs.due.outputs.run == 'true'
     env:
       # Public project identifiers; only VERCEL_TOKEN is a credential.
       VERCEL_ORG_ID: team_Q3tFZbZwOv0nEhb9j6ptDpzP

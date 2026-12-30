@@ -280,6 +280,22 @@ export function boardFromUrl(raw: string): FullTimeBoard | null {
 
 export function boardKey(b: Pick<FullTimeBoard, 'ats' | 'slug'>): string { return `${b.ats}:${b.slug.toLowerCase()}`; }
 
+/** The board of a contract role, from its id such as lever:acme:1234. */
+export function contractBoardKey(role: Pick<BoardContractRole, 'id'>): string {
+  const [ats, slug] = role.id.split(':');
+  return `${ats}:${(slug ?? '').toLowerCase()}`;
+}
+
+/**
+ * The boards a hot sweep reads: those with a matching full-time or contract
+ * role in the last snapshot, plus boards added through the site that have not
+ * been read yet. Boards with nothing open wait for the next full sweep.
+ */
+export function hotBoards(boards: FullTimeBoard[], roles: Pick<FullTimeRole, 'ats' | 'board'>[], contracts: Pick<BoardContractRole, 'id'>[], added: Pick<FullTimeBoard, 'ats' | 'slug'>[] = []): FullTimeBoard[] {
+  const active = new Set([...roles.map(r => `${r.ats}:${r.board.toLowerCase()}`), ...contracts.map(contractBoardKey), ...added.map(boardKey)]);
+  return boards.filter(b => active.has(boardKey(b)));
+}
+
 /** Merges new boards into the list without losing names or miss counts. */
 export function mergeBoards(current: FullTimeBoard[], found: FullTimeBoard[]): FullTimeBoard[] {
   const map = new Map(current.map(b => [boardKey(b), b]));

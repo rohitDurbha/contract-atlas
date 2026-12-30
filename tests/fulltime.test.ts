@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { boardContracts, boardFromUrl, cleanCompanyName, collapseRoles, inUsOrRemote, internalBoard, mergeBoards, mergeRoles, parseAshby, parseGreenhouse, parseLever, readBoard, roleFamily, type FullTimeRole } from '../server/fulltime';
+import { boardContracts, boardFromUrl, cleanCompanyName, collapseRoles, contractBoardKey, hotBoards, inUsOrRemote, internalBoard, mergeBoards, mergeRoles, parseAshby, parseGreenhouse, parseLever, readBoard, roleFamily, type FullTimeRole } from '../server/fulltime';
 import { ago, filterRoles, sortRoles, DEFAULT_FILTERS } from '../src/fulltime/data';
 
 const now = '2026-12-27T20:00:00.000Z';
@@ -205,5 +205,29 @@ describe('the Full-time tab filters', () => {
     expect(ago(hoursAgo(1), t)).toBe('1 hour ago');
     expect(ago(hoursAgo(5), t)).toBe('5 hours ago');
     expect(ago(hoursAgo(72), t)).toBe('3 days ago');
+  });
+});
+
+describe('hot sweeps', () => {
+  const boards = [
+    { ats: 'greenhouse' as const, slug: 'acme' },
+    { ats: 'greenhouse' as const, slug: 'quiet' },
+    { ats: 'lever' as const, slug: 'Contracto' },
+    { ats: 'ashby' as const, slug: 'newco' },
+    { ats: 'ashby' as const, slug: 'idle' },
+  ];
+
+  it('reads boards with a matching role, a contract role, or a fresh addition, and nothing else', () => {
+    const picked = hotBoards(boards, [{ ats: 'greenhouse', board: 'acme' }], [{ id: 'lever:contracto:abc' }], [{ ats: 'ashby', slug: 'NewCo' }]);
+    expect(picked.map(b => b.slug)).toEqual(['acme', 'Contracto', 'newco']);
+  });
+
+  it('finds the board of a contract role from its id', () => {
+    expect(contractBoardKey({ id: 'greenhouse:Acme:123' })).toBe('greenhouse:acme');
+    expect(contractBoardKey({ id: 'odd' })).toBe('odd:');
+  });
+
+  it('reads nothing when no board has a role', () => {
+    expect(hotBoards(boards, [], [])).toEqual([]);
   });
 });
