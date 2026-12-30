@@ -181,5 +181,15 @@
     "ats": "ashby",
     "board": "etude",
     "addedAt": "2026-12-30T19:39:40.819Z"
+  },
+  {
+    "id": "imanage",
+    "company": "iManage",
+    "provider": "Board",
+    "url": "https://job-boards.greenhouse.io/imanage",
+    "country": "US",
+    "ats": "greenhouse",
+    "board": "imanage",
+    "addedAt": "2026-12-30T19:48:16.414Z"
   }
 ]
