@@ -213,6 +213,7 @@ button:focus-visible,a:focus-visible,[role=radio]:focus-visible,[role=tab]:focus
 .redacted{display:block;height:10px;border-radius:999px;background:currentColor;opacity:.14;filter:blur(2.5px)}
 .redacted.thin{height:8px;opacity:.1}
 .redacted.title{height:14px;margin:3px 0 5px;opacity:.18}
+.redacted.mark{width:36px;height:36px;border-radius:10px;flex-shrink:0;opacity:.12}
 .redacted-mark{background:color-mix(in srgb,var(--deep) 12%,transparent)!important;border-color:transparent!important;filter:blur(1.5px)}
 .view-pill.is-locked{opacity:.45;filter:blur(1px)}
 .locked-rest{position:relative;max-height:470px;overflow:hidden;margin:0 -18px;padding:16px 18px 0}
@@ -465,7 +466,13 @@ button:focus-visible,a:focus-visible,[role=radio]:focus-visible,[role=tab]:focus
    place, blurred and out of reach, under one glass sign-in button, like the
    locked role cards on the feeds. */
 .side-locked{position:relative}
-.side-locked-items{filter:blur(3.5px);opacity:.5;pointer-events:none;user-select:none}
+.side-locked-items{display:flex;flex-direction:column;gap:2px;filter:blur(2px);opacity:.55;pointer-events:none;user-select:none}
+.side-ghost{display:flex;align-items:center;gap:10px;height:34px;padding:0 10px}
+.side-ghost.is-small{height:28px;gap:9px}
+.side-ghost i{width:18px;height:18px;border-radius:5px;flex-shrink:0;background:color-mix(in srgb,var(--deep) 22%,transparent)}
+.side-ghost.is-small i{width:15px;height:15px}
+.side-ghost b{display:block;height:9px;border-radius:999px;background:color-mix(in srgb,var(--deep) 18%,transparent)}
+.side-ghost.is-small b{height:7px}
 .side-lock-overlay{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;z-index:2}
 .side-lock-button{white-space:nowrap}
 .sidebar.slim .side-lock-button{width:32px!important;padding:0!important;justify-content:center}

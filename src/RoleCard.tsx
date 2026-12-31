@@ -79,7 +79,20 @@ export function RoleCard({ index = 0, title, company, source, mark, subtitle, lo
 
 /** A hidden card for visitors who are not signed in. It shows the company,
  * place, kind and time, and the server never sends its title or link. */
-export function LockedCard({ index = 0, company, location, tags = [], pay, postedAt, widths }: { index?: number; company: string; location?: string | null; tags?: string[]; pay?: string | null; postedAt?: string | null; widths: [number, number, number] }) {
+export function LockedCard({ index = 0, company, location, tags = [], pay, postedAt, widths }: { index?: number; company?: string; location?: string | null; tags?: string[]; pay?: string | null; postedAt?: string | null; widths: [number, number, number] }) {
+  // Cards past the first locked row arrive as nothing but a count, so they are
+  // drawn from placeholders alone.
+  if (!company) return (
+    <motion.article {...cardMotion(index)} className="job-card locked-card" aria-label="A hidden role">
+      <div className="job-card-top"><div className="company"><span className="redacted mark" /><div><span className="redacted thin" style={{ width: widths[0] }} /><span className="redacted thin" style={{ width: widths[0] * 0.6 }} /></div></div></div>
+      <div className="job-card-main">
+        <span className="redacted title" style={{ width: `${widths[1]}%` }} />
+        <span className="redacted title" style={{ width: `${Math.max(widths[2], 30)}%` }} />
+        <span className="redacted thin" style={{ width: widths[0] * 0.8 }} />
+      </div>
+      <div className="job-card-bottom"><div><span className="redacted thin" style={{ width: 88 }} /><span className="redacted thin" style={{ width: 64 }} /></div><span className="view-pill is-locked">View</span></div>
+    </motion.article>
+  );
   return (
     <motion.article {...cardMotion(index)} className="job-card locked-card" aria-label={`A hidden role at ${company}`}>
       <div className="job-card-top">

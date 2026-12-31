@@ -171,22 +171,35 @@ describe('what needs signing in', () => {
 });
 
 describe('what a visitor sees before signing in', () => {
-  it('sends a few roles in full and only the company and kind of the rest', async () => {
+  const write = () => {
     const dir = mkdtempSync(join(tmpdir(), 'teaser-'));
     const file = join(dir, 'fulltime.json');
     const now = Date.now();
-    const roles = Array.from({ length: 12 }, (_, i) => ({ id: `greenhouse:co:${i}`, ats: 'greenhouse', board: 'co', company: `Company ${i}`, title: `Secret Title ${i}`, family: 'Data', location: 'Remote', remote: true, postedAt: new Date(now - (i + 1) * 60_000).toISOString(), firstSeenAt: new Date(now).toISOString(), url: `https://example.com/jobs/${i}`, team: null, pay: null }));
+    const roles = Array.from({ length: 20 }, (_, i) => ({ id: `greenhouse:co:${i}`, ats: 'greenhouse', board: 'co', company: `Company ${i}`, title: `Secret Title ${i}`, family: 'Data', location: 'Remote', remote: true, postedAt: new Date(now - (i + 1) * 60_000).toISOString(), firstSeenAt: new Date(now).toISOString(), url: `https://example.com/jobs/${i}`, team: null, pay: null }));
     writeFileSync(file, JSON.stringify({ generatedAt: new Date(now).toISOString(), boards: [], roles }));
-    const t = await teaser({} as never, 'fulltime', file);
-    expect(t.total).toBe(12);
-    expect(t.shown).toHaveLength(SHOWN);
-    expect(t.cards.length).toBe(12 - SHOWN);
-    expect(t.shown[0]).toMatchObject({ title: 'Secret Title 0', company: 'Company 0', href: 'https://example.com/jobs/0' });
-    expect(t.cards.length).toBeGreaterThan(0);
-    const hidden = JSON.stringify(t.cards);
-    expect(hidden).toContain(`Company ${SHOWN}`);
+    return file;
+  };
+
+  it('sends only the roles the page shows in full, one row of locked cards and a count for the rest', async () => {
+    const t = await teaser({} as never, 'fulltime', write(), { open: 4, cols: 4 });
+    expect(t.total).toBe(20);
+    expect(t.shown.map(r => r.title)).toEqual(['Secret Title 0', 'Secret Title 1', 'Secret Title 2', 'Secret Title 3']);
+    expect(t.shown[0]).toMatchObject({ company: 'Company 0', href: 'https://example.com/jobs/0' });
+    expect(t.cards.map(c => c.company)).toEqual(['Company 4', 'Company 5', 'Company 6', 'Company 7']);
+    expect(t.blank).toBe(5);
+    const hidden = JSON.stringify({ cards: t.cards, blank: t.blank });
     expect(hidden).not.toContain('Secret Title');
     expect(hidden).not.toContain('example.com');
     for (const c of t.cards) expect(Object.keys(c).sort()).toEqual(['company', 'location', 'pay', 'postedAt', 'tags']);
+    expect(JSON.stringify(t)).not.toMatch(/Company (8|9|1\d)\b/);
+  });
+
+  it('never sends more than its limits, whatever the page asks for', async () => {
+    const t = await teaser({} as never, 'fulltime', write(), { open: 50, cols: 50 });
+    expect(t.shown).toHaveLength(SHOWN);
+    expect(t.cards).toHaveLength(4);
+    const fallback = await teaser({} as never, 'fulltime', write(), { open: NaN, cols: NaN });
+    expect(fallback.shown).toHaveLength(4);
+    expect(fallback.cards).toHaveLength(3);
   });
 });

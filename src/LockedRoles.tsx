@@ -5,23 +5,31 @@ import { GlassButton } from './components/liquid-glass';
 import { LockedCard, RoleCard } from './RoleCard';
 import { navigate } from './shell';
 
-// What a visitor sees before signing up: the newest few roles in full, then
-// cards that show only the company, place, kind and time, with a button to
-// reveal the rest. The server sends nothing more than that.
+// What a visitor sees before signing up: the newest few roles in full, one row
+// of cards that show only the company, place, kind and time, and blank cards
+// under them, with a button to reveal the rest. The page first measures how
+// many cards fit in a row and asks the server for exactly that much, so
+// nothing it hides is ever downloaded.
 interface Card { company: string; location: string | null; tags: string[]; pay: string | null; postedAt: string | null }
-interface Teaser { total: number; shown: (Card & { title: string; source: string | null; href: string })[]; cards: Card[] }
+interface Teaser { total: number; shown: (Card & { title: string; source: string | null; href: string })[]; cards: Card[]; blank?: number }
 const WIDTHS: [number, number, number][] = [[96, 86, 54], [120, 72, 40], [84, 92, 60], [108, 64, 36], [90, 80, 48], [128, 88, 36], [100, 70, 52], [76, 94, 44], [112, 68, 40]];
 
 export function LockedRoles({ section, noun = 'roles' }: { section: 'contract' | 'fulltime' | 'startups'; noun?: string }) {
-  const q = useQuery({ queryKey: ['teaser', section], queryFn: async (): Promise<Teaser> => { const r = await fetch(`/api/teaser?section=${section}`); return r.ok ? r.json() : { total: 0, shown: [], cards: [] }; }, staleTime: 5 * 60_000 });
   const next = encodeURIComponent(window.location.pathname + window.location.search);
   const grid = useRef<HTMLDivElement>(null);
-  const [cols, setCols] = useState(3);
+  const [cols, setCols] = useState<number | null>(null);
   // Whole rows of open roles: two rows of three on a wide screen, and four
-  // roles when the grid has one or two columns.
-  const open = Math.min(q.data?.shown.length ?? 0, cols * Math.ceil(4 / cols));
+  // roles when the grid has one, two or four columns.
+  const open = cols ? cols * Math.ceil(4 / cols) : 0;
+  const q = useQuery({
+    queryKey: ['teaser', section, open, cols],
+    queryFn: async (): Promise<Teaser> => { const r = await fetch(`/api/teaser?section=${section}&open=${open}&cols=${cols}`); return r.ok ? r.json() : { total: 0, shown: [], cards: [] }; },
+    enabled: cols !== null,
+    staleTime: 5 * 60_000,
+    placeholderData: prev => prev,
+  });
   const shown = (q.data?.shown ?? []).slice(0, open);
-  const cards = [...(q.data?.shown ?? []).slice(open).map(({ company, location, tags, pay, postedAt }) => ({ company, location, tags, pay, postedAt })), ...(q.data?.cards ?? [])];
+  const cards: (Card | null)[] = [...(q.data?.cards ?? []), ...Array.from({ length: q.data?.blank ?? 0 }, () => null)];
   useLayoutEffect(() => {
     const el = grid.current;
     if (!el) return;
@@ -30,7 +38,7 @@ export function LockedRoles({ section, noun = 'roles' }: { section: 'contract' |
     const ro = new ResizeObserver(measure);
     ro.observe(el);
     return () => ro.disconnect();
-  }, [q.data]);
+  }, []);
   return (
     <div className="locked-roles">
       <div className="job-grid" ref={grid}>
@@ -41,7 +49,7 @@ export function LockedRoles({ section, noun = 'roles' }: { section: 'contract' |
         // shows past its bottom edge whatever the background behind it.
         <div className="locked-rest">
           <div className="job-grid locked-grid" aria-hidden="true">
-            {cards.map((c, i) => <LockedCard key={`h${i}`} index={shown.length + i} widths={WIDTHS[i % WIDTHS.length]} company={c.company} location={c.location} tags={c.tags} pay={c.pay} postedAt={c.postedAt} />)}
+            {cards.map((c, i) => <LockedCard key={`h${i}`} index={shown.length + i} widths={WIDTHS[i % WIDTHS.length]} company={c?.company} location={c?.location} tags={c?.tags} pay={c?.pay} postedAt={c?.postedAt} />)}
           </div>
           <div className="locked-veil">
             <div className="locked-panel" role="region" aria-label="Sign up to see every role">

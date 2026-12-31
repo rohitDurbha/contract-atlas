@@ -86,12 +86,15 @@ export function Sidebar({ section }: { section: Section }) {
   const auth = useAuth();
   const tools = auth.ready && !auth.locked;
   const signIn = () => { setOpen(false); void navigate(`/login?next=${encodeURIComponent(window.location.pathname + window.location.search)}`); };
-  // For a visitor who has not signed in, the tools stay in place but blurred and
-  // out of reach, with a glass sign-in button over them, the same way the
-  // locked role cards look on the feeds.
-  const locked = (children: ReactNode) => (
+  // For a visitor who has not signed in, the tools are drawn as blank
+  // placeholder rows under a glass sign-in button, the same way the locked role
+  // cards look on the feeds. Nothing of the real tools is in the page, so there
+  // is nothing to uncover with the browser's developer tools.
+  const locked = (rows: number[], small = false) => (
     <div className="side-locked">
-      <div className="side-locked-items" aria-hidden="true" inert>{children}</div>
+      <div className="side-locked-items" aria-hidden="true">
+        {rows.map((w, i) => <span key={i} className={`side-ghost ${small ? 'is-small' : ''}`}><i /><b className="nav-label" style={{ width: w }} /></span>)}
+      </div>
       <div className="side-lock-overlay">
         <GlassButton size="sm" className="side-lock-button" icon={<LockKeyhole size={14} />} iconPosition="start" aria-label="Sign in to use these tools" onClick={signIn}>
           <span className="side-lock-text">Sign in</span>
@@ -145,24 +148,18 @@ export function Sidebar({ section }: { section: Section }) {
         }}>
         <div className="sidebar-glass" ref={glass} aria-hidden="true" />
         <nav aria-label="Contract tools">
-          {(() => {
-            const top = <>
-              {item('saved', <Bookmark size={18} />, 'Saved roles', tools && saved.length > 0 ? <span className="nav-count">{saved.length}</span> : null)}
-              {item('resume', <FileText size={18} />, 'Match my resume')}
-              {item('trends', <TrendingUp size={18} />, 'Market trends')}
-            </>;
-            return tools ? top : auth.ready ? locked(top) : null;
-          })()}
+          {tools ? <>
+            {item('saved', <Bookmark size={18} />, 'Saved roles', saved.length > 0 ? <span className="nav-count">{saved.length}</span> : null)}
+            {item('resume', <FileText size={18} />, 'Match my resume')}
+            {item('trends', <TrendingUp size={18} />, 'Market trends')}
+          </> : auth.ready ? locked([78, 104, 92]) : null}
         </nav>
         <div className="sidebar-bottom">
-          {(() => {
-            const bottom = <>
-              {item('sources', <Globe2 size={15} />, 'Source directory', undefined, true)}
-              {item('activity', <Activity size={15} />, 'Refresh activity', undefined, true)}
-              <button className="side-small" disabled={refreshing} onClick={reload}><RefreshCw size={15} className={refreshing ? 'spin' : ''} /><span className="nav-label">{refreshing ? 'Loading feed…' : 'Reload feed'}</span></button>
-            </>;
-            return tools ? bottom : auth.ready ? locked(bottom) : null;
-          })()}
+          {tools ? <>
+            {item('sources', <Globe2 size={15} />, 'Source directory', undefined, true)}
+            {item('activity', <Activity size={15} />, 'Refresh activity', undefined, true)}
+            <button className="side-small" disabled={refreshing} onClick={reload}><RefreshCw size={15} className={refreshing ? 'spin' : ''} /><span className="nav-label">{refreshing ? 'Loading feed…' : 'Reload feed'}</span></button>
+          </> : auth.ready ? locked([96, 90, 72], true) : null}
           <button className="side-small" onClick={info}><CircleHelp size={15} /><span className="nav-label">How Nautilus works</span></button>
           {onContract && <p className="side-note nav-label"><span className={overview.data?.scheduleEnabled ? 'live-dot' : 'neutral-dot'} />Checked {ago(lastChecked)}</p>}
           <div className="side-about">

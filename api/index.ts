@@ -45,7 +45,7 @@ export default {async fetch(request:Request):Promise<Response> {
   const user=auth.user(request);
   // The Add a source form. With accounts on, signed-in people may use it.
   if(SUBMIT_PATHS.includes(url.pathname))return submit(request,{accounts:auth.enabled,user,allow:user?(what,perDay)=>auth.allow(user,what,perDay):undefined});
-  if(url.pathname==='/api/teaser')return Response.json(await teaser(db,url.searchParams.get('section')??'contract',FULLTIME),{headers:noStore});
+  if(url.pathname==='/api/teaser')return Response.json(await teaser(db,url.searchParams.get('section')??'contract',FULLTIME,{open:Number(url.searchParams.get('open')??NaN),cols:Number(url.searchParams.get('cols')??NaN)}),{headers:noStore});
   if(auth.enabled&&!user&&isProtected(url.pathname))return locked();
   if(url.pathname==='/api/fulltime')return Response.json(fulltimeSnapshot(FULLTIME),{headers:noStore});
   // A described role on the Full-time or Startups feed, ranked by meaning.
