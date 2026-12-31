@@ -1,5 +1,5 @@
 {
- "updatedAt": "2026-12-31T07:08:35.829Z",
+ "updatedAt": "2026-12-31T08:08:36.768Z",
  "discoveredAt": "2026-12-27T23:43:41.542Z",
  "boards": [
   {
@@ -5382,12 +5382,6 @@
   },
   {
    "ats": "greenhouse",
-   "slug": "affirmedrxpbc",
-   "company": "AffirmedRx, PBC",
-   "misses": 2
-  },
-  {
-   "ats": "greenhouse",
    "slug": "affle"
   },
   {
@@ -6589,11 +6583,6 @@
   },
   {
    "ats": "greenhouse",
-   "slug": "autogenai",
-   "misses": 2
-  },
-  {
-   "ats": "greenhouse",
    "slug": "automox",
    "company": "Automox"
   },
@@ -7610,7 +7599,8 @@
   },
   {
    "ats": "greenhouse",
-   "slug": "bybit"
+   "slug": "bybit",
+   "company": "Bybit"
   },
   {
    "ats": "greenhouse",
@@ -7866,11 +7856,6 @@
    "ats": "greenhouse",
    "slug": "caribou",
    "company": "Caribou Financial"
-  },
-  {
-   "ats": "greenhouse",
-   "slug": "cariboubiosciencesinc",
-   "misses": 2
   },
   {
    "ats": "greenhouse",
@@ -10932,12 +10917,6 @@
   {
    "ats": "greenhouse",
    "slug": "fsastorecom"
-  },
-  {
-   "ats": "greenhouse",
-   "slug": "fschumacherco",
-   "company": "F. Schumacher & Co.",
-   "misses": 2
   },
   {
    "ats": "greenhouse",
@@ -17234,16 +17213,6 @@
   },
   {
    "ats": "greenhouse",
-   "slug": "rdsourcing",
-   "misses": 2
-  },
-  {
-   "ats": "greenhouse",
-   "slug": "rdstation",
-   "misses": 2
-  },
-  {
-   "ats": "greenhouse",
    "slug": "reachdesk",
    "company": "Reachdesk Ltd"
   },
@@ -22350,12 +22319,6 @@
   {
    "ats": "lever",
    "slug": "oneimpression"
-  },
-  {
-   "ats": "lever",
-   "slug": "openpayd",
-   "company": "OpenPayd",
-   "misses": 2
   },
   {
    "ats": "lever",
