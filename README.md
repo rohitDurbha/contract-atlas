@@ -160,7 +160,7 @@ The REST endpoints are read-only and answer write requests with 405. Routes mark
 | `GET /api/health` | No | A simple health check |
 | `POST /api/mcp` | Key | The MCP server described below |
 
-Signed-out visitors see the newest few roles on each feed and the counts in the page header, and the saved roles, resume match, market trends, source directory and refresh activity open once they sign in. The site also uses `/api/auth/*` for sign-up, sign-in and account deletion, `/api/sources/*` for the Add a source form and `/api/teaser` for the blurred cards that signed-out visitors see.
+Signed-out visitors see the newest few roles on each feed and the counts in the page header. Any filter, search or other control on a feed opens the sign-up form for them, and the saved roles, resume match, market trends, source directory and refresh activity open once they sign in. The site also uses `/api/auth/*` for sign-up, sign-in and account deletion, `/api/sources/*` for the Add a source form and `/api/teaser` for the blurred cards that signed-out visitors see.
 
 ## MCP server
 

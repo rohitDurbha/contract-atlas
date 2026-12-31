@@ -8,7 +8,7 @@ export function LockedTool({ title, text }: { title: string; text: string }) {
   const next = encodeURIComponent(window.location.pathname + window.location.search);
   return (
     <div className="locked-tool">
-      <div className="locked-panel" role="region" aria-label={title}>
+      <div className="locked-panel" role="region" aria-label={title} data-open>
         <LockKeyhole size={20} strokeWidth={1.75} />
         <h3>{title}</h3>
         <p>{text}</p>

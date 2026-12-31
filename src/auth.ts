@@ -13,7 +13,25 @@ export const authQuery = {
     return r.ok ? r.json() : { enabled: false, signedIn: false };
   },
   staleTime: 5 * 60_000,
+  // Coming back to the tab asks again, so a session that ended elsewhere is
+  // noticed straight away.
+  refetchOnWindowFocus: 'always',
 } as const;
+
+// When the session ends in any way (signing out in another tab, the cookie
+// running out, the account being deleted), everything fetched while signed in
+// is dropped from this page at once, so no roles stay behind on screen.
+let wasSignedIn = false;
+queryClient.getQueryCache().subscribe(event => {
+  if (event.type !== 'updated' || event.query.queryKey[0] !== 'auth') return;
+  const state = event.query.state.data as AuthState | undefined;
+  if (!state) return;
+  if (wasSignedIn && state.enabled && !state.signedIn) {
+    queryClient.removeQueries({ predicate: q => q.queryKey[0] !== 'auth' });
+    clearSourceRequests();
+  }
+  wasSignedIn = state.signedIn;
+});
 
 export function useAuth() {
   const q = useQuery(authQuery);

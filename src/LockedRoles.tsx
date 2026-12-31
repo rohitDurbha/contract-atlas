@@ -41,7 +41,7 @@ export function LockedRoles({ section, noun = 'roles' }: { section: 'contract' |
   }, []);
   return (
     <div className="locked-roles">
-      <div className="job-grid" ref={grid}>
+      <div className="job-grid" ref={grid} data-open>
         {shown.map((r, i) => <RoleCard key={`s${i}`} index={i} title={r.title} company={r.company} source={r.source} location={r.location} tags={r.tags.map(t => ({ label: t, remote: t === 'Remote' }))} pay={r.pay} postedAt={r.postedAt} href={r.href} />)}
       </div>
       {q.data && (
@@ -52,7 +52,7 @@ export function LockedRoles({ section, noun = 'roles' }: { section: 'contract' |
             {cards.map((c, i) => <LockedCard key={`h${i}`} index={shown.length + i} widths={WIDTHS[i % WIDTHS.length]} company={c?.company} location={c?.location} tags={c?.tags} pay={c?.pay} postedAt={c?.postedAt} />)}
           </div>
           <div className="locked-veil">
-            <div className="locked-panel" role="region" aria-label="Sign up to see every role">
+            <div className="locked-panel" role="region" aria-label="Sign up to see every role" data-open>
               <LockKeyhole size={20} strokeWidth={1.75} />
               <h3>{q.data.total > shown.length ? `${(q.data.total - shown.length).toLocaleString()} more ${noun} are waiting` : `Sign up to see the ${noun}`}</h3>
               <p>Nautilus is free. Create an account to reveal every title and link, and to connect your AI agent.</p>

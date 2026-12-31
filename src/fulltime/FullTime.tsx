@@ -1,3 +1,4 @@
+import { SignInGate } from '../SignInGate';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { AnimatePresence, motion } from 'motion/react';
@@ -124,6 +125,7 @@ export default function FullTime() {
     <div className="ft-shell">
       <NavSlot side="trailing"><span className="freshness-indicator"><span className="live-dot"/>{data ? `Updated ${ago(data.updatedAt)}` : 'Loading'}</span></NavSlot>
       <main className="main-content ft-main">
+        <SignInGate>
         <section className="ft-head">
           <div>
             <h1>Full-time roles from company boards</h1>
@@ -197,6 +199,7 @@ export default function FullTime() {
             <p className="feed-footnote">Each role links to its posting on the company's own board. Roles stay for seven days and the list refreshes every eight hours.</p>
           </motion.section>
         </div>
+        </SignInGate>
       </main>
     </div>
   );

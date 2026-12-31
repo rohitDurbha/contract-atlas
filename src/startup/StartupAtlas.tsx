@@ -1,3 +1,4 @@
+import { SignInGate } from '../SignInGate';
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { AnimatePresence, motion } from 'motion/react';
@@ -382,6 +383,7 @@ export default function StartupAtlas() {
       <a className="sa-skip" href="#sa-roles">Skip to roles</a>
       <NavSlot side="trailing"><span className="freshness-indicator"><span className="live-dot"/>{overview.data?.updatedAt ? `Updated ${relative(overview.data.updatedAt)} ago` : 'Loading'}</span></NavSlot>
       <main className="main-content sa-main">
+        <SignInGate>
         <section className="ft-head">
           <div>
             <h1>Roles at the fastest-growing startups</h1>
@@ -455,6 +457,7 @@ export default function StartupAtlas() {
             <p className="feed-footnote">Roles link straight to each company’s public job board. Companies come from the Breakout List and the 32 fastest-growing startups of the past 30 days.</p>
           </motion.section>
         </div>
+        </SignInGate>
       </main>
       <Palette open={palette} onClose={() => setPalette(false)} companies={companies} jobs={jobs} onPickCompany={id => pickCompany(id)} />
     </div>

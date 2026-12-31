@@ -477,3 +477,5 @@ button:focus-visible,a:focus-visible,[role=radio]:focus-visible,[role=tab]:focus
 .side-lock-button{white-space:nowrap}
 .sidebar.slim .side-lock-button{width:32px!important;padding:0!important;justify-content:center}
 .sidebar.slim .side-lock-text{display:none}
+/* The sign-in gate only listens for clicks and keys, and takes no space. */
+.sign-in-gate{display:contents}

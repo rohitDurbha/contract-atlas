@@ -17,6 +17,7 @@ import { RoleCard, type RoleTag } from './RoleCard';
 import { useAuth } from './auth';
 import { LockedRoles } from './LockedRoles';
 import { LockedTool } from './LockedTool';
+import { SignInGate } from './SignInGate';
 import { McpPill } from './McpPill';
 import { registerContractPage, type ContractView } from './sidebar';
 import { GlassTabs } from './components/liquid-glass';
@@ -122,7 +123,7 @@ export default function App(){
   const categoryNames=[...new Set([...chips.filter(Boolean),...(feed.data?.facets.categories||[]).map(c=>c.name),...(category?[category]:[])])];
   return <div className="app-shell">
     <main>
-      <div className="main-content">
+      <div className="main-content"><SignInGate>
         {toolLocked&&<LockedToolView view={pageView}/>}
         {(pageView==='explore'||(pageView==='saved'&&!toolLocked&&!toolWaiting))&&<>
           {pageView==='explore'&&<NavSlot side="trailing"><span className="freshness-indicator"><span className={stats?.scheduleEnabled?'live-dot':'neutral-dot'}/>Checked {ago(lastChecked)}{stats?.nextRefreshAt?`, next at ${new Date(stats.nextRefreshAt).toLocaleTimeString(undefined,{hour:'numeric',minute:'2-digit'})}`:''}</span></NavSlot>}
@@ -174,7 +175,7 @@ export default function App(){
           <div className="activity-banner"><div><h2>{stats?.scheduleEnabled?'Hourly source checks are scheduled.':'Your job radar is ready.'}</h2><p>{stats?.nextRefreshAt?`Next scheduled window: ${localDate(stats.nextRefreshAt)}. Source checks run automatically; start times can vary.`:'View source check times below to see how current the published feed is.'}</p></div><button onClick={refreshRoles} disabled={refreshing}><RefreshCw size={16} className={refreshing?'spin':''}/> Reload feed</button></div>
           <div className="run-table"><div className="table-heading"><h2>Refresh history</h2><span>Latest 20 runs</span></div>{runs.isPending?<div className="table-loading" aria-hidden="true">{Array.from({length:6},(_,i)=><div key={i}/>)}</div>:!runs.data?.length?<Empty icon={<Clock3 size={28}/>} title="No refresh runs yet." text="Every collection run will appear here with its results."/>:<div className="table-scroll"><table><thead><tr><th>Started</th><th>Outcome</th><th>Connected sources</th><th>New roles</th><th>Roles checked</th></tr></thead><tbody>{runs.data.map(r=><tr key={r.id}><td>{localDate(r.startedAt)}</td><td><span className={`status-badge ${r.status==='completed'?'healthy':r.status==='running'?'pending':'blocked'}`}><span/>{r.status==='partial'?'Partially completed':r.status[0].toUpperCase()+r.status.slice(1)}</span></td><td>{r.successCount} / {r.sourceCount}</td><td>{r.newCount}</td><td>{r.jobCount}</td></tr>)}</tbody></table></div>}</div>
         </>}
-      </div>
+      </SignInGate></div>
     </main>
     {notice&&<div className="toast" role="status"><Check size={18}/><span>{notice}</span><button aria-label="Dismiss message" onClick={()=>setNotice('')}><X size={15}/></button></div>}
     {selected&&<JobDetails job={selected} saved={saved.includes(selected.id)} onSave={()=>save(selected)} onClose={closeJob}/>}
