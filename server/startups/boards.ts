@@ -6,14 +6,17 @@
 // StartupRole shape. Nothing here needs a key or a login.
 import { load } from 'cheerio/slim';
 import { describeError, robotsAllowed } from '../adapters.js';
+import { readWorkdayBoard, workdayBoardsIn, workdayFromSlug, workdayPage, workdaySlug } from '../workday.js';
 
 // 'site' is a company's own careers page that lists each opening as a link
 // to its own page there. It is only found by reading a careers page, so it
 // stays out of ATS_LIST and can never be named for an added contract source.
 // 'yc' is a company's jobs page on Y Combinator's company directory, which
 // only startups list, so it stays out of ATS_LIST for the same reason.
-export type Ats = 'ashby' | 'greenhouse' | 'lever' | 'workable' | 'gem' | 'teamtailor' | 'rippling' | 'recruitee' | 'manatal' | 'comeet' | 'site' | 'yc';
-export const ATS_LIST: Ats[] =['ashby', 'greenhouse', 'lever', 'workable', 'gem', 'teamtailor', 'rippling', 'recruitee', 'manatal', 'comeet'];
+// 'workday' is a Workday career site, named "{host}/{tenant}/{site}" (see
+// server/workday.ts).
+export type Ats = 'ashby' | 'greenhouse' | 'lever' | 'workable' | 'gem' | 'teamtailor' | 'rippling' | 'recruitee' | 'manatal' | 'comeet' | 'workday' | 'site' | 'yc';
+export const ATS_LIST: Ats[] =['ashby', 'greenhouse', 'lever', 'workable', 'gem', 'teamtailor', 'rippling', 'recruitee', 'manatal', 'comeet', 'workday'];
 
 export interface StartupRole {
   id: string;
@@ -41,8 +44,12 @@ export interface BoardRead {
   /** The company website a directory page names, so a page that belongs to a
    * different company with the same name can be turned down. */
   website?: string | null;
+  /** How many roles the board says it has, when it reads only the newest. */
+  total?: number;
 }
-export type Get = (url: string) => Promise<string>;
+/** A POST body, for the few boards (Workday) whose list is a search request. */
+export interface PostInit { method: 'POST'; body: string }
+export type Get = (url: string, init?: PostInit) => Promise<string>;
 
 // The site links every role to its original posting, so only a short
 // snippet is kept to keep the bundled snapshot small.
@@ -796,6 +803,7 @@ export function boardUrl({ ats, board }: Board): string {
     case 'recruitee': return `${recruiteeOrigin(board)}/api/offers/`;
     case 'manatal': return `https://api.manatal.com/open/v3/career-page/${b}/jobs/?page_size=100`;
     case 'comeet': return comeetPage(board);
+    case 'workday': { const wd = workdayFromSlug(board); return wd ? workdayPage(wd) : `https://${board}`; }
     case 'site': return sitePage(board);
     case 'yc': return ycPage(board);
   }
@@ -819,6 +827,7 @@ export async function readBoard(target: Board, get: Get): Promise<BoardRead> {
     return readGreenhouseApi(body, target, get);
   }
   if (target.ats === 'manatal') return readManatalBoard(target.board, get);
+  if (target.ats === 'workday') return readWorkdayBoard(target.board, get);
   if (target.ats === 'comeet') return readComeetBoard(target.board, get);
   if (target.ats === 'site') return readSiteBoard(target.board, get);
   if (target.ats === 'yc') return readYcBoard(target.board, get);
@@ -966,5 +975,6 @@ export function boardsInHtml(html: string): Board[] {
   // A link to a Comeet hosted careers page names the board by company and uid.
   for (const m of html.matchAll(/(?:www\.)?comeet\.(?:com|co)\/jobs\/([A-Za-z0-9_-]+)\/([0-9A-F]{2}\.[0-9A-F]{2,5})/gi)) add('comeet', `www.comeet.com/jobs/${m[1]}/${m[2].toUpperCase()}`);
   for (const [ats, re] of patterns) for (const m of html.matchAll(re)) add(ats, m[1]);
+  for (const wd of workdayBoardsIn(html)) add('workday', workdaySlug(wd));
   return found;
 }

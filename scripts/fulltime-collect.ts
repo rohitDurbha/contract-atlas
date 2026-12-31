@@ -1,17 +1,21 @@
 // Reads every board in data/fulltime-boards.json through its public API and
 // writes data/fulltime.json, which the API serves to signed-in visitors on the Full-time tab. Each job board host gets
 // its own small pool of requests, and Lever, whose robots.txt asks for one
-// request a second, is read one board at a time. A board that answers 404
+// request a second, is read one board at a time. Workday sites take many
+// requests each (twenty roles a page, plus a posting for some roles), so two
+// are read at a time with a pause between requests. A board that answers 404
 // three runs in a row is dropped from the list.
 //
 // FULLTIME_SWEEP=hot reads only the boards with a matching role in the last
-// snapshot (see hotBoards). The Cloudflare dispatcher asks for hot sweeps
-// between the three full sweeps a day, so the feeds refresh every two hours
-// without reading every board twelve times a day.
+// snapshot (see hotBoards). The hourly runs the Cloudflare dispatcher starts
+// are all full sweeps, so a hot sweep happens only when someone picks it in a
+// manual run of the workflow.
 //
 // Run with: node --import tsx scripts/fulltime-collect.ts
 import { readFile, writeFile } from 'node:fs/promises';
 import { boardKey, collapseRoles, contractBoardKey, hotBoards, mergeBoards, mergeRoles, readBoardAll, type BoardContractRole, type FullTimeAts, type FullTimeBoard, type FullTimeRole, type FullTimeSnapshot } from '../server/fulltime';
+import type { PostInit } from '../server/startups/boards';
+import { readWorkdayAll, type KnownRole } from '../server/workday';
 import { knownBoards } from './fulltime-discover';
 
 const BOARDS = 'data/fulltime-boards.json';
@@ -27,7 +31,9 @@ const POOLS: Record<FullTimeAts, { workers: number; pauseMs: number }> = {
   ashby: { workers: 6, pauseMs: 150 },
   greenhouse: { workers: 6, pauseMs: 200 },
   lever: { workers: 1, pauseMs: 1000 },
+  workday: { workers: 2, pauseMs: 1000 },
 };
+const ATS_ORDER = ['ashby', 'greenhouse', 'lever', 'workday'] as const;
 const sleep = (ms: number) => new Promise(r => setTimeout(r, ms));
 
 // When a host answers "too many requests", every worker reading that host
@@ -36,12 +42,13 @@ const sleep = (ms: number) => new Promise(r => setTimeout(r, ms));
 const cooldown = new Map<string, number>();
 const RETRIES = 4;
 
-async function get(url: string): Promise<string> {
+// A POST is only Workday's search request, which lists a site's roles.
+async function get(url: string, init?: PostInit): Promise<string> {
   const host = new URL(url).host;
   for (let attempt = 0; attempt < RETRIES; attempt++) {
     const wait = (cooldown.get(host) ?? 0) - Date.now();
     if (wait > 0) await sleep(wait);
-    const r = await fetch(url, { headers: { 'User-Agent': UA, Accept: 'application/json' }, signal: AbortSignal.timeout(60_000) });
+    const r = await fetch(url, { ...(init ? { method: 'POST', body: init.body } : {}), headers: { 'User-Agent': UA, Accept: 'application/json', ...(init ? { 'Content-Type': 'application/json' } : {}) }, signal: AbortSignal.timeout(60_000) });
     if (r.ok) return await r.text();
     // Wait as long as the host asks, up to a minute, before trying again.
     if (r.status === 429 || r.status >= 500) {
@@ -57,6 +64,8 @@ async function get(url: string): Promise<string> {
 
 /** Pulls a board's display name for roles from boards whose API gives none. */
 async function boardName(board: FullTimeBoard): Promise<string | undefined> {
+  // A Workday read names its company from the postings it fetched.
+  if (board.ats === 'workday') return undefined;
   try {
     if (board.ats === 'greenhouse') return (JSON.parse(await get(`https://boards-api.greenhouse.io/v1/boards/${encodeURIComponent(board.slug)}`)) as { name?: string }).name?.trim() || undefined;
     const page = await get(board.ats === 'ashby' ? `https://jobs.ashbyhq.com/${encodeURIComponent(board.slug)}` : `https://jobs.lever.co/${encodeURIComponent(board.slug)}`);
@@ -84,13 +93,19 @@ async function main() {
   const answered = new Set<string>();
   const failed: string[] = [];
   const started = Date.now();
+  // Workday says only how many days ago a role was posted, so a role the last
+  // run had keeps its date and places, and its posting is not fetched again.
+  const known = new Map<string, KnownRole>();
+  for (const r of previous) if (r.ats === 'workday') known.set(r.id, { postedAt: r.postedAt, location: r.location, remote: r.remote, url: r.url });
+  for (const r of previousContracts) if (r.ats === 'workday') known.set(r.id, { postedAt: r.postedAt, location: r.location, remote: r.remote, url: r.url, country: r.country, description: r.description, employmentType: r.employmentType });
   const readOne = async (b: FullTimeBoard) => {
-    const both = await readBoardAll(b, get, now);
+    const both = b.ats === 'workday' ? await readWorkdayAll(b, get, now, known, { keepDays: KEEP_DAYS }) : await readBoardAll(b, get, now);
     const roles = both?.fullTime ?? null;
     if (roles === null) { b.misses = (b.misses ?? 0) + 1; return; }
     contracts.push(...both!.contracts);
     delete b.misses;
     answered.add(boardKey(b));
+    if (b.ats === 'workday' && !b.company) b.company = roles[0]?.company ?? both!.contracts[0]?.company;
     if (roles.length && !b.company) {
       b.company = await boardName(b);
       if (b.company) for (const r of roles) r.company = b.company;
@@ -105,7 +120,7 @@ async function main() {
   // the end, once the host has had time to cool down.
   const again: FullTimeBoard[] = [];
   const pass = async (boards: FullTimeBoard[], pools: Record<FullTimeAts, { workers: number; pauseMs: number }>, last: boolean) => {
-    await Promise.all((['ashby', 'greenhouse', 'lever'] as const).map(async ats => {
+    await Promise.all(ATS_ORDER.map(async ats => {
       const queue = boards.filter(b => b.ats === ats);
       const pool = pools[ats];
       await Promise.all(Array.from({ length: pool.workers }, async () => {
@@ -121,7 +136,7 @@ async function main() {
   if (again.length) {
     console.log(`Trying ${again.length} boards again after a pause.`);
     await sleep(30_000);
-    await pass(again, { ashby: { workers: 2, pauseMs: 500 }, greenhouse: { workers: 2, pauseMs: 500 }, lever: { workers: 1, pauseMs: 1000 } }, true);
+    await pass(again, { ashby: { workers: 2, pauseMs: 500 }, greenhouse: { workers: 2, pauseMs: 500 }, lever: { workers: 1, pauseMs: 1000 }, workday: { workers: 1, pauseMs: 2000 } }, true);
   }
   const roles = collapseRoles(mergeRoles(previous, fresh, answered, now, KEEP_DAYS));
   // Contract roles from boards still on the list that this run did not read,

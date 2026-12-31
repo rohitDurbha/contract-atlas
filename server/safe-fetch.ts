@@ -47,16 +47,20 @@ export async function assertPublicUrl(raw: string, lookup: Lookup = defaultLooku
 export function createSafeGet(options: { lookup?: Lookup; fetch?: typeof fetch; timeoutMs?: number } = {}) {
   const lookup = options.lookup ?? defaultLookup;
   const doFetch = options.fetch ?? fetch;
-  return async function safeGet(raw: string): Promise<string> {
+  // A POST is only the search request some boards (Workday) list roles with.
+  return async function safeGet(raw: string, init?: { method: 'POST'; body: string }): Promise<string> {
     let current = raw;
     for (let hop = 0; hop <= MAX_REDIRECTS; hop++) {
       const url = await assertPublicUrl(current, lookup);
       const response = await doFetch(url.href, {
         redirect: 'manual',
-        headers: { 'User-Agent': 'ContractAtlas/1.0 (public contract job aggregator)', Accept: 'application/json,text/html;q=0.9' },
+        ...(init ? { method: 'POST', body: init.body } : {}),
+        headers: { 'User-Agent': 'ContractAtlas/1.0 (public contract job aggregator)', Accept: 'application/json,text/html;q=0.9', ...(init ? { 'Content-Type': 'application/json' } : {}) },
         signal: AbortSignal.timeout(options.timeoutMs ?? 9000),
       });
       if (response.status >= 300 && response.status < 400) {
+        // A search request is never sent on to another address.
+        if (init) throw new FetchError(response.status, `The search request was redirected (HTTP ${response.status}).`);
         const location = response.headers.get('location');
         if (!location) throw new FetchError(response.status, `Public source returned HTTP ${response.status} without a location.`);
         current = new URL(location, url).href;

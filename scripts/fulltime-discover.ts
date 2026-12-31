@@ -1,8 +1,9 @@
-// Builds the list of Ashby, Greenhouse and Lever company boards that the
-// Full-time tab reads. Board names come from Common Crawl's public URL index
-// for the three job board hosts, from the StartupAtlas company list, and from
-// boards added through the Add a source form. The list only grows here. The
-// collector drops boards that stop answering.
+// Builds the list of company boards that the Full-time tab reads. Ashby,
+// Greenhouse and Lever board names come from Common Crawl's public URL index
+// for the three job board hosts and from the StartupAtlas company list.
+// Workday sites, and boards of any of the four, also come from the Add a
+// source form. The list only grows here. The collector drops boards that stop
+// answering.
 //
 // Run with: node --import tsx scripts/fulltime-discover.ts
 import { readFile, writeFile } from 'node:fs/promises';
@@ -89,7 +90,7 @@ export async function crawlBoards(log = console.log): Promise<FullTimeBoard[]> {
 export async function knownBoards(): Promise<FullTimeBoard[]> {
   const out: FullTimeBoard[] = [];
   const keep = (ats: unknown, slug: unknown, company?: unknown) => {
-    if ((ats === 'ashby' || ats === 'greenhouse' || ats === 'lever') && typeof slug === 'string' && slug) out.push({ ats: ats as FullTimeAts, slug: slug.toLowerCase(), ...(typeof company === 'string' ? { company } : {}) });
+    if ((ats === 'ashby' || ats === 'greenhouse' || ats === 'lever' || ats === 'workday') && typeof slug === 'string' && slug) out.push({ ats: ats as FullTimeAts, slug: slug.toLowerCase(), ...(typeof company === 'string' ? { company } : {}) });
   };
   const startups = JSON.parse(await readFile('server/startups/companies.json', 'utf8')).companies as any[];
   for (const c of startups) keep(c.ats, c.board, c.name);
@@ -113,7 +114,7 @@ async function main() {
       crawled = found.length > 0;
     } catch (error) { console.log(`Common Crawl could not be read this time: ${(error as Error).message}`); }
   }
-  const counts = (['ashby', 'greenhouse', 'lever'] as const).map(a => `${a} ${boards.filter(b => b.ats === a).length}`).join(', ');
+  const counts = (['ashby', 'greenhouse', 'lever', 'workday'] as const).map(a => `${a} ${boards.filter(b => b.ats === a).length}`).join(', ');
   await writeFile(FILE, JSON.stringify({ updatedAt: file.updatedAt ?? null, discoveredAt: crawled ? new Date().toISOString() : file.discoveredAt ?? null, boards }, null, 1) + '\n');
   console.log(`Boards: ${before} before, ${boards.length} now (${counts}).`);
 }

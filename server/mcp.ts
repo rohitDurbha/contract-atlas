@@ -235,7 +235,7 @@ export function buildMcpServer(db: Database, options: AtlasMcpOptions = {}): Mcp
 
   server.registerTool('search_fulltime_roles', {
     title: 'Search full-time roles',
-    description: 'Search entry and mid-level full-time roles in the US or remote, read from company boards on Ashby, Greenhouse and Lever. Newest first unless a query ranks them. Each role has its company, title, team, location, pay when listed, posting time and a link to the posting.',
+    description: 'Search entry and mid-level full-time roles in the US or remote, read from company boards on Ashby, Greenhouse, Lever and Workday. Newest first unless a query ranks them. Each role has its company, title, team, location, pay when listed, posting time and a link to the posting.',
     inputSchema: searchFulltimeInput,
     annotations: READ_ONLY,
   }, async input => {

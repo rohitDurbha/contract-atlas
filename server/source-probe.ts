@@ -40,14 +40,14 @@ export interface ProbeDeps {
   get: Get;
   now?: string;
   existing: SourceConfig[];
-  /** Ashby, Greenhouse and Lever boards the Full-time collector already reads.
+  /** Ashby, Greenhouse, Lever and Workday boards the Full-time collector already reads.
    * Their contract roles already reach the contract feed through Job boards. */
   boardsInUse?: { ats: string; slug: string; company?: string; roles?: number }[];
   /** Reads a source of a built-in provider. Defaults to the refresh's own collector. */
   collect?: (source: SourceConfig, now: string) => Promise<Collection>;
 }
 
-const ATS_NAMES: Record<Ats, string> = { ashby: 'Ashby', greenhouse: 'Greenhouse', lever: 'Lever', workable: 'Workable', gem: 'Gem', teamtailor: 'Teamtailor', rippling: 'Rippling', recruitee: 'Recruitee', manatal: 'Manatal', comeet: 'Comeet', site: 'Careers site', yc: 'Y Combinator' };
+const ATS_NAMES: Record<Ats, string> = { ashby: 'Ashby', greenhouse: 'Greenhouse', lever: 'Lever', workable: 'Workable', gem: 'Gem', teamtailor: 'Teamtailor', rippling: 'Rippling', recruitee: 'Recruitee', manatal: 'Manatal', comeet: 'Comeet', workday: 'Workday', site: 'Careers site', yc: 'Y Combinator' };
 // These boards list roles without their descriptions, so a missing
 // description there is expected rather than a parsing failure.
 const NO_DESCRIPTIONS = new Set<Ats>(['workable', 'rippling', 'comeet', 'site', 'yc']);
@@ -282,7 +282,10 @@ async function probeBoards(input: ProbeInput, url: URL, boards: Board[], via: st
   }
   const { board, read } = found;
   const api = boardUrl(board);
-  checks.push({ name: 'Public API answered', ok: read.roles.length > 0, detail: `${api} listed ${read.roles.length} open ${read.roles.length === 1 ? 'role' : 'roles'}.` });
+  // A Workday site is read newest first, so its own total is the open count.
+  const open = Math.max(read.total ?? 0, read.roles.length);
+  const newest = open > read.roles.length ? ` Nautilus read the newest ${read.roles.length}.` : '';
+  checks.push({ name: 'Public API answered', ok: read.roles.length > 0, detail: `${api} listed ${open} open ${open === 1 ? 'role' : 'roles'}.${newest}` });
   if (!read.roles.length) return report({ api, message: `The ${ATS_NAMES[board.ats]} board answered but lists no open roles, so there is nothing to check yet.` });
 
   const company = (input.company?.trim() || read.boardName?.trim() || (html ? pageName(html) : null) || titleCase(board.board.includes('.') ? board.board.split('.')[0] : board.board)).replace(/\s+/g, ' ');
@@ -294,7 +297,10 @@ async function probeBoards(input: ProbeInput, url: URL, boards: Board[], via: st
   const contract = boardJobs(config, read, now);
   checks.push({ name: 'Roles parsed', ok: usable.length > 0, detail: `${usable.length} of ${read.roles.length} roles have a title and an https link.` });
   const expectNone = NO_DESCRIPTIONS.has(board.ats);
-  checks.push({ name: 'Descriptions parsed', ok: described > 0 || expectNone, detail: expectNone && !described ? `${ATS_NAMES[board.ats]} lists roles without descriptions, so cards link to the original posting for the details.` : `${described} of ${usable.length} roles carry a full description, split into headings, paragraphs and lists.` });
+  const detail = board.ats === 'workday'
+    ? `Workday lists roles without descriptions, so Nautilus opens the posting of every contract role. ${described} of the postings it opened carry a full description.`
+    : expectNone && !described ? `${ATS_NAMES[board.ats]} lists roles without descriptions, so cards link to the original posting for the details.` : `${described} of ${usable.length} roles carry a full description, split into headings, paragraphs and lists.`;
+  checks.push({ name: 'Descriptions parsed', ok: described > 0 || expectNone, detail });
   checks.push({ name: 'Contract roles', ok: true, detail: contract.length ? `${contract.length} of ${usable.length} roles are contract work. Only these appear in the feed.` : `None of the ${usable.length} roles is contract work right now. The source will show “No open roles” until one is posted.` });
   if (!usable.length) return report({ api, totalRoles: read.roles.length, message: 'The board answered, but none of its roles had a title and an https link.' });
   if (!described && !expectNone) return report({ api, totalRoles: read.roles.length, message: 'The board answered, but no role description could be read.' });
@@ -303,9 +309,9 @@ async function probeBoards(input: ProbeInput, url: URL, boards: Board[], via: st
   const contractSamples = usable.filter(p => isContractRole(p.role)).slice(0, 4).map(p => sample(p.job!, true));
   const otherSamples = usable.filter(p => !isContractRole(p.role)).slice(0, Math.max(0, 4 - contractSamples.length)).map(p => sample(p.job!, false));
   return report({
-    ok: true, source, api, totalRoles: read.roles.length, contractRoles: contract.length, describedRoles: described,
+    ok: true, source, api, totalRoles: open, contractRoles: contract.length, describedRoles: described,
     samples: [...contractSamples, ...otherSamples],
-    message: `${company} can be added. Its ${ATS_NAMES[board.ats]} board lists ${read.roles.length} open ${read.roles.length === 1 ? 'role' : 'roles'}, and ${contract.length} ${contract.length === 1 ? 'is' : 'are'} contract work.`,
+    message: `${company} can be added. Its ${ATS_NAMES[board.ats]} board lists ${open} open ${open === 1 ? 'role' : 'roles'}, and ${contract.length} ${contract.length === 1 ? 'is' : 'are'} contract work.`,
   });
 }
 

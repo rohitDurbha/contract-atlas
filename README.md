@@ -37,7 +37,7 @@ Every listing comes from a real public posting and links straight back to it. Th
 
 The Contract feed reads more than 50 sources. They include staffing portals on Magnit, KellyOCG, TalentNet, Raise and Insight Global, WordPress job boards, sources added through the site, and contract roles that turn up on company boards. Permanent roles that staffing boards mix in are left out, and a role reposted under several requisition numbers shows up only once.
 
-The Full-time feed reads Ashby, Greenhouse and Lever boards through their public APIs on every hourly run. It keeps entry and mid-level roles in the United States or remote, and it leaves out senior, staff, principal, lead, manager, director and intern titles. The feed opens on the last 24 hours, with three-day and seven-day views, and its board list is rebuilt each month from Common Crawl's public URL index.
+The Full-time feed reads Ashby, Greenhouse and Lever boards through their public APIs on every hourly run, along with every Workday career site that someone adds through the site. It keeps entry and mid-level roles in the United States or remote, and it leaves out senior, staff, principal, lead, manager, director and intern titles. The feed opens on the last 24 hours, with three-day and seven-day views, and its Ashby, Greenhouse and Lever board list is rebuilt each month from Common Crawl's public URL index.
 
 The Startups feed lists every open role at 122 startups taken from two curated lists, one of the fastest-growing teams and one grouped by headcount. Each company is read from its own board on Ashby, Greenhouse, Lever, Workable, Gem, Teamtailor, Rippling, Recruitee, Manatal or Comeet, or from its careers page when it has no hosted board. These roles stay on their own tab and never mix into the contract feed.
 
@@ -57,7 +57,7 @@ The Market trends page at `/trends` charts weekly posting volume, the most reque
 
 ### Add a source
 
-Anyone who is signed in can add a job board from the Sources page by pasting a link, up to five a day, and admin accounts have no daily limit. The checker recognises the portals and boards Nautilus already reads, follows board links from careers pages, reads WP Job Manager sites and schema.org job data, and shows sample roles before anything is saved. It refuses a board that the site already reads in any form, including boards the Full-time feed covers. When no built-in reader fits, an investigator opens the page in a headless browser and asks a free model to write a small recipe. Nautilus then runs that recipe for real and saves the source only when its roles check out. The same checks are also available as the Add source workflow in the Actions tab.
+Anyone who is signed in can add a job board from the Sources page by pasting a link, up to five a day, and admin accounts have no daily limit. The checker recognises the portals and boards Nautilus already reads, follows board links from careers pages, reads WP Job Manager sites and schema.org job data, and shows sample roles before anything is saved. A Workday careers link on myworkdayjobs.com or myworkdaysite.com is read straight from the public JSON service behind its page, and a Workday site that passes feeds both the Contract and Full-time pages. It refuses a board that the site already reads in any form, including boards the Full-time feed covers. When no built-in reader fits, an investigator opens the page in a headless browser and asks a free model to write a small recipe. Nautilus then runs that recipe for real and saves the source only when its roles check out. The same checks are also available as the Add source workflow in the Actions tab.
 
 ### Connect an AI agent
 
@@ -100,7 +100,7 @@ flowchart LR
 
 Each cycle takes about half an hour from the first board read to the live deploy, so a new role usually reaches the site within an hour or so of being posted. The Full-time workflow always hands over to the refresh, even when its own collection fails, so the contract and startup feeds keep moving. The refresh runs the type checks and tests, collects every source, checks the snapshot with `npm run verify:free` and only then deploys. Visitors keep seeing the previous deploy until the new one passes. Pushes to `main` that change code start the same refresh, so a fix goes live within a few minutes.
 
-Reading about 4,800 boards every hour has to stay polite. When a board host asks the collector to slow down, every reader for that host pauses together for as long as it asked, and boards that still fail get one slower pass at the end of the run. Lever's robots.txt asks for one request a second, so Lever boards are read one at a time.
+Reading about 4,800 boards every hour has to stay polite. When a board host asks the collector to slow down, every reader for that host pauses together for as long as it asked, and boards that still fail get one slower pass at the end of the run. Lever's robots.txt asks for one request a second, so Lever boards are read one at a time. A Workday site lists twenty roles per request, so Nautilus reads two sites at a time, waits a quarter of a second between requests, and stops once the roles on a page are more than a week old. It opens a full Workday posting only for a contract role or a role whose place the list leaves unclear, and never twice for the same role.
 
 During the refresh a free model reads each new or changed contract role and adds its skills, seniority, a plain job title and the work mode. Groq's `openai/gpt-oss-20b` is tried first, and Gemini's `gemini-3.1-flash-lite` takes over when Groq's share for the run is spent. Each run makes at most 3 Groq calls and 20 Gemini calls, which keeps a full day of hourly runs inside both free tiers. The answers are stored in the snapshot, so the site never calls an AI API when someone visits.
 
@@ -276,7 +276,7 @@ Both GitHub schedules stay in place as backups. GitHub dropped about seven in te
 - A blocked or failing source keeps its earlier listings until it recovers.
 - A complete collection retires listings missing for 48 hours, a nearly complete one waits seven days, and any other partial collection retires nothing.
 - Closed listings are deleted after two weeks, and rows older than 120 days leave the snapshot.
-- In the Full-time feed two postings share a card only when the board marks them as one opening listed in several places, or when a company posts one title more than six times.
+- In the Full-time feed two postings share a card only when the board marks them as one opening listed in several places, as Greenhouse job ids, repeated Lever descriptions and shared Workday requisition numbers do, or when a company posts one title more than six times.
 
 Free plans come with quotas, so collection or publishing pauses whenever GitHub Actions or Vercel reach a limit. Vercel Hobby is meant for personal and non-commercial projects, which fits this one.
 
@@ -316,7 +316,7 @@ Issues and pull requests are welcome, and the easiest way to help is to add a jo
 - The glass controls come from Liquid Glass UI by Bilal Gürsen, copied unchanged into `src/components/liquid-glass/` under its MIT license.
 - The headings and body text use Instrument Serif and Cooper Hewitt through Fontsource.
 - Search by meaning and resume matching use the `bge-small-en-v1.5` model from BAAI.
-- The Full-time board list comes from Common Crawl's public URL index.
+- The Ashby, Greenhouse and Lever board list for the Full-time feed comes from Common Crawl's public URL index.
 
 ## License
 

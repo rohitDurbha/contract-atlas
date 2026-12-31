@@ -129,7 +129,7 @@ export default function FullTime() {
         <section className="ft-head">
           <div>
             <h1>Full-time roles from company boards</h1>
-            <p>Entry and mid-level roles in the US or remote, from Ashby, Greenhouse and Lever.</p>
+            <p>Entry and mid-level roles in the US or remote, from Ashby, Greenhouse, Lever and Workday.</p>
           </div>
           <dl className="ft-stats">
             <div><dt>In this window</dt><dd>{data ? inWindow.length.toLocaleString() : '—'}</dd></div>

@@ -5,7 +5,7 @@
 // contract feed, its counts and its MCP tools never see these roles.
 import { payTerms } from '../pay-terms.js';
 import seed from './companies.json' with { type: 'json' };
-import { ATS_LIST, boardsInHtml, comeetConfig, hasComeetLinks, readBoard, readSiteHtml, type Ats, type Board, type BoardRead, type Get, type StartupRole } from './boards.js';
+import { ATS_LIST, boardUrl, boardsInHtml, comeetConfig, hasComeetLinks, readBoard, readSiteHtml, type Ats, type Board, type BoardRead, type Get, type StartupRole } from './boards.js';
 import { describeError, robotsAllowed } from '../adapters.js';
 import type { Database } from '../database.js';
 
@@ -294,6 +294,7 @@ function publicBoardUrl(ats: Ats | null, board: string | null): string | null {
     rippling: `https://ats.rippling.com/${b}/jobs`, recruitee: board.includes('.') ? `https://${board}` : `https://${b}.recruitee.com`,
     manatal: `https://www.careers-page.com/${b}`,
     comeet: `https://${board}`,
+    workday: boardUrl({ ats: 'workday', board }),
     site: `https://${board}`,
     yc: `https://www.ycombinator.com/companies/${b}/jobs`,
   }[ats];

@@ -1,6 +1,6 @@
 // Full-time roles for the Full-time tab. Every hour a workflow reads the
 // public job board APIs of Ashby, Greenhouse and Lever for a long list of
-// company boards and keeps entry and mid-level roles in the United States or
+// company boards, plus the Workday career sites added through the site and keeps entry and mid-level roles in the United States or
 // remote, across the same kinds of work as the contract feed: software, data,
 // AI and ML, research and analyst roles, engineering and IT, design, product,
 // business and operations, finance, marketing and sales, and science and
@@ -8,7 +8,7 @@
 // shows the ones posted in the last 24 hours by default. None of this touches
 // the contract feed, which stays contract-only.
 
-export type FullTimeAts = 'ashby' | 'greenhouse' | 'lever';
+export type FullTimeAts = 'ashby' | 'greenhouse' | 'lever' | 'workday';
 export interface FullTimeBoard { ats: FullTimeAts; slug: string; company?: string; misses?: number }
 export const ROLE_FAMILIES = ['Software', 'Data', 'AI/ML', 'Research', 'Analyst', 'Engineering & IT', 'Design & Creative', 'Product', 'Business & Operations', 'Finance & Accounting', 'Marketing & Sales', 'Science & Healthcare'] as const;
 export type RoleFamily = typeof ROLE_FAMILIES[number];
@@ -67,6 +67,8 @@ export function isBoardContract(title: string, employment: string | null | undef
 // Mirrors the technical title terms the contract feed shows (server/db.ts),
 // kept here so this file stays free of database imports.
 const TECHNICAL_CONTRACT = /\b(?:software|developer|programmer|front ?end|back ?end|full ?stack|devops|devsecops|site reliability|sre|data|analytics|business intelligence|database|machine learning|deep learning|artificial intelligence|ai|ml|llm|nlp|computer vision|research(?:er)?|applied scientist|qa|sdet|test automation|cloud|platform engineer|bioinformatics|computational|statistician|java|python|\.net|javascript|typescript|react|angular|node\.?js|golang|ruby|php|scala|kotlin|ios|android|firmware|release engineer|aws|azure|gcp|kubernetes|databricks|snowflake|power bi|tableau|etl|sql|quantitative|engineer(?:ing)?)\b/i;
+/** True for titles the contract feed shows, so a reader can skip the others early. */
+export function technicalContractTitle(title: string): boolean { return TECHNICAL_CONTRACT.test(title); }
 // Some companies keep a second board that only their own staff can apply
 // through, such as Lush's "Internal Job Board" or Coupang's "coupanginternal",
 // and a few boards are sandboxes for testing. Their roles are not open to the
@@ -103,7 +105,7 @@ export function fullTimeTitle(title: string): boolean {
 function titleCaseSlug(slug: string): string {
   return slug.replace(/[-_]+/g, ' ').replace(/\b\w/g, c => c.toUpperCase()).trim();
 }
-function contractRole(board: FullTimeBoard, raw: { id: string; title: string; location: string; remote: boolean; country?: string | null; postedAt: string | null; url: string; employment?: string | null; description?: string | null; pay?: string | null; company?: string | null }): BoardContractRole | null {
+export function contractRole(board: FullTimeBoard, raw: { id: string; title: string; location: string; remote: boolean; country?: string | null; postedAt: string | null; url: string; employment?: string | null; description?: string | null; pay?: string | null; company?: string | null }): BoardContractRole | null {
   const title = raw.title.replace(/\s+/g, ' ').trim();
   if (!title || !raw.url.startsWith('https://') || !isBoardContract(title, raw.employment) || internalBoard(board, raw.company)) return null;
   // The contract feed is technical and US or remote, so other roles are left on the board.
@@ -197,11 +199,16 @@ export function inUsOrRemote(location: string, remote: boolean, country?: string
   return remote && !location.trim();
 }
 
+/** True when a location names only places outside the United States. */
+export function abroadOnly(location: string): boolean {
+  return ABROAD.test(location) && !inUsOrRemote(location, /\bremote\b/i.test(location));
+}
+
 function titleCase(slug: string): string {
   return slug.replace(/[-_]+/g, ' ').replace(/\b\w/g, c => c.toUpperCase()).trim();
 }
 
-function role(board: FullTimeBoard, now: string, raw: { id: string; title: string; location: string; remote: boolean; country?: string | null; postedAt: string | null; url: string; team?: string | null; pay?: string | null; company?: string | null; employment?: string | null; job?: string | null }): FullTimeRole | null {
+export function fullTimeRole(board: FullTimeBoard, now: string, raw: { id: string; title: string; location: string; remote: boolean; country?: string | null; postedAt: string | null; url: string; team?: string | null; pay?: string | null; company?: string | null; employment?: string | null; job?: string | null }): FullTimeRole | null {
   const title = raw.title.replace(/\s+/g, ' ').trim();
   const family = roleFamily(title);
   if (!family || !raw.postedAt || !raw.url.startsWith('https://')) return null;
@@ -234,7 +241,7 @@ export function parseAshby(board: FullTimeBoard, body: string, now: string): Ful
   return (data.jobs ?? []).filter(j => j?.isListed !== false).flatMap(j => {
     const locations = [j.location, ...(j.secondaryLocations ?? []).map((s: any) => s?.location)].filter(Boolean).join(' / ');
     const country = j.address?.postalAddress?.addressCountry ?? null;
-    const r = role(board, now, { id: String(j.id), title: String(j.title ?? ''), location: locations, remote: !!j.isRemote || j.workplaceType === 'Remote', country: (j.secondaryLocations?.length ? null : country), postedAt: j.publishedAt ?? null, url: String(j.jobUrl ?? ''), team: j.team ?? j.department ?? null, pay: j.compensation?.scrapeableCompensationSalarySummary ?? j.compensation?.compensationTierSummary ?? null, employment: j.employmentType ?? null });
+    const r = fullTimeRole(board, now, { id: String(j.id), title: String(j.title ?? ''), location: locations, remote: !!j.isRemote || j.workplaceType === 'Remote', country: (j.secondaryLocations?.length ? null : country), postedAt: j.publishedAt ?? null, url: String(j.jobUrl ?? ''), team: j.team ?? j.department ?? null, pay: j.compensation?.scrapeableCompensationSalarySummary ?? j.compensation?.compensationTierSummary ?? null, employment: j.employmentType ?? null });
     return r ? [r] : [];
   });
 }
@@ -243,7 +250,7 @@ export function parseGreenhouse(board: FullTimeBoard, body: string, now: string)
   const data = JSON.parse(body) as { jobs?: any[] };
   return (data.jobs ?? []).flatMap(j => {
     const location = String(j.location?.name ?? '');
-    const r = role(board, now, { id: String(j.id), title: String(j.title ?? ''), location, remote: /\bremote\b/i.test(location), postedAt: j.first_published ?? null, url: String(j.absolute_url ?? ''), company: j.company_name ?? null, job: j.internal_job_id ? `gh${j.internal_job_id}` : null });
+    const r = fullTimeRole(board, now, { id: String(j.id), title: String(j.title ?? ''), location, remote: /\bremote\b/i.test(location), postedAt: j.first_published ?? null, url: String(j.absolute_url ?? ''), company: j.company_name ?? null, job: j.internal_job_id ? `gh${j.internal_job_id}` : null });
     return r ? [r] : [];
   });
 }
@@ -267,7 +274,7 @@ export function parseLever(board: FullTimeBoard, body: string, now: string): Ful
     const location = [j.categories?.location, ...(j.categories?.allLocations ?? [])].filter((v, i, a) => v && a.indexOf(v) === i).join(' / ');
     const pay = j.salaryRange ? `${j.salaryRange.currency ?? ''} ${j.salaryRange.min ?? ''} – ${j.salaryRange.max ?? ''} ${j.salaryRange.interval ?? ''}`.replace(/\s+/g, ' ').trim() : null;
     const text = `${j.descriptionPlain ?? ''}${JSON.stringify(j.lists ?? [])}${j.additionalPlain ?? ''}`.replace(/\s+/g, ' ').trim();
-    const r = role(board, now, { id: String(j.id), title: String(j.text ?? ''), location, remote: j.workplaceType === 'remote', country: j.country ?? null, postedAt: typeof j.createdAt === 'number' ? new Date(j.createdAt).toISOString() : null, url: String(j.hostedUrl ?? ''), team: j.categories?.team ?? null, pay, employment: j.categories?.commitment ?? null, job: text.length > 40 ? `lv${textKey(text)}` : null });
+    const r = fullTimeRole(board, now, { id: String(j.id), title: String(j.text ?? ''), location, remote: j.workplaceType === 'remote', country: j.country ?? null, postedAt: typeof j.createdAt === 'number' ? new Date(j.createdAt).toISOString() : null, url: String(j.hostedUrl ?? ''), team: j.categories?.team ?? null, pay, employment: j.categories?.commitment ?? null, job: text.length > 40 ? `lv${textKey(text)}` : null });
     return r ? [r] : [];
   });
 }

@@ -55,9 +55,11 @@ export function describeError(error: unknown, fallback = 'Collection failed; exi
   return `${error.message} (${label}${code})`.slice(0, 200);
 }
 
-export async function fetchPublic(url: string, headers: Record<string,string> = {}): Promise<string> {
+export async function fetchPublic(url: string, headers: Record<string,string> = {}, init?: { method: 'POST'; body: string }): Promise<string> {
   for (let attempt=0; attempt<2; attempt++) {
-    const response = await fetch(url, { headers: { 'User-Agent': 'ContractAtlas/1.0 (public contract job aggregator)', 'Accept': 'application/json,text/html;q=0.9', ...headers }, signal: AbortSignal.timeout(9000), redirect: 'follow' });
+    // A POST is only the search request some boards (Workday) list roles with.
+    const post = init ? { method: 'POST', body: init.body } : {};
+    const response = await fetch(url, { ...post, headers: { 'User-Agent': 'ContractAtlas/1.0 (public contract job aggregator)', 'Accept': 'application/json,text/html;q=0.9', ...(init ? { 'Content-Type': 'application/json' } : {}), ...headers }, signal: AbortSignal.timeout(9000), redirect: init ? 'error' : 'follow' });
     if (response.ok) {
       const body = await response.text();
       if (body.length > 8_000_000) throw new Error('Response exceeded the collection size limit.');
@@ -102,8 +104,8 @@ async function checkRobots(source: SourceConfig) {
   } catch (error) { if (error instanceof FetchError && (error.status === 403 || error.status === 401 || error.status === 429)) throw error; }
 }
 
-/** Contract roles from Ashby, Greenhouse and Lever boards, which the Full-time
- * workflow saves every eight hours. Each role keeps its own company. */
+/** Contract roles from the Ashby, Greenhouse, Lever and Workday boards, which
+ * the Full-time workflow saves every hour. Each role keeps its own company. */
 export async function jobBoardsFeed(source: SourceConfig, now: string, file = 'data/board-contract-roles.json'): Promise<Collection> {
   const { readFile } = await import('node:fs/promises');
   const data = JSON.parse(await readFile(file, 'utf8')) as { updatedAt: string; boardsAnswered: number; roles: BoardContractRole[] };
@@ -113,7 +115,7 @@ export async function jobBoardsFeed(source: SourceConfig, now: string, file = 'd
     if (job) jobs.push({ ...job, company: r.company });
   }
   const ageHours = (Date.parse(now) - Date.parse(data.updatedAt)) / 3_600_000;
-  return { jobs, status: 'healthy', complete: ageHours < 24, advertisedCount: jobs.length, retrievedCount: jobs.length, message: `${jobs.length} contract roles from ${data.boardsAnswered.toLocaleString()} Ashby, Greenhouse and Lever boards, read ${Math.max(0, Math.round(ageHours))} hours ago.${ageHours < 24 ? '' : ' The board read is overdue; previous listings retained.'}` };
+  return { jobs, status: 'healthy', complete: ageHours < 24, advertisedCount: jobs.length, retrievedCount: jobs.length, message: `${jobs.length} contract roles from ${data.boardsAnswered.toLocaleString()} Ashby, Greenhouse, Lever and Workday boards, read ${Math.max(0, Math.round(ageHours))} hours ago.${ageHours < 24 ? '' : ' The board read is overdue; previous listings retained.'}` };
 }
 
 const robotsCache=new Map<string,Promise<string>>();
@@ -299,7 +301,7 @@ export async function collectSource(source: SourceConfig, now = new Date().toISO
     }
     // A board's public listing API is made for job aggregators, so robots.txt
     // on the company's careers site does not apply to it.
-    if (source.provider==='Board') return await boardFeed(source,now,url=>fetchPublic(url));
+    if (source.provider==='Board') return await boardFeed(source,now,(url,init)=>fetchPublic(url,{},init));
     await checkRobots(source);
     if (source.id==='insightglobal') {
       await checkRobots({...source,url:'https://insightglobal.com/all/jobs'});

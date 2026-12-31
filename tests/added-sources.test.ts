@@ -93,6 +93,8 @@ describe('added-sources.json entries', () => {
     expect(addedSourceConfig({ ...entry, url: 'http://jobs.ashbyhq.com/acme' })).toBeNull();
     expect(addedSourceConfig({ ...entry, id: 'Bad Id' })).toBeNull();
     expect(addedSourceConfig({ ...entry, id: 'meta' })).toBeNull();
+    expect(addedSourceConfig({ ...entry, ats: 'taleo' })).toBeNull();
+    // Workday is a reader now, but only for a board named by host, tenant and site.
     expect(addedSourceConfig({ ...entry, ats: 'workday' })).toBeNull();
     expect(addedSourceConfig({ ...entry, provider: 'Insight Global' })).toBeNull();
     expect(addedSourceConfig(null)).toBeNull();

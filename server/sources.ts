@@ -1,9 +1,10 @@
 import { normalizeRecipe, recipeProblems, type Recipe } from './recipe-rules.js';
 import added from './added-sources.json' with { type: 'json' };
 import { ATS_LIST, type Ats } from './startups/boards.js';
+import { workdayFromSlug } from './workday.js';
 
-// 'Board' is a public applicant-tracking board (Ashby, Greenhouse, Lever and
-// the other readers in startups/boards.ts) and 'Web' is a page that publishes
+// 'Board' is a public applicant-tracking board (Ashby, Greenhouse, Lever,
+// Workday and the other readers in startups/boards.ts) and 'Web' is a page that publishes
 // schema.org JobPosting data. 'WordPress' is a WordPress site that runs the WP
 // Job Manager plugin, read through its public REST API. 'Recipe' is a source the
 // AI investigator worked out, read by following its saved recipe. All four are
@@ -83,7 +84,7 @@ const BUILT_IN: SourceConfig[] = [
 export const BUILT_IN_SOURCE_IDS = new Set(BUILT_IN.map(s => s.id));
 
 // 'Job boards' carries the contract roles the Full-time workflow finds on
-// Ashby, Greenhouse and Lever boards, read from data/board-contract-roles.json.
+// Ashby, Greenhouse, Lever and Workday boards, read from data/board-contract-roles.json.
 const ADDED_PROVIDERS = new Set(['TalentNet', 'Magnit', 'KellyOCG', 'Raise', 'Board', 'Web', 'WordPress', 'Recipe', 'Job boards']);
 
 /** A WordPress source's REST root must be an https wp-json address on the
@@ -106,6 +107,8 @@ export function addedSourceConfig(entry: unknown, taken: Set<string> = reservedS
   try { url = new URL(String(e.url)); } catch { return null; }
   if (url.protocol !== 'https:') return null;
   if (e.provider === 'Board' && (!e.ats || !ATS_LIST.includes(e.ats) || typeof e.board !== 'string' || !e.board)) return null;
+  // A Workday board is named by its host, tenant and site, so a bare name is not one.
+  if (e.provider === 'Board' && e.ats === 'workday' && !workdayFromSlug(e.board!)) return null;
   const api = e.provider === 'WordPress' ? wordpressRoot(e.api, url) : null;
   if (e.provider === 'WordPress' && !api) return null;
   const recipe = e.provider === 'Recipe' && e.recipe ? normalizeRecipe(e.recipe) : undefined;

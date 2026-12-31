@@ -152,7 +152,7 @@ function SearchResults({ jobs, companies, partial, onPickCompany }: { jobs: Star
   );
 }
 
-const ATS_NAME: Record<string, string> = { ashby: 'Ashby', greenhouse: 'Greenhouse', lever: 'Lever', site: 'careers page', workable: 'Workable', rippling: 'Rippling' };
+const ATS_NAME: Record<string, string> = { ashby: 'Ashby', greenhouse: 'Greenhouse', lever: 'Lever', workday: 'Workday', site: 'careers page', workable: 'Workable', rippling: 'Rippling' };
 // Startup roles use the same card as contract and full-time roles.
 function StartupCard({ job, company, index, similarity }: { job: StartupJob; company?: StartupCompany; index: number; similarity?: number }) {
   const tags: RoleTag[] = [];
