@@ -119,9 +119,9 @@ async function main() {
     annotate('notice', 'Added', `${report.source.company} passed every check and was added. Its roles appear on the site after the next refresh, in about 10 minutes.`);
     return;
   }
-  // A link that is already a source, or that robots.txt or a sign-in rules
-  // out, is not something the AI should work around.
-  const ruledOut = report.checks.some(c => !c.ok && /Not already a source|robots|Public https link/i.test(c.name));
+  // A link that is already a source, or that robots.txt, a sign-in or bot
+  // protection rules out, is not something the AI should work around.
+  const ruledOut = report.checks.some(c => !c.ok && /Not already a source|robots|Public https link|turned away/i.test(c.name));
   const investigateOn = process.env.SOURCE_INVESTIGATE !== 'false' && !args.includes('--no-ai');
   if (!ruledOut && investigateOn && await runInvestigator(url, company, country, dryRun)) {
     annotate('notice', 'Added', `${company || 'The source'} could not be read by the built-in readers, so the AI investigator built a reader for it. It passed and was added, and its roles appear after the next refresh.`);

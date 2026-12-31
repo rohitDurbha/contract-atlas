@@ -170,7 +170,7 @@ async function ask(get: Get, url: string, init: Parameters<Get>[1], pauseMs: num
     try { return await get(url, init); }
     catch (error) {
       const message = error instanceof Error ? error.message : String(error);
-      if (attempt >= 2 || !/\b429\b/.test(message) || /after \d+ tries/.test(message)) throw error;
+      if (attempt >= 2 || !/\b429\b/.test(message) || /after \d+ tr(?:y|ies)/.test(message)) throw error;
       await sleep(pauseMs * (attempt ? 32 : 12));
     }
   }

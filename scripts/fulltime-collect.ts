@@ -43,9 +43,12 @@ const cooldown = new Map<string, number>();
 const RETRIES = 4;
 
 // A POST is only Workday's search request, which lists a site's roles.
+// Workday's bot protection can turn away GitHub's servers with "too many
+// requests", and waiting does not change that, so a Workday host is asked once.
 async function get(url: string, init?: PostInit): Promise<string> {
   const host = new URL(url).host;
-  for (let attempt = 0; attempt < RETRIES; attempt++) {
+  const tries = /\.myworkday(?:jobs|site)\.com$/.test(host) ? 1 : RETRIES;
+  for (let attempt = 0; attempt < tries; attempt++) {
     const wait = (cooldown.get(host) ?? 0) - Date.now();
     if (wait > 0) await sleep(wait);
     const r = await fetch(url, { ...(init ? { method: 'POST', body: init.body } : {}), headers: { 'User-Agent': UA, Accept: 'application/json', ...(init ? { 'Content-Type': 'application/json' } : {}) }, signal: AbortSignal.timeout(60_000) });
@@ -59,7 +62,7 @@ async function get(url: string, init?: PostInit): Promise<string> {
     }
     throw new Error(`HTTP ${r.status}`);
   }
-  throw new Error(`HTTP 429 after ${RETRIES} tries`);
+  throw new Error(`HTTP 429 after ${tries} ${tries === 1 ? 'try' : 'tries'}`);
 }
 
 /** Pulls a board's display name for roles from boards whose API gives none. */

@@ -266,16 +266,29 @@ async function probeBoards(input: ProbeInput, url: URL, boards: Board[], via: st
     return report({ message: `${name} is already covered, because Nautilus reads its ${ats} board every hour.${now}` });
   }
   const errors: string[] = [];
+  let turnedAway: { ats: Ats; status: string } | null = null;
   let found: { board: Board; read: BoardRead } | null = null;
   for (const board of boards.slice(0, 4)) {
     try {
       const read = await readBoard(board, deps.get);
       if (read.roles.length || !found) found = { board, read };
       if (read.roles.length) break;
-    } catch (error) { errors.push(`${ATS_NAMES[board.ats]} board ${board.board} answered ${describeError(error)}`); }
+    } catch (error) {
+      const said = describeError(error);
+      errors.push(`${ATS_NAMES[board.ats]} board ${board.board} answered ${said}`);
+      const status = /\b(403|429)\b/.exec(said)?.[1];
+      if (status && !turnedAway) turnedAway = { ats: board.ats, status };
+    }
   }
   const named = boards.slice(0, 4).map(b => `${ATS_NAMES[b.ats]} board ${b.board}`).join(', ');
   checks.push({ name: 'Job listing found', ok: true, detail: `Found ${named} from ${via}.` });
+  if (!found && turnedAway) {
+    // Workday, for one, turns away requests from cloud servers such as
+    // GitHub's. Nautilus does not try to get past bot protection.
+    const { ats, status } = turnedAway;
+    checks.push({ name: 'Not turned away by the site', ok: false, detail: `${ATS_NAMES[ats]} turned the request away with HTTP ${status}. ${errors.join('; ')}` });
+    return report({ message: `${ATS_NAMES[ats]} turned the check away (HTTP ${status}), which usually means its bot protection blocks the servers Nautilus runs on. Nautilus does not try to get around that, so this board cannot be added right now.` });
+  }
   if (!found) {
     checks.push({ name: 'Public API answered', ok: false, detail: errors.join('; ') });
     return report({ message: `The board did not answer (${errors.join('; ')}).` });

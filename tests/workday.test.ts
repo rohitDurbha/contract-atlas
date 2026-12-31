@@ -225,6 +225,16 @@ describe('adding a Workday site through the form', () => {
     expect(site.calls.some(c => c.url === `https://${HOST}/en-US/Careers`)).toBe(false);
   });
 
+  it('says plainly when Workday turns the check away, and stops there', async () => {
+    const site = fakeSite([{ title: 'Data Engineer', days: 'Posted Today', req: 'R1' }], { status: url => url.endsWith('/jobs') ? 429 : undefined });
+    const r = await probeSource({ url: `https://${HOST}/careers` }, { get: site.get, now, existing: SOURCES, boardsInUse: [] });
+    expect(r.ok).toBe(false);
+    expect(r.message).toBe('Workday turned the check away (HTTP 429), which usually means its bot protection blocks the servers Nautilus runs on. Nautilus does not try to get around that, so this board cannot be added right now.');
+    expect(r.checks.find(c => c.name === 'Not turned away by the site')?.ok).toBe(false);
+    // One request and two slower tries, never more.
+    expect(site.calls.filter(c => c.url.endsWith('/jobs'))).toHaveLength(3);
+  }, 15_000);
+
   it('says when the Full-time collector already reads the site', async () => {
     const r = await probeSource({ url: `https://${HOST}/careers` }, { get: fakeSite([]).get, now, existing: SOURCES, boardsInUse: [{ ats: 'workday', slug: SLUG, company: 'Acme', roles: 3 }] });
     expect(r.ok).toBe(false);
