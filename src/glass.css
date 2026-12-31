@@ -461,3 +461,12 @@ button:focus-visible,a:focus-visible,[role=radio]:focus-visible,[role=tab]:focus
 /* A tool page for a visitor who has not signed in: one glass panel under the page heading. */
 .locked-tool{display:flex;justify-content:center;padding:28px 0 72px}
 .locked-tool .locked-panel{max-width:420px}
+/* The sidebar tools for a visitor who has not signed in: the items stay in
+   place, blurred and out of reach, under one glass sign-in button, like the
+   locked role cards on the feeds. */
+.side-locked{position:relative}
+.side-locked-items{filter:blur(3.5px);opacity:.5;pointer-events:none;user-select:none}
+.side-lock-overlay{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;z-index:2}
+.side-lock-button{white-space:nowrap}
+.sidebar.slim .side-lock-button{width:32px!important;padding:0!important;justify-content:center}
+.sidebar.slim .side-lock-text{display:none}

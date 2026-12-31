@@ -6,6 +6,7 @@ import { MENU_EVENT, SPRING, navigate, useMedia, usePath, type Section } from '.
 import { queryClient } from './prefetch';
 import { useSavedIds } from './saved';
 import { refract } from './glass';
+import { GlassButton } from './components/liquid-glass';
 import { useAuth } from './auth';
 
 // The sidebar, rendered once beside every page. Its tools belong to the
@@ -84,6 +85,20 @@ export function Sidebar({ section }: { section: Section }) {
   // The tools are built on the roles, so they show only to a signed-in visitor.
   const auth = useAuth();
   const tools = auth.ready && !auth.locked;
+  const signIn = () => { setOpen(false); void navigate(`/login?next=${encodeURIComponent(window.location.pathname + window.location.search)}`); };
+  // For a visitor who has not signed in, the tools stay in place but blurred and
+  // out of reach, with a glass sign-in button over them, the same way the
+  // locked role cards look on the feeds.
+  const locked = (children: ReactNode) => (
+    <div className="side-locked">
+      <div className="side-locked-items" aria-hidden="true" inert>{children}</div>
+      <div className="side-lock-overlay">
+        <GlassButton size="sm" className="side-lock-button" icon={<LockKeyhole size={14} />} iconPosition="start" aria-label="Sign in to use these tools" onClick={signIn}>
+          <span className="side-lock-text">Sign in</span>
+        </GlassButton>
+      </div>
+    </div>
+  );
 
   const go = (view: ContractView) => {
     setOpen(false);
@@ -130,23 +145,24 @@ export function Sidebar({ section }: { section: Section }) {
         }}>
         <div className="sidebar-glass" ref={glass} aria-hidden="true" />
         <nav aria-label="Contract tools">
-          {tools && <>
-            {item('saved', <Bookmark size={18} />, 'Saved roles', saved.length > 0 ? <span className="nav-count">{saved.length}</span> : null)}
-            {item('resume', <FileText size={18} />, 'Match my resume')}
-            {item('trends', <TrendingUp size={18} />, 'Market trends')}
-          </>}
-          {auth.ready && auth.locked && (
-            <button className="nav-item" onClick={() => { setOpen(false); void navigate(`/login?next=${encodeURIComponent(window.location.pathname + window.location.search)}`); }}>
-              <LockKeyhole size={18} /><span className="nav-label">Sign in for every tool</span>
-            </button>
-          )}
+          {(() => {
+            const top = <>
+              {item('saved', <Bookmark size={18} />, 'Saved roles', tools && saved.length > 0 ? <span className="nav-count">{saved.length}</span> : null)}
+              {item('resume', <FileText size={18} />, 'Match my resume')}
+              {item('trends', <TrendingUp size={18} />, 'Market trends')}
+            </>;
+            return tools ? top : auth.ready ? locked(top) : null;
+          })()}
         </nav>
         <div className="sidebar-bottom">
-          {tools && <>
-            {item('sources', <Globe2 size={15} />, 'Source directory', undefined, true)}
-            {item('activity', <Activity size={15} />, 'Refresh activity', undefined, true)}
-            <button className="side-small" disabled={refreshing} onClick={reload}><RefreshCw size={15} className={refreshing ? 'spin' : ''} /><span className="nav-label">{refreshing ? 'Loading feed…' : 'Reload feed'}</span></button>
-          </>}
+          {(() => {
+            const bottom = <>
+              {item('sources', <Globe2 size={15} />, 'Source directory', undefined, true)}
+              {item('activity', <Activity size={15} />, 'Refresh activity', undefined, true)}
+              <button className="side-small" disabled={refreshing} onClick={reload}><RefreshCw size={15} className={refreshing ? 'spin' : ''} /><span className="nav-label">{refreshing ? 'Loading feed…' : 'Reload feed'}</span></button>
+            </>;
+            return tools ? bottom : auth.ready ? locked(bottom) : null;
+          })()}
           <button className="side-small" onClick={info}><CircleHelp size={15} /><span className="nav-label">How Nautilus works</span></button>
           {onContract && <p className="side-note nav-label"><span className={overview.data?.scheduleEnabled ? 'live-dot' : 'neutral-dot'} />Checked {ago(lastChecked)}</p>}
           <div className="side-about">
