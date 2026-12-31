@@ -173,9 +173,12 @@ describe('checking a link', () => {
   });
 
   it('refuses a board the Full-time collector already reads, since its contract roles are already on Contract', async () => {
-    const boardsInUse = [{ ats: 'greenhouse', slug: 'acmecorp', company: 'Acme Corp' }];
+    const boardsInUse = [{ ats: 'greenhouse', slug: 'acmecorp', company: 'Acme Corp', roles: 3 }];
     const r = await probeSource({ url: 'https://job-boards.greenhouse.io/AcmeCorp' }, { get: web({}).get, now, existing: SOURCES, boardsInUse });
-    expect(r).toMatchObject({ ok: false, message: 'Acme Corp is already covered. Its Greenhouse board feeds the Full-time page, and its contract roles already show on Contract.' });
+    expect(r).toMatchObject({ ok: false, message: 'Acme Corp is already covered, because Nautilus reads its Greenhouse board every hour. 3 of its roles are on the Full-time page right now.' });
+    // A board with nothing that fits the Full-time rules says so, so it does not look missing.
+    const quiet = await probeSource({ url: 'https://job-boards.greenhouse.io/AcmeCorp' }, { get: web({}).get, now, existing: SOURCES, boardsInUse: [{ ...boardsInUse[0], roles: 0 }] });
+    expect(quiet.message).toBe('Acme Corp is already covered, because Nautilus reads its Greenhouse board every hour. None of its roles fit the Full-time page right now, which lists entry and mid-level roles in the US or remote posted in the last week.');
     expect(r.checks.find(c => c.name === 'Not already a source')).toMatchObject({ ok: false });
     // A careers page that embeds that board is caught the same way.
     const page = '<html><title>Careers at Acme Corp</title><a href="https://boards.greenhouse.io/acmecorp">Open roles</a></html>';

@@ -42,7 +42,7 @@ export interface ProbeDeps {
   existing: SourceConfig[];
   /** Ashby, Greenhouse and Lever boards the Full-time collector already reads.
    * Their contract roles already reach the contract feed through Job boards. */
-  boardsInUse?: { ats: string; slug: string; company?: string }[];
+  boardsInUse?: { ats: string; slug: string; company?: string; roles?: number }[];
   /** Reads a source of a built-in provider. Defaults to the refresh's own collector. */
   collect?: (source: SourceConfig, now: string) => Promise<Collection>;
 }
@@ -141,9 +141,19 @@ function pageName(html: string): string | null {
 }
 
 /** The boards the Full-time collector reads, from its list in the repo. Empty if the list is missing. */
-export function fulltimeBoards(path = 'data/fulltime-boards.json'): NonNullable<ProbeDeps['boardsInUse']> {
-  try { return (JSON.parse(readFileSync(path, 'utf8')) as { boards?: { ats: string; slug: string; company?: string }[] }).boards ?? []; }
-  catch { return []; }
+/** The boards the Full-time collector reads, each with how many of its roles are on the Full-time page now. */
+export function fulltimeBoards(path = 'data/fulltime-boards.json', rolesPath = 'data/fulltime.json'): NonNullable<ProbeDeps['boardsInUse']> {
+  const counts = new Map<string, number>();
+  try {
+    for (const r of (JSON.parse(readFileSync(rolesPath, 'utf8')) as { roles?: { ats: string; board: string }[] }).roles ?? []) {
+      const key = `${r.ats}:${r.board.toLowerCase()}`;
+      counts.set(key, (counts.get(key) ?? 0) + 1);
+    }
+  } catch { /* no snapshot yet */ }
+  try {
+    return ((JSON.parse(readFileSync(path, 'utf8')) as { boards?: { ats: string; slug: string; company?: string }[] }).boards ?? [])
+      .map(b => ({ ...b, roles: counts.get(`${b.ats}:${b.slug.toLowerCase()}`) ?? 0 }));
+  } catch { return []; }
 }
 
 /** Checks one link and reports whether it can be added. Never throws. */
@@ -246,8 +256,14 @@ async function probeBoards(input: ProbeInput, url: URL, boards: Board[], via: st
   const inUse = deps.boardsInUse?.find(f => boards.some(b => b.ats === f.ats && b.board.toLowerCase() === f.slug.toLowerCase()));
   if (inUse) {
     const name = inUse.company || input.company?.trim() || inUse.slug;
-    checks.push({ name: 'Not already a source', ok: false, detail: `Nautilus already reads this ${ATS_NAMES[inUse.ats as Ats]} board for the Full-time page, and its contract roles already show on Contract.` });
-    return report({ message: `${name} is already covered. Its ${ATS_NAMES[inUse.ats as Ats]} board feeds the Full-time page, and its contract roles already show on Contract.` });
+    // Say how many of its roles are on the site now, so a board with nothing
+    // that fits the Full-time rules does not look like a missing source.
+    const ats = ATS_NAMES[inUse.ats as Ats];
+    const now = inUse.roles === undefined ? '' : inUse.roles > 0
+      ? ` ${inUse.roles} of its roles ${inUse.roles === 1 ? 'is' : 'are'} on the Full-time page right now.`
+      : ' None of its roles fit the Full-time page right now, which lists entry and mid-level roles in the US or remote posted in the last week.';
+    checks.push({ name: 'Not already a source', ok: false, detail: `Nautilus already reads this ${ats} board every hour for the Full-time page, and its contract roles already show on Contract.` });
+    return report({ message: `${name} is already covered, because Nautilus reads its ${ats} board every hour.${now}` });
   }
   const errors: string[] = [];
   let found: { board: Board; read: BoardRead } | null = null;
