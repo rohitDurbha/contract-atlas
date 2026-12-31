@@ -1,10 +1,11 @@
 {
- "updatedAt": "2026-12-31T06:08:41.035Z",
+ "updatedAt": "2026-12-31T07:08:35.829Z",
  "discoveredAt": "2026-12-27T23:43:41.542Z",
  "boards": [
   {
    "ats": "ashby",
-   "slug": "0g"
+   "slug": "0g",
+   "company": "0g Labs"
   },
   {
    "ats": "ashby",
@@ -5383,7 +5384,7 @@
    "ats": "greenhouse",
    "slug": "affirmedrxpbc",
    "company": "AffirmedRx, PBC",
-   "misses": 1
+   "misses": 2
   },
   {
    "ats": "greenhouse",
@@ -6589,7 +6590,7 @@
   {
    "ats": "greenhouse",
    "slug": "autogenai",
-   "misses": 1
+   "misses": 2
   },
   {
    "ats": "greenhouse",
@@ -7869,7 +7870,7 @@
   {
    "ats": "greenhouse",
    "slug": "cariboubiosciencesinc",
-   "misses": 1
+   "misses": 2
   },
   {
    "ats": "greenhouse",
@@ -10936,7 +10937,7 @@
    "ats": "greenhouse",
    "slug": "fschumacherco",
    "company": "F. Schumacher & Co.",
-   "misses": 1
+   "misses": 2
   },
   {
    "ats": "greenhouse",
@@ -17234,12 +17235,12 @@
   {
    "ats": "greenhouse",
    "slug": "rdsourcing",
-   "misses": 1
+   "misses": 2
   },
   {
    "ats": "greenhouse",
    "slug": "rdstation",
-   "misses": 1
+   "misses": 2
   },
   {
    "ats": "greenhouse",
@@ -22354,7 +22355,7 @@
    "ats": "lever",
    "slug": "openpayd",
    "company": "OpenPayd",
-   "misses": 1
+   "misses": 2
   },
   {
    "ats": "lever",
