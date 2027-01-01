@@ -1,5 +1,5 @@
 {
- "updatedAt": "2027-01-01T06:08:36.431Z",
+ "updatedAt": "2027-01-01T07:08:31.414Z",
  "discoveredAt": "2026-12-27T23:43:41.542Z",
  "boards": [
   {
@@ -10709,7 +10709,7 @@
   {
    "ats": "greenhouse",
    "slug": "focused",
-   "misses": 1
+   "misses": 2
   },
   {
    "ats": "greenhouse",
@@ -12999,7 +12999,7 @@
    "ats": "greenhouse",
    "slug": "kalshi",
    "company": "Kalshi",
-   "misses": 1
+   "misses": 2
   },
   {
    "ats": "greenhouse",
@@ -14863,7 +14863,7 @@
    "ats": "greenhouse",
    "slug": "nascompany",
    "company": "Nas Company",
-   "misses": 1
+   "misses": 2
   },
   {
    "ats": "greenhouse",
@@ -19694,7 +19694,7 @@
    "ats": "greenhouse",
    "slug": "teravision",
    "company": "Teravision Technologies",
-   "misses": 1
+   "misses": 2
   },
   {
    "ats": "greenhouse",
@@ -20696,7 +20696,7 @@
    "ats": "greenhouse",
    "slug": "velocityelectronics",
    "company": "Velocity Electronics",
-   "misses": 1
+   "misses": 2
   },
   {
    "ats": "greenhouse",
@@ -22331,7 +22331,7 @@
    "ats": "lever",
    "slug": "openpayd",
    "company": "OpenPayd",
-   "misses": 1
+   "misses": 2
   },
   {
    "ats": "lever",
