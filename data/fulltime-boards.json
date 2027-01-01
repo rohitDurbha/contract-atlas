@@ -22676,6 +22676,21 @@
   {
    "ats": "lever",
    "slug": "zurichinstruments"
+  },
+  {
+   "ats": "workday",
+   "slug": "salesforce.wd12.myworkdayjobs.com/salesforce/external_career_site",
+   "company": "Salesforce"
+  },
+  {
+   "ats": "workday",
+   "slug": "philips.wd3.myworkdayjobs.com/philips/jobs-and-careers",
+   "company": "Philips"
+  },
+  {
+   "ats": "workday",
+   "slug": "clr.wd5.myworkdayjobs.com/clr/clr_careers",
+   "company": "Continental Resources"
   }
  ]
 }
