@@ -33,4 +33,27 @@ describe('roles saved by an earlier refresh', () => {
       expect((await jobFeed(db, new URLSearchParams('location=Orlando'))).jobs).toEqual([]);
     } finally { close(); }
   });
+  it('move a posting date in the future back to the first sighting, and keep a date a repost moved forward', async () => {
+    const { db, close } = openSQLite(':memory:');
+    try {
+      await ensureDB(db);
+      await db.exec('DELETE FROM jobs');
+      const seen = new Date(Date.now() - 5 * 86_400_000).toISOString();
+      const later = new Date(Date.now() + 19 * 86_400_000).toISOString();
+      const base = makeJob(SOURCES[0], { sourceJobId: 'opens-later', title: 'Data Engineer', applyUrl: 'https://example.com/opens-later', location: 'Boston, MA' }, seen)!;
+      // Saved the way refreshes wrote it before the rule existed.
+      await jobStatement(db, { ...base, postedAt: later }).run();
+      // A board that reposts moves the date past the first sighting, which is kept.
+      const bumped = new Date(Date.now() - 86_400_000).toISOString();
+      const repost = makeJob(SOURCES[0], { sourceJobId: 'reposted', title: 'Data Analyst', applyUrl: 'https://example.com/reposted', location: 'Boston, MA', postedAt: bumped }, seen)!;
+      await jobStatement(db, repost).run();
+      expect((await jobFeed(db, new URLSearchParams())).jobs.map(j => j.sourceJobId)).toEqual(['reposted']);
+      expect(await tidyStoredJobs(db)).toBe(1);
+      expect(await tidyStoredJobs(db)).toBe(0);
+      const feed = await jobFeed(db, new URLSearchParams());
+      expect(feed.jobs.map(j => [j.sourceJobId, j.postedAt])).toEqual([['reposted', bumped], ['opens-later', seen]]);
+      const row = await db.prepare("SELECT posted_at,data FROM jobs WHERE id=?").bind(base.id).first<any>();
+      expect([row.posted_at, JSON.parse(row.data).postedAt]).toEqual([seen, seen]);
+    } finally { close(); }
+  });
 });

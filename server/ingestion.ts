@@ -2,6 +2,7 @@ import { SOURCES } from './sources.js';
 import { collectSource, type Collection } from './adapters.js';
 import { hydrate, jobStatement, markDuplicates } from './db.js';
 import { nearlyComplete, unseenCutoff } from './policy.js';
+import { postedNotInFuture } from './normalize.js';
 import type { Job, Run } from '../src/types.js';
 import type { Database } from './database.js';
 
@@ -69,9 +70,10 @@ export async function stepRun(db:Database,id:string):Promise<Run & {processed:nu
           // review instead of silently overwriting a different role.
           if(urlMatch && idMatch && urlMatch.id!==idMatch.id)throw new Error('Conflicting job identities');
           const prior=urlMatch || idMatch;
+          const firstSeenAt=prior?.firstSeenAt ?? incoming.firstSeenAt;
           const job={...incoming,id:prior?.id ?? incoming.id,
-            firstSeenAt:prior?.firstSeenAt ?? incoming.firstSeenAt,
-            postedAt:incoming.postedAt ?? prior?.postedAt ?? null,
+            firstSeenAt,
+            postedAt:postedNotInFuture(incoming.postedAt ?? prior?.postedAt ?? null,firstSeenAt,incoming.lastSeenAt),
             description:incoming.description || prior?.description || ''};
           if(!prior)added++;
           if(prior && prior.applyUrl!==job.applyUrl)byUrl.delete(prior.applyUrl);

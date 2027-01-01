@@ -9,6 +9,7 @@ import { freeFetch } from '../server/free-runtime';
 vi.mock('../server/adapters',()=>({collectSource:vi.fn(async(source:any)=>({jobs:[],status:source.id==='meta'?'blocked':'healthy',message:'Test collection result',complete:false}))}));
 import { collectSource } from '../server/adapters';
 import { SOURCES } from '../server/sources';
+import { makeJob } from '../server/normalize';
 import { runScheduled, startRun, stepRun } from '../server/ingestion';
 import publicAPI from '../api/index';
 
@@ -147,6 +148,29 @@ describe('feed safety guards',()=>{
       expect(before.n).toBeGreaterThan(1);
       expect(after.n).toBe(retired?1:before.n);
       expect((await db.prepare("SELECT complete FROM source_coverage WHERE source_id='meta'").first<any>()).complete).toBe(0);
+    }finally{close();}
+  });
+  it('dates a role its board marks as opening later to the moment it was first seen, and keeps that date',async()=>{
+    const {db,close}=openSQLite(':memory:');
+    try {
+      await ensureDB(db);
+      const source=SOURCES.find(s=>s.id==='meta')!;
+      const later=new Date(Date.now()+19*86_400_000).toISOString();
+      const read=()=>{const now=new Date().toISOString();return makeJob(source,{sourceJobId:'opens-later',title:'Data Engineer',applyUrl:'https://us.meta.talentnet.community/jobs/opens-later',postedAt:later},now)!;};
+      const step=async()=>{
+        vi.mocked(collectSource).mockResolvedValueOnce({jobs:[read()],status:'healthy',complete:false,message:'partial'});
+        const run=await startRun(db);
+        await db.prepare('UPDATE runs SET cursor=? WHERE id=?').bind(SOURCES.findIndex(s=>s.id==='meta'),run.id).run();
+        await stepRun(db,run.id);
+        await db.prepare("UPDATE runs SET status='completed'").run();await db.prepare('DELETE FROM leases').run();
+        return db.prepare("SELECT posted_at,first_seen_at,data FROM jobs WHERE id='meta:opens-later'").first<any>();
+      };
+      const first=await step();
+      expect(first.posted_at).toBe(first.first_seen_at);
+      expect(JSON.parse(first.data).postedAt).toBe(first.first_seen_at);
+      await new Promise(r=>setTimeout(r,5));
+      const second=await step();
+      expect([second.posted_at,second.first_seen_at]).toEqual([first.posted_at,first.first_seen_at]);
     }finally{close();}
   });
   it('continues after a collector throws unexpectedly',async()=>{

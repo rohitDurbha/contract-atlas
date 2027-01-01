@@ -40,6 +40,18 @@ export function date(value: unknown): string | null {
   const d = new Date(value);
   return Number.isNaN(d.valueOf()) ? null : d.toISOString();
 }
+// Some boards give the day an opening is scheduled to open, so a role can be
+// listed and open for applications while its date sits weeks ahead. The feed
+// only lists roles dated up to now, so such a role would stay hidden until
+// that day and then look brand new. A posting date later than the moment the
+// role is read is replaced by the moment it was first seen, which stays the
+// same on every later refresh. A date in the past is kept even when it is
+// later than the first sighting, because boards move it forward on a repost.
+export function postedNotInFuture(postedAt: string | null | undefined, firstSeenAt: string, now: string): string | null {
+  if (!postedAt) return null;
+  const posted = Date.parse(postedAt), read = Date.parse(now);
+  return Number.isFinite(posted) && Number.isFinite(read) && posted > read ? firstSeenAt : postedAt;
+}
 export function money(value: unknown): number | null {
   const n = Number(value);
   return Number.isFinite(n) && n > 0 ? n : null;
