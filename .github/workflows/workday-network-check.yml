@@ -1,0 +1,42 @@
+name: Workday network check
+on:
+  push:
+    branches: [workday-network-check]
+permissions:
+  contents: read
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Ask each Workday site once
+        run: |
+          cat > check.mjs <<'JS'
+          const sites = [
+            ['agiliti.wd5.myworkdayjobs.com', 'agiliti', 'careers'],
+            ['salesforce.wd12.myworkdayjobs.com', 'salesforce', 'External_Career_Site'],
+            ['nvidia.wd5.myworkdayjobs.com', 'nvidia', 'NVIDIAExternalCareerSite'],
+            ['workday.wd5.myworkdayjobs.com', 'workday', 'Workday'],
+            ['adobe.wd5.myworkdayjobs.com', 'adobe', 'external_experienced'],
+            ['intel.wd1.myworkdayjobs.com', 'intel', 'External'],
+          ];
+          const UA = 'ContractAtlas/1.0 (public contract job aggregator)';
+          const keep = ['server', 'cf-mitigated', 'cf-ray', 'retry-after', 'content-type', 'x-ratelimit-remaining'];
+          const show = async (label, res) => {
+            const body = (await res.text()).replace(/\s+/g, ' ').slice(0, 120);
+            const heads = keep.map(k => res.headers.get(k) ? `${k}=${res.headers.get(k)}` : '').filter(Boolean).join(' ');
+            console.log(`${label} -> ${res.status} | ${heads} | ${body}`);
+          };
+          const ip = await fetch('https://api.ipify.org').then(r => r.text()).catch(() => '?');
+          console.log('runner address', ip.replace(/\.\d+\.\d+$/, '.x.x'));
+          for (const [host, tenant, site] of sites) {
+            await show(`${host} robots`, await fetch(`https://${host}/robots.txt`, { headers: { 'User-Agent': UA } }));
+            await new Promise(r => setTimeout(r, 1500));
+            await show(`${host} list`, await fetch(`https://${host}/wday/cxs/${tenant}/${site}/jobs`, { method: 'POST', headers: { 'User-Agent': UA, Accept: 'application/json', 'Content-Type': 'application/json' }, body: JSON.stringify({ appliedFacets: {}, limit: 20, offset: 0, searchText: '' }) }));
+            await new Promise(r => setTimeout(r, 1500));
+          }
+          JS
+          node check.mjs
