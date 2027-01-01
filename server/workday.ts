@@ -12,8 +12,9 @@
 import { robotsAllowed } from './adapters.js';
 import { abroadOnly, cleanCompanyName, contractRole, fullTimeRole, fullTimeTitle, inUsOrRemote, isBoardContract, roleFamily, technicalContractTitle, type BoardContractRole, type FullTimeBoard, type FullTimeRole } from './fulltime.js';
 import type { BoardRead, Get, StartupRole } from './startups/boards.js';
+import { parseWorkdayUrl, SITE_HOST, workdayDetailUrl, workdayFromSlug, workdayListUrl, workdayPage, workdaySlug, type WorkdayBoard } from './workday-url.js';
+export { parseWorkdayUrl, workdayDetailUrl, workdayFromSlug, workdayListUrl, workdayPage, workdaySlug, type WorkdayBoard } from './workday-url.js';
 
-export interface WorkdayBoard { host: string; tenant: string; site: string }
 /** One role from a Workday list. Days is how long ago it was posted, from
  * Workday's "Posted 3 Days Ago", and 31 stands for "30+ Days Ago". */
 export interface WorkdayPosting {
@@ -48,47 +49,8 @@ export interface WorkdayOptions {
   pauseMs?: number;
 }
 
-const JOBS_HOST = /^([a-z0-9-]+)\.(wd\d+)\.myworkdayjobs\.com$/;
-const SITE_HOST = /^wd\d+\.myworkdaysite\.com$/;
-const NAME = /^[a-z0-9][a-z0-9_-]{0,80}$/;
-const LOCALE = /^[a-z]{2}(?:-[a-z]{2})?$/;
-const NOT_SITE = new Set(['wday', 'job', 'jobs', 'details', 'apply', 'login', 'userhome', 'favicon.ico', 'robots.txt', 'sitemap.xml', 'refreshfacet', 'assets', 'static', 'recruiting']);
 const PAGE_SIZE = 20;
 const sleep = (ms: number) => new Promise(r => setTimeout(r, ms));
-
-/** The Workday board a link points to, or null when it is not one. */
-export function parseWorkdayUrl(raw: string): WorkdayBoard | null {
-  let u: URL;
-  try { u = new URL(/^https?:\/\//i.test(raw) ? raw : `https://${raw}`); } catch { return null; }
-  const host = u.hostname.toLowerCase();
-  let parts: string[];
-  try { parts = u.pathname.split('/').filter(Boolean).map(p => decodeURIComponent(p).toLowerCase()); } catch { return null; }
-  const jobs = JOBS_HOST.exec(host);
-  if (!jobs && !SITE_HOST.test(host)) return null;
-  let tenant: string | undefined;
-  let site: string | undefined;
-  if (parts[0] === 'wday' && parts[1] === 'cxs') [tenant, site] = [parts[2], parts[3]];
-  else {
-    if (LOCALE.test(parts[0] ?? '') && parts[0] !== 'wday') parts = parts.slice(1);
-    if (jobs) [tenant, site] = [jobs[1], parts[0]];
-    else if (parts[0] === 'recruiting') [tenant, site] = [parts[1], parts[2]];
-  }
-  if (!tenant || !site || !NAME.test(tenant) || !NAME.test(site) || NOT_SITE.has(site)) return null;
-  return { host, tenant, site };
-}
-
-export function workdaySlug(b: WorkdayBoard): string { return `${b.host}/${b.tenant}/${b.site}`; }
-export function workdayFromSlug(slug: string): WorkdayBoard | null {
-  const [host, tenant, site, ...rest] = slug.toLowerCase().split('/');
-  if (rest.length || !host || !tenant || !site) return null;
-  return parseWorkdayUrl(`https://${host}/wday/cxs/${tenant}/${site}`);
-}
-/** The public page people open, where every role link starts. */
-export function workdayPage(b: WorkdayBoard): string {
-  return SITE_HOST.test(b.host) ? `https://${b.host}/recruiting/${b.tenant}/${b.site}` : `https://${b.host}/${b.site}`;
-}
-export function workdayListUrl(b: WorkdayBoard): string { return `https://${b.host}/wday/cxs/${b.tenant}/${b.site}/jobs`; }
-export function workdayDetailUrl(b: WorkdayBoard, externalPath: string): string { return `https://${b.host}/wday/cxs/${b.tenant}/${b.site}${externalPath}`; }
 
 /** Workday boards linked anywhere in a page or a pasted link. */
 export function workdayBoardsIn(text: string): WorkdayBoard[] {

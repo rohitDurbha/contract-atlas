@@ -1,6 +1,7 @@
 // Full-time roles for the Full-time tab. Every hour a workflow reads the
 // public job board APIs of Ashby, Greenhouse and Lever for a long list of
-// company boards, plus the Workday career sites added through the site and keeps entry and mid-level roles in the United States or
+// company boards, plus Rippling boards and the Workday career sites added
+// through the site and keeps entry and mid-level roles in the United States or
 // remote, across the same kinds of work as the contract feed: software, data,
 // AI and ML, research and analyst roles, engineering and IT, design, product,
 // business and operations, finance, marketing and sales, and science and
@@ -8,7 +9,7 @@
 // shows the ones posted in the last 24 hours by default. None of this touches
 // the contract feed, which stays contract-only.
 
-export type FullTimeAts = 'ashby' | 'greenhouse' | 'lever' | 'workday';
+export type FullTimeAts = 'ashby' | 'greenhouse' | 'lever' | 'workday' | 'rippling';
 export interface FullTimeBoard { ats: FullTimeAts; slug: string; company?: string; misses?: number }
 export const ROLE_FAMILIES = ['Software', 'Data', 'AI/ML', 'Research', 'Analyst', 'Engineering & IT', 'Design & Creative', 'Product', 'Business & Operations', 'Finance & Accounting', 'Marketing & Sales', 'Science & Healthcare'] as const;
 export type RoleFamily = typeof ROLE_FAMILIES[number];
@@ -283,6 +284,7 @@ export function boardApi(board: FullTimeBoard): string {
   const slug = encodeURIComponent(board.slug);
   if (board.ats === 'ashby') return `https://api.ashbyhq.com/posting-api/job-board/${slug}?includeCompensation=true`;
   if (board.ats === 'greenhouse') return `https://boards-api.greenhouse.io/v1/boards/${slug}/jobs`;
+  if (board.ats === 'rippling') return `https://api.rippling.com/platform/api/ats/v1/board/${slug}/jobs`;
   return `https://api.lever.co/v0/postings/${slug}?mode=json`;
 }
 
@@ -301,7 +303,25 @@ export function boardFromUrl(raw: string): FullTimeBoard | null {
   if (host === 'jobs.ashbyhq.com') return { ats: 'ashby', slug: first };
   if (host === 'jobs.lever.co' || host === 'jobs.eu.lever.co') return host === 'jobs.lever.co' ? { ats: 'lever', slug: first } : null;
   if (host === 'boards.greenhouse.io' || host === 'job-boards.greenhouse.io') return { ats: 'greenhouse', slug: first };
+  if (host === 'ats.rippling.com' || host === 'api.rippling.com') { const slug = ripplingSlug(u.href); return slug ? { ats: 'rippling', slug } : null; }
   return null;
+}
+
+const NOT_RIPPLING_SLUG = new Set(['internal', 'api', 'static', 'assets', 'jobs', 'job', 'embed', 'robots.txt', 'favicon.ico', 'sitemap.xml', 'platform']);
+/** The board slug in a Rippling link (ats.rippling.com/acme/jobs, or the
+ * api.rippling.com board service), or null. */
+export function ripplingSlug(raw: string): string | null {
+  let u: URL;
+  try { u = new URL(/^https?:\/\//i.test(raw) ? raw : `https://${raw}`); } catch { return null; }
+  const host = u.hostname.toLowerCase();
+  let parts: string[];
+  try { parts = u.pathname.split('/').filter(Boolean).map(p => decodeURIComponent(p).toLowerCase()); } catch { return null; }
+  const ok = (s: string | undefined): s is string => !!s && /^[a-z0-9][a-z0-9_-]{0,80}$/.test(s) && !NOT_RIPPLING_SLUG.has(s);
+  if (host === 'api.rippling.com') { const at = parts.indexOf('board'); return at >= 0 && ok(parts[at + 1]) ? parts[at + 1] : null; }
+  if (host !== 'ats.rippling.com') return null;
+  // Some links carry a language first, as in /en-GB/acme/jobs.
+  if (/^[a-z]{2}(?:-[a-z]{2})?$/.test(parts[0] ?? '') && parts.length > 1) parts = parts.slice(1);
+  return ok(parts[0]) ? parts[0] : null;
 }
 
 export function boardKey(b: Pick<FullTimeBoard, 'ats' | 'slug'>): string { return `${b.ats}:${b.slug.toLowerCase()}`; }

@@ -46,7 +46,7 @@ export function ago(iso: string, now = Date.now()): string {
   return `${Math.round(hours / 24)} days ago`;
 }
 
-export const ATS_LABEL = { ashby: 'Ashby', greenhouse: 'Greenhouse', lever: 'Lever', workday: 'Workday' } as const;
+export const ATS_LABEL = { ashby: 'Ashby', greenhouse: 'Greenhouse', lever: 'Lever', workday: 'Workday', rippling: 'Rippling' } as const;
 
 export function familyCounts(roles: FullTimeRole[]): Record<RoleFamily, number> {
   const out = Object.fromEntries(FAMILIES.map(f => [f, 0])) as Record<RoleFamily, number>;

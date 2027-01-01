@@ -94,7 +94,7 @@ jobs:
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add data/fulltime.json data/fulltime-boards.json data/board-contract-roles.json
+          git add data/fulltime.json data/fulltime-boards.json data/board-contract-roles.json data/board-dates.json
           if git diff --cached --quiet; then echo "changed=false" >> "$GITHUB_OUTPUT"; exit 0; fi
           git commit -m "Refresh full-time roles"
           # Only this workflow writes these two files, so replaying its commit

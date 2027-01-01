@@ -8,15 +8,9 @@ import { load } from 'cheerio/slim';
 import { describeError, robotsAllowed } from '../adapters.js';
 import { readWorkdayBoard, workdayBoardsIn, workdayFromSlug, workdayPage, workdaySlug } from '../workday.js';
 
-// 'site' is a company's own careers page that lists each opening as a link
-// to its own page there. It is only found by reading a careers page, so it
-// stays out of ATS_LIST and can never be named for an added contract source.
-// 'yc' is a company's jobs page on Y Combinator's company directory, which
-// only startups list, so it stays out of ATS_LIST for the same reason.
-// 'workday' is a Workday career site, named "{host}/{tenant}/{site}" (see
-// server/workday.ts).
-export type Ats = 'ashby' | 'greenhouse' | 'lever' | 'workable' | 'gem' | 'teamtailor' | 'rippling' | 'recruitee' | 'manatal' | 'comeet' | 'workday' | 'site' | 'yc';
-export const ATS_LIST: Ats[] =['ashby', 'greenhouse', 'lever', 'workable', 'gem', 'teamtailor', 'rippling', 'recruitee', 'manatal', 'comeet', 'workday'];
+// The board kinds live in ./ats.ts, which imports nothing.
+export { ATS_LIST, type Ats } from './ats.js';
+import type { Ats } from './ats.js';
 
 export interface StartupRole {
   id: string;

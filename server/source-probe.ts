@@ -40,7 +40,7 @@ export interface ProbeDeps {
   get: Get;
   now?: string;
   existing: SourceConfig[];
-  /** Ashby, Greenhouse, Lever and Workday boards the Full-time collector already reads.
+  /** Ashby, Greenhouse, Lever, Rippling and Workday boards the Full-time collector already reads.
    * Their contract roles already reach the contract feed through Job boards. */
   boardsInUse?: { ats: string; slug: string; company?: string; roles?: number }[];
   /** Reads a source of a built-in provider. Defaults to the refresh's own collector. */

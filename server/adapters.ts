@@ -104,8 +104,8 @@ async function checkRobots(source: SourceConfig) {
   } catch (error) { if (error instanceof FetchError && (error.status === 403 || error.status === 401 || error.status === 429)) throw error; }
 }
 
-/** Contract roles from the Ashby, Greenhouse, Lever and Workday boards, which
- * the Full-time workflow saves every hour. Each role keeps its own company. */
+/** Contract roles from the Ashby, Greenhouse, Lever, Rippling and Workday
+ * boards, which the Full-time workflow saves every hour. Each role keeps its own company. */
 export async function jobBoardsFeed(source: SourceConfig, now: string, file = 'data/board-contract-roles.json'): Promise<Collection> {
   const { readFile } = await import('node:fs/promises');
   const data = JSON.parse(await readFile(file, 'utf8')) as { updatedAt: string; boardsAnswered: number; roles: BoardContractRole[] };
@@ -115,7 +115,7 @@ export async function jobBoardsFeed(source: SourceConfig, now: string, file = 'd
     if (job) jobs.push({ ...job, company: r.company });
   }
   const ageHours = (Date.parse(now) - Date.parse(data.updatedAt)) / 3_600_000;
-  return { jobs, status: 'healthy', complete: ageHours < 24, advertisedCount: jobs.length, retrievedCount: jobs.length, message: `${jobs.length} contract roles from ${data.boardsAnswered.toLocaleString()} Ashby, Greenhouse, Lever and Workday boards, read ${Math.max(0, Math.round(ageHours))} hours ago.${ageHours < 24 ? '' : ' The board read is overdue; previous listings retained.'}` };
+  return { jobs, status: 'healthy', complete: ageHours < 24, advertisedCount: jobs.length, retrievedCount: jobs.length, message: `${jobs.length} contract roles from ${data.boardsAnswered.toLocaleString()} Ashby, Greenhouse, Lever, Rippling and Workday boards, read ${Math.max(0, Math.round(ageHours))} hours ago.${ageHours < 24 ? '' : ' The board read is overdue; previous listings retained.'}` };
 }
 
 const robotsCache=new Map<string,Promise<string>>();

@@ -16,6 +16,7 @@ import { readFile, writeFile } from 'node:fs/promises';
 import { boardKey, collapseRoles, contractBoardKey, hotBoards, mergeBoards, mergeRoles, readBoardAll, type BoardContractRole, type FullTimeAts, type FullTimeBoard, type FullTimeRole, type FullTimeSnapshot } from '../server/fulltime';
 import type { PostInit } from '../server/startups/boards';
 import { readWorkdayAll, type KnownRole } from '../server/workday';
+import { readRipplingAll, type RoleFacts } from '../server/rippling';
 import { knownBoards } from './fulltime-discover';
 
 const BOARDS = 'data/fulltime-boards.json';
@@ -23,6 +24,12 @@ const OUT = 'data/fulltime.json';
 // Contract roles found on the same boards go to the contract feed through the
 // Job boards source, which the refresh reads from this file.
 const CONTRACTS = 'data/board-contract-roles.json';
+// Rippling's list has no dates, so each role's date and type, read once from
+// its own page, are kept here until the role closes.
+const FACTS = 'data/board-dates.json';
+// At most this many Rippling role pages are read in one run, so a batch of
+// newly found boards is filled in over a few hours.
+const RIPPLING_PAGES_PER_RUN = Number(process.env.FULLTIME_RIPPLING_PAGES ?? 1500);
 const KEEP_DAYS = 7;
 const UA = 'ContractAtlas/1.0 (public job aggregator; full-time roles)';
 // Greenhouse answered some full sweeps with "too many requests", so it is read
@@ -32,8 +39,9 @@ const POOLS: Record<FullTimeAts, { workers: number; pauseMs: number }> = {
   greenhouse: { workers: 6, pauseMs: 200 },
   lever: { workers: 1, pauseMs: 1000 },
   workday: { workers: 2, pauseMs: 1000 },
+  rippling: { workers: 3, pauseMs: 300 },
 };
-const ATS_ORDER = ['ashby', 'greenhouse', 'lever', 'workday'] as const;
+const ATS_ORDER = ['ashby', 'greenhouse', 'lever', 'workday', 'rippling'] as const;
 const sleep = (ms: number) => new Promise(r => setTimeout(r, ms));
 
 // When a host answers "too many requests", every worker reading that host
@@ -67,8 +75,8 @@ async function get(url: string, init?: PostInit): Promise<string> {
 
 /** Pulls a board's display name for roles from boards whose API gives none. */
 async function boardName(board: FullTimeBoard): Promise<string | undefined> {
-  // A Workday read names its company from the postings it fetched.
-  if (board.ats === 'workday') return undefined;
+  // Workday and Rippling reads name their company from the postings they fetch.
+  if (board.ats === 'workday' || board.ats === 'rippling') return undefined;
   try {
     if (board.ats === 'greenhouse') return (JSON.parse(await get(`https://boards-api.greenhouse.io/v1/boards/${encodeURIComponent(board.slug)}`)) as { name?: string }).name?.trim() || undefined;
     const page = await get(board.ats === 'ashby' ? `https://jobs.ashbyhq.com/${encodeURIComponent(board.slug)}` : `https://jobs.lever.co/${encodeURIComponent(board.slug)}`);
@@ -101,14 +109,29 @@ async function main() {
   const known = new Map<string, KnownRole>();
   for (const r of previous) if (r.ats === 'workday') known.set(r.id, { postedAt: r.postedAt, location: r.location, remote: r.remote, url: r.url });
   for (const r of previousContracts) if (r.ats === 'workday') known.set(r.id, { postedAt: r.postedAt, location: r.location, remote: r.remote, url: r.url, country: r.country, description: r.description, employmentType: r.employmentType });
+  // Rippling roles work the same way, with their dates kept in FACTS too.
+  for (const r of previous) if (r.ats === 'rippling') known.set(r.id, { postedAt: r.postedAt, location: r.location, remote: r.remote, url: r.url });
+  for (const r of previousContracts) if (r.ats === 'rippling') known.set(r.id, { postedAt: r.postedAt, location: r.location, remote: r.remote, url: r.url, country: r.country, description: r.description, employmentType: r.employmentType });
+  const facts = new Map<string, RoleFacts>();
+  try { for (const [id, f] of Object.entries((JSON.parse(await readFile(FACTS, 'utf8')) as { roles: Record<string, RoleFacts> }).roles)) facts.set(id, f); } catch { /* first run */ }
+  const ripplingListed = new Set<string>();
+  const ripplingPages = { left: RIPPLING_PAGES_PER_RUN };
   const readOne = async (b: FullTimeBoard) => {
-    const both = b.ats === 'workday' ? await readWorkdayAll(b, get, now, known, { keepDays: KEEP_DAYS }) : await readBoardAll(b, get, now);
+    const rippling = b.ats === 'rippling' ? await readRipplingAll(b, get, now, known, facts, { keepDays: KEEP_DAYS, shared: ripplingPages }) : null;
+    const both = b.ats === 'workday' ? await readWorkdayAll(b, get, now, known, { keepDays: KEEP_DAYS })
+      : b.ats === 'rippling' ? rippling
+      : await readBoardAll(b, get, now);
     const roles = both?.fullTime ?? null;
     if (roles === null) { b.misses = (b.misses ?? 0) + 1; return; }
     contracts.push(...both!.contracts);
     delete b.misses;
     answered.add(boardKey(b));
     if (b.ats === 'workday' && !b.company) b.company = roles[0]?.company ?? both!.contracts[0]?.company;
+    if (rippling) {
+      for (const id of rippling.listed) ripplingListed.add(id);
+      // The board's own title, such as "Boom Supersonic", names the company.
+      if (!b.company && rippling.company) b.company = rippling.company;
+    }
     if (roles.length && !b.company) {
       b.company = await boardName(b);
       if (b.company) for (const r of roles) r.company = b.company;
@@ -139,7 +162,7 @@ async function main() {
   if (again.length) {
     console.log(`Trying ${again.length} boards again after a pause.`);
     await sleep(30_000);
-    await pass(again, { ashby: { workers: 2, pauseMs: 500 }, greenhouse: { workers: 2, pauseMs: 500 }, lever: { workers: 1, pauseMs: 1000 }, workday: { workers: 1, pauseMs: 2000 } }, true);
+    await pass(again, { ashby: { workers: 2, pauseMs: 500 }, greenhouse: { workers: 2, pauseMs: 500 }, lever: { workers: 1, pauseMs: 1000 }, workday: { workers: 1, pauseMs: 2000 }, rippling: { workers: 1, pauseMs: 1000 } }, true);
   }
   const roles = collapseRoles(mergeRoles(previous, fresh, answered, now, KEEP_DAYS));
   // Contract roles from boards still on the list that this run did not read,
@@ -160,6 +183,11 @@ async function main() {
   await writeFile(OUT, JSON.stringify(snapshot) + '\n');
   await writeFile(CONTRACTS, JSON.stringify({ updatedAt: now, boardsAnswered, roles: contracts.sort((a, b) => (b.postedAt ?? '').localeCompare(a.postedAt ?? '')) }) + '\n');
   await writeFile(BOARDS, JSON.stringify({ ...file, updatedAt: now, boards: kept }, null, 1) + '\n');
+  // A Rippling role is forgotten once its board answers without it. Facts for
+  // boards that did not answer this run are kept for the next one.
+  const keptFacts = Object.fromEntries([...facts].filter(([id]) => ripplingListed.has(id) || !answered.has(contractBoardKey({ id }))).sort(([a], [b]) => a.localeCompare(b)));
+  await writeFile(FACTS, JSON.stringify({ updatedAt: now, roles: keptFacts }) + '\n');
+  console.log(`${Object.keys(keptFacts).length} Rippling role dates kept, ${RIPPLING_PAGES_PER_RUN - ripplingPages.left} Rippling role pages read this run.`);
   const day = roles.filter(r => Date.parse(now) - Date.parse(r.postedAt) <= 86_400_000).length;
   console.log(`${contracts.length} contract roles saved for the contract feed.`);
   console.log(`${hot ? 'Hot sweep' : 'Full sweep'} of ${toRead.length} boards.`);

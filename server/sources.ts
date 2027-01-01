@@ -1,7 +1,7 @@
 import { normalizeRecipe, recipeProblems, type Recipe } from './recipe-rules.js';
 import added from './added-sources.json' with { type: 'json' };
-import { ATS_LIST, type Ats } from './startups/boards.js';
-import { workdayFromSlug } from './workday.js';
+import { ATS_LIST, type Ats } from './startups/ats.js';
+import { workdayFromSlug } from './workday-url.js';
 
 // 'Board' is a public applicant-tracking board (Ashby, Greenhouse, Lever,
 // Workday and the other readers in startups/boards.ts) and 'Web' is a page that publishes
@@ -84,7 +84,7 @@ const BUILT_IN: SourceConfig[] = [
 export const BUILT_IN_SOURCE_IDS = new Set(BUILT_IN.map(s => s.id));
 
 // 'Job boards' carries the contract roles the Full-time workflow finds on
-// Ashby, Greenhouse, Lever and Workday boards, read from data/board-contract-roles.json.
+// Ashby, Greenhouse, Lever, Rippling and Workday boards, read from data/board-contract-roles.json.
 const ADDED_PROVIDERS = new Set(['TalentNet', 'Magnit', 'KellyOCG', 'Raise', 'Board', 'Web', 'WordPress', 'Recipe', 'Job boards']);
 
 /** A WordPress source's REST root must be an https wp-json address on the

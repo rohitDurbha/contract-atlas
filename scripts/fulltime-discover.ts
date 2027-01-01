@@ -1,7 +1,8 @@
 // Builds the list of company boards that the Full-time tab reads. Ashby,
-// Greenhouse and Lever board names come from Common Crawl's public URL index
-// for the three job board hosts and from the StartupAtlas company list.
-// Workday sites, and boards of any of the four, also come from the Add a
+// Greenhouse, Lever and Rippling board names come from Common Crawl's public
+// URL index for those job board hosts, from public job lists on GitHub that
+// link to company boards, and from the StartupAtlas company list.
+// Workday sites, and boards of any of the five, also come from the Add a
 // source form. The list only grows here. The collector drops boards that stop
 // answering.
 //
@@ -12,7 +13,7 @@ import { boardFromUrl, mergeBoards, type FullTimeAts, type FullTimeBoard } from 
 const FILE = 'data/fulltime-boards.json';
 const INDEX = 'https://index.commoncrawl.org';
 // Small indexes first, so the time budget never cuts a whole job board out.
-const HOSTS = ['jobs.lever.co', 'jobs.ashbyhq.com', 'boards.greenhouse.io', 'job-boards.greenhouse.io'];
+const HOSTS = ['ats.rippling.com', 'jobs.lever.co', 'jobs.ashbyhq.com', 'boards.greenhouse.io', 'job-boards.greenhouse.io'];
 // Common Crawl asks for gentle use of its index, so pages are read one at a
 // time with a pause, and a run stops early rather than hammering it.
 const PAUSE_MS = 1500;
@@ -86,11 +87,36 @@ export async function crawlBoards(log = console.log): Promise<FullTimeBoard[]> {
   return [...found.values()];
 }
 
+// Public job lists on GitHub that link to company boards. Only the board
+// names are taken from them, and every board is then read from its own API.
+export const PUBLIC_LISTS = [
+  'https://raw.githubusercontent.com/SimplifyJobs/New-Grad-Positions/dev/.github/scripts/listings.json',
+  'https://raw.githubusercontent.com/SimplifyJobs/Summer2026-Internships/dev/.github/scripts/listings.json',
+];
+/** The Ashby, Greenhouse, Lever and Rippling boards linked in a text. */
+export function boardsInText(text: string): FullTimeBoard[] {
+  const found = new Map<string, FullTimeBoard>();
+  for (const m of text.matchAll(/https?:\/\/(?:jobs\.ashbyhq\.com|jobs\.lever\.co|(?:job-)?boards\.greenhouse\.io|(?:ats|api)\.rippling\.com)\/[^\s"'<>)\\]+/gi)) {
+    const b = boardFromUrl(m[0]);
+    if (b) found.set(`${b.ats}:${b.slug}`, b);
+  }
+  return [...found.values()];
+}
+export async function listBoards(log = console.log): Promise<FullTimeBoard[]> {
+  const found = new Map<string, FullTimeBoard>();
+  for (const url of PUBLIC_LISTS) {
+    try { for (const b of boardsInText(await get(url))) found.set(`${b.ats}:${b.slug}`, b); }
+    catch (error) { log(`  ${url} could not be read: ${(error as Error).message}`); }
+  }
+  log(`Public job lists link to ${found.size} boards.`);
+  return [...found.values()];
+}
+
 /** Boards Nautilus already knows from StartupAtlas and the Add a source form. */
 export async function knownBoards(): Promise<FullTimeBoard[]> {
   const out: FullTimeBoard[] = [];
   const keep = (ats: unknown, slug: unknown, company?: unknown) => {
-    if ((ats === 'ashby' || ats === 'greenhouse' || ats === 'lever' || ats === 'workday') && typeof slug === 'string' && slug) out.push({ ats: ats as FullTimeAts, slug: slug.toLowerCase(), ...(typeof company === 'string' ? { company } : {}) });
+    if ((ats === 'ashby' || ats === 'greenhouse' || ats === 'lever' || ats === 'workday' || ats === 'rippling') && typeof slug === 'string' && slug) out.push({ ats: ats as FullTimeAts, slug: slug.toLowerCase(), ...(typeof company === 'string' ? { company } : {}) });
   };
   const startups = JSON.parse(await readFile('server/startups/companies.json', 'utf8')).companies as any[];
   for (const c of startups) keep(c.ats, c.board, c.name);
@@ -113,8 +139,9 @@ async function main() {
       // retried on the next run.
       crawled = found.length > 0;
     } catch (error) { console.log(`Common Crawl could not be read this time: ${(error as Error).message}`); }
+    boards = mergeBoards(boards, await listBoards());
   }
-  const counts = (['ashby', 'greenhouse', 'lever', 'workday'] as const).map(a => `${a} ${boards.filter(b => b.ats === a).length}`).join(', ');
+  const counts = (['ashby', 'greenhouse', 'lever', 'workday', 'rippling'] as const).map(a => `${a} ${boards.filter(b => b.ats === a).length}`).join(', ');
   await writeFile(FILE, JSON.stringify({ updatedAt: file.updatedAt ?? null, discoveredAt: crawled ? new Date().toISOString() : file.discoveredAt ?? null, boards }, null, 1) + '\n');
   console.log(`Boards: ${before} before, ${boards.length} now (${counts}).`);
 }
