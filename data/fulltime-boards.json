@@ -1,5 +1,5 @@
 {
- "updatedAt": "2027-01-01T07:08:31.414Z",
+ "updatedAt": "2027-01-01T08:08:26.972Z",
  "discoveredAt": "2026-12-27T23:43:41.542Z",
  "boards": [
   {
@@ -10708,11 +10708,6 @@
   },
   {
    "ats": "greenhouse",
-   "slug": "focused",
-   "misses": 2
-  },
-  {
-   "ats": "greenhouse",
    "slug": "foleyhoag",
    "company": "Foley Hoag LLP"
   },
@@ -12997,12 +12992,6 @@
   },
   {
    "ats": "greenhouse",
-   "slug": "kalshi",
-   "company": "Kalshi",
-   "misses": 2
-  },
-  {
-   "ats": "greenhouse",
    "slug": "kalvistapharmaceuticals"
   },
   {
@@ -14858,12 +14847,6 @@
    "ats": "greenhouse",
    "slug": "narvar",
    "company": "Narvar"
-  },
-  {
-   "ats": "greenhouse",
-   "slug": "nascompany",
-   "company": "Nas Company",
-   "misses": 2
   },
   {
    "ats": "greenhouse",
@@ -19692,12 +19675,6 @@
   },
   {
    "ats": "greenhouse",
-   "slug": "teravision",
-   "company": "Teravision Technologies",
-   "misses": 2
-  },
-  {
-   "ats": "greenhouse",
    "slug": "terrabis"
   },
   {
@@ -20691,12 +20668,6 @@
    "ats": "greenhouse",
    "slug": "velir",
    "company": "Velir"
-  },
-  {
-   "ats": "greenhouse",
-   "slug": "velocityelectronics",
-   "company": "Velocity Electronics",
-   "misses": 2
   },
   {
    "ats": "greenhouse",
@@ -22326,12 +22297,6 @@
   {
    "ats": "lever",
    "slug": "oneimpression"
-  },
-  {
-   "ats": "lever",
-   "slug": "openpayd",
-   "company": "OpenPayd",
-   "misses": 2
   },
   {
    "ats": "lever",
