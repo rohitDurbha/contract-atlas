@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { boardFromUrl } from '../server/fulltime';
 import { boardsInText } from '../scripts/fulltime-discover';
-import { readRipplingAll, ripplingDetail, ripplingSlug, type RoleFacts } from '../server/rippling';
+import { boardCompany, readRipplingAll, ripplingDetail, ripplingSlug, type RoleFacts } from '../server/rippling';
 import type { KnownRole } from '../server/workday';
 
 const now = '2027-01-01T19:00:00.000Z';
@@ -34,6 +34,16 @@ describe('Rippling links', () => {
   it('takes board names from a public job list', () => {
     const text = JSON.stringify([{ url: 'https://ats.rippling.com/acme/jobs/1?src=list' }, { url: 'https://jobs.ashbyhq.com/Beta/123' }, { url: 'https://job-boards.greenhouse.io/gamma/jobs/9' }, { url: 'https://example.com/careers' }]);
     expect(boardsInText(text)).toEqual([{ ats: 'rippling', slug: 'acme' }, { ats: 'ashby', slug: 'beta' }, { ats: 'greenhouse', slug: 'gamma' }]);
+  });
+
+  it('names the company from the board title, or the legal name behind a slogan', () => {
+    expect(boardCompany('Careers at Aalyria', 'Aalyria Technologies, Inc.')).toBe('Aalyria');
+    expect(boardCompany('D-Wave Quantum Careers', '')).toBe('D-Wave Quantum');
+    expect(boardCompany('Work at Chess.com!', '')).toBe('Chess.com');
+    expect(boardCompany('Current openings at Guru Technologies, Inc.', '')).toBe('Guru Technologies');
+    expect(boardCompany('Come Grow With Us!', 'Inter Technologies, LLC')).toBe('Inter Technologies');
+    expect(boardCompany('Come work with us.', '650 Industries, Inc. ("Expo")')).toBe('Expo');
+    expect(boardCompany('Current Job', '')).toBeNull();
   });
 
   it('reads one role page for its date, type and company', async () => {

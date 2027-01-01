@@ -36,6 +36,32 @@ function typeOf(value: unknown): string | null {
 const CONTRACT_TYPE = /contract|temporary|\btemp\b|freelance|consultant/i;
 const PART_TIME = /part[- ]?time|\bpt\b|intern/i;
 
+// A board title is often the company with a word about jobs around it, as in
+// "Careers at Aalyria" or "D-Wave Quantum Careers", and sometimes a slogan,
+// as in "Come Grow With Us!". A slogan gives way to the legal name, such as
+// "Boom Technology, Inc.", without its ending.
+const GENERIC = /^(?:jobs?|careers?|career search|explore|current|current jobs?|your job search|open jobs?|join our team|home|team)$/i;
+const ENDING = /,?\s+(?:inc|llc|l\.l\.c|ltd|corp|corporation|co|plc|lp|pbc)\.?$/i;
+function nameLike(text: string): boolean {
+  const words = text.split(' ');
+  return !!text && words.length <= 5 && !/[?!.]$/.test(text) && !GENERIC.test(text) && !/\b(?:you|your|we|our|us)\b/i.test(text);
+}
+export function boardCompany(title: unknown, legal: unknown): string | null {
+  const t = typeof title === 'string' ? title.replace(/\s+/g, ' ').trim()
+    .replace(/^(?:explore\s+)?(?:careers?|jobs?|work|opportunities)\s+(?:at|with)\s+/i, '')
+    .replace(/^(?:current\s+)?(?:openings|positions|opportunities)\s+at\s+/i, '')
+    .replace(/^join\s+(?:our\s+team\s+)?(?:at\s+)?/i, '')
+    .replace(/\s*[-|–:]?\s*(?:join our team|careers? site|careers? page|careers?|jobs?|job board|open jobs?|(?:current |open |our )?(?:openings|positions|opportunities)|hiring)$/i, '')
+    .replace(/[!]+$/, '').trim().replace(ENDING, '').replace(ENDING, '').trim() : '';
+  if (nameLike(t)) return t;
+  const l = typeof legal === 'string' ? legal.replace(/\s+/g, ' ').trim() : '';
+  // A legal name can carry the brand, as in 650 Industries, Inc. ("Expo").
+  const brand = /\(\s*["“]?([^)"”]+?)["”]?\s*\)$/.exec(l)?.[1]?.trim();
+  if (brand && nameLike(brand)) return brand;
+  const cleaned = l.replace(ENDING, '').replace(ENDING, '').trim();
+  return nameLike(cleaned) ? cleaned : null;
+}
+
 /** One role's full posting. Null when Rippling no longer has it. */
 export async function ripplingDetail(slug: string, uuid: string, get: Get): Promise<RipplingDetail | null> {
   let data: any;
@@ -47,10 +73,7 @@ export async function ripplingDetail(slug: string, uuid: string, get: Get): Prom
   const created = Date.parse(String(data.createdOn ?? ''));
   const parts = data.description && typeof data.description === 'object' ? [data.description.company, data.description.role].filter((t: unknown): t is string => typeof t === 'string') : [];
   const places = Array.isArray(data.workLocations) ? data.workLocations.map((l: unknown) => String(l ?? '').trim()).filter(Boolean) : [];
-  // Board titles such as "D-Wave Quantum Careers" name the company with a word
-  // about jobs after it.
-  const title = typeof data.board?.title === 'string' ? data.board.title.replace(/\s+/g, ' ').trim().replace(/\s*[-|–:]?\s*(?:careers?|jobs?|job board|(?:current |open |our )?(?:openings|positions|opportunities)|hiring|careers? page)$/i, '').trim() : '';
-  const company = title || null;
+  const company = boardCompany(data.board?.title, data.companyName ?? data.board?.companyName);
   return {
     at: Number.isFinite(created) ? new Date(created).toISOString() : null,
     type: typeOf(data.employmentType),
