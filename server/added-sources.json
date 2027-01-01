@@ -221,5 +221,15 @@
     "ats": "lever",
     "board": "OpenPayd",
     "addedAt": "2026-12-30T20:41:13.284Z"
+  },
+  {
+    "id": "yieldstreet",
+    "company": "Yieldstreet",
+    "provider": "Board",
+    "url": "https://ats.rippling.com/yieldstreet/jobs",
+    "country": "US",
+    "ats": "rippling",
+    "board": "yieldstreet",
+    "addedAt": "2027-01-01T19:55:49.425Z"
   }
 ]
