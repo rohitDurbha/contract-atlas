@@ -415,7 +415,9 @@
    "name": "Quadrillion",
    "focus": "Autonomous data experiments for researchers and data scientists",
    "location": "NYC",
-   "tier": "11-25"
+   "tier": "11-25",
+   "ats": "ashby",
+   "board": "quadrillion-labs"
   },
   {
    "id": "re",

@@ -537,6 +537,8 @@ describe('the company list', () => {
     expect(STARTUP_COMPANIES.find(c => c.id === 'beacon-software')).toMatchObject({ ats: 'ashby', board: 'beaconholdings' });
     // Lumaril's postings apply through jobs.lever.co/lumaril-corporation.
     expect(STARTUP_COMPANIES.find(c => c.id === 'lumaril')).toMatchObject({ ats: 'lever', board: 'lumaril-corporation' });
+    // Quadrillion Labs posts its New York roles on jobs.ashbyhq.com/quadrillion-labs.
+    expect(STARTUP_COMPANIES.find(c => c.id === 'quadrillion')).toMatchObject({ ats: 'ashby', board: 'quadrillion-labs' });
     expect(STARTUP_COMPANIES.find(c => c.id === 'pluto-security')).toMatchObject({ ats: 'comeet', board: 'pluto.security/careers/' });
     // The YC pages named instinct and normal belong to other companies
     // (instinct-space.com and normal.ai), so neither is named.
