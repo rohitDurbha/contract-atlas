@@ -16,31 +16,18 @@ jobs:
       - name: Ask each Workday site once
         run: |
           cat > check.mjs <<'JS'
-          import { readFileSync } from 'node:fs';
           const UA = 'ContractAtlas/1.0 (public contract job aggregator)';
-          const sites = readFileSync('sites.txt', 'utf8').split('\n').filter(Boolean);
-          const tally = {};
-          for (const slug of sites) {
-            const [host, tenant, site] = slug.split('/');
-            const wd = host.split('.')[1];
-            let line = `${slug} robots=`;
-            try {
-              const r = await fetch(`https://${host}/robots.txt`, { headers: { 'User-Agent': UA }, signal: AbortSignal.timeout(15000) });
-              await r.text();
-              const shield = r.headers.get('cf-mitigated') ? 'challenge' : r.headers.get('server');
-              line += `${r.status}/${shield}`;
-              if (r.ok && !r.headers.get('cf-mitigated')) {
-                await new Promise(x => setTimeout(x, 1000));
-                const l = await fetch(`https://${host}/wday/cxs/${tenant}/${site}/jobs`, { method: 'POST', headers: { 'User-Agent': UA, Accept: 'application/json', 'Content-Type': 'application/json' }, body: JSON.stringify({ appliedFacets: {}, limit: 1, offset: 0, searchText: '' }), signal: AbortSignal.timeout(15000) });
-                const body = await l.text();
-                let total = '?'; try { total = JSON.parse(body).total; } catch {}
-                line += ` list=${l.status} total=${total}`;
-                tally[wd] = tally[wd] ?? { open: 0, shut: 0 }; tally[wd][l.ok ? 'open' : 'shut']++;
-              } else { tally[wd] = tally[wd] ?? { open: 0, shut: 0 }; tally[wd].shut++; }
-            } catch (e) { line += `error ${e.message}`; }
-            console.log(line);
+          for (const url of [
+            'https://api.rippling.com/robots.txt',
+            'https://api.rippling.com/platform/api/ats/v1/board/boom-supersonic/jobs',
+            'https://api.rippling.com/platform/api/ats/v1/board/boom-supersonic/jobs/e22b4ab9-0169-42cb-a951-a2461ce4e7dc',
+            'https://ats.rippling.com/robots.txt',
+            'https://ats.rippling.com/boom-supersonic/jobs',
+          ]) {
+            const r = await fetch(url, { headers: { 'User-Agent': UA, Accept: 'application/json' } });
+            const body = (await r.text()).replace(/\s+/g, ' ').slice(0, 90);
+            console.log(`${url} -> ${r.status} server=${r.headers.get('server')} cf-mitigated=${r.headers.get('cf-mitigated')} | ${body}`);
             await new Promise(x => setTimeout(x, 1000));
           }
-          console.log('TALLY', JSON.stringify(tally));
           JS
           node check.mjs
