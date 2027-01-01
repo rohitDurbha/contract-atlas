@@ -1,5 +1,5 @@
 {
- "updatedAt": "2027-01-01T19:18:04.342Z",
+ "updatedAt": "2027-01-01T20:08:35.909Z",
  "discoveredAt": "2026-12-27T23:43:41.542Z",
  "boards": [
   {
@@ -3444,7 +3444,8 @@
   },
   {
    "ats": "ashby",
-   "slug": "quadrillion-labs"
+   "slug": "quadrillion-labs",
+   "company": "Quadrillion"
   },
   {
    "ats": "ashby",
@@ -22300,12 +22301,6 @@
   },
   {
    "ats": "lever",
-   "slug": "openpayd",
-   "company": "OpenPayd",
-   "misses": 2
-  },
-  {
-   "ats": "lever",
    "slug": "orcabiosystems",
    "company": "Orca Bio"
   },
@@ -23966,19 +23961,23 @@
   },
   {
    "ats": "rippling",
-   "slug": "lyte"
+   "slug": "lyte",
+   "company": "Lyte AI"
   },
   {
    "ats": "rippling",
-   "slug": "mainspringrecovery"
+   "slug": "mainspringrecovery",
+   "company": "Mainspring Recovery"
   },
   {
    "ats": "rippling",
-   "slug": "marcus-thomas-careers"
+   "slug": "marcus-thomas-careers",
+   "company": "Marcus Thomas"
   },
   {
    "ats": "rippling",
-   "slug": "matsuura-machinery-usa-careers"
+   "slug": "matsuura-machinery-usa-careers",
+   "company": "Matsuura Machinery USA"
   },
   {
    "ats": "rippling",
@@ -23990,23 +23989,28 @@
   },
   {
    "ats": "rippling",
-   "slug": "memryx"
+   "slug": "memryx",
+   "company": "MemryX"
   },
   {
    "ats": "rippling",
-   "slug": "mile-marker"
+   "slug": "mile-marker",
+   "company": "Mile Marker"
   },
   {
    "ats": "rippling",
-   "slug": "millsroofinginc"
+   "slug": "millsroofinginc",
+   "company": "Mills Roofing"
   },
   {
    "ats": "rippling",
-   "slug": "mindfulhealthsolutions"
+   "slug": "mindfulhealthsolutions",
+   "company": "Mindful Health Solutions"
   },
   {
    "ats": "rippling",
-   "slug": "mindspan-institute"
+   "slug": "mindspan-institute",
+   "company": "Mindspan Institute"
   },
   {
    "ats": "rippling",
@@ -24014,27 +24018,33 @@
   },
   {
    "ats": "rippling",
-   "slug": "momentumcareers"
+   "slug": "momentumcareers",
+   "company": "Momentum Engineering"
   },
   {
    "ats": "rippling",
-   "slug": "moon"
+   "slug": "moon",
+   "company": "Dream Big. Build Fast"
   },
   {
    "ats": "rippling",
-   "slug": "more-perfect-union-action"
+   "slug": "more-perfect-union-action",
+   "company": "More Perfect Union"
   },
   {
    "ats": "rippling",
-   "slug": "moxiworks-careers"
+   "slug": "moxiworks-careers",
+   "company": "MoxiWorks"
   },
   {
    "ats": "rippling",
-   "slug": "msm"
+   "slug": "msm",
+   "company": "MSM"
   },
   {
    "ats": "rippling",
-   "slug": "muth-electric-inc"
+   "slug": "muth-electric-inc",
+   "company": "Muth Electric"
   },
   {
    "ats": "rippling",
@@ -24042,7 +24052,8 @@
   },
   {
    "ats": "rippling",
-   "slug": "mytra"
+   "slug": "mytra",
+   "company": "Mytra"
   },
   {
    "ats": "rippling",
@@ -24050,15 +24061,18 @@
   },
   {
    "ats": "rippling",
-   "slug": "neosigma"
+   "slug": "neosigma",
+   "company": "NeoSigma"
   },
   {
    "ats": "rippling",
-   "slug": "nerdio-careers"
+   "slug": "nerdio-careers",
+   "company": "Nerdio"
   },
   {
    "ats": "rippling",
-   "slug": "nest"
+   "slug": "nest",
+   "company": "Nest DC"
   },
   {
    "ats": "rippling",
@@ -24070,47 +24084,58 @@
   },
   {
    "ats": "rippling",
-   "slug": "netatwork"
+   "slug": "netatwork",
+   "company": "Net at Work Job"
   },
   {
    "ats": "rippling",
-   "slug": "netwrix-corporation"
+   "slug": "netwrix-corporation",
+   "company": "Netwrix"
   },
   {
    "ats": "rippling",
-   "slug": "neuroflow"
+   "slug": "neuroflow",
+   "company": "NeuroFlow"
   },
   {
    "ats": "rippling",
-   "slug": "neurospark"
+   "slug": "neurospark",
+   "company": "NeuroSpark"
   },
   {
    "ats": "rippling",
-   "slug": "nexcess"
+   "slug": "nexcess",
+   "company": "Nexcess"
   },
   {
    "ats": "rippling",
-   "slug": "nihao"
+   "slug": "nihao",
+   "company": "NIHAO Chinese"
   },
   {
    "ats": "rippling",
-   "slug": "nocd"
+   "slug": "nocd",
+   "company": "NOCD"
   },
   {
    "ats": "rippling",
-   "slug": "nomacoinc"
+   "slug": "nomacoinc",
+   "company": "Noël Group"
   },
   {
    "ats": "rippling",
-   "slug": "north-cloud"
+   "slug": "north-cloud",
+   "company": "North Cloud"
   },
   {
    "ats": "rippling",
-   "slug": "novella"
+   "slug": "novella",
+   "company": "Novella"
   },
   {
    "ats": "rippling",
-   "slug": "noviam"
+   "slug": "noviam",
+   "company": "nov test"
   },
   {
    "ats": "rippling",
@@ -24118,11 +24143,13 @@
   },
   {
    "ats": "rippling",
-   "slug": "nws"
+   "slug": "nws",
+   "company": "NWS Career"
   },
   {
    "ats": "rippling",
-   "slug": "nwsl-boston-open-positions"
+   "slug": "nwsl-boston-open-positions",
+   "company": "Boston Legacy FC"
   },
   {
    "ats": "rippling",
@@ -24130,11 +24157,13 @@
   },
   {
    "ats": "rippling",
-   "slug": "octasic-inc"
+   "slug": "octasic-inc",
+   "company": "Octasic"
   },
   {
    "ats": "rippling",
-   "slug": "olfactory-nyc"
+   "slug": "olfactory-nyc",
+   "company": "Olfactory NYC"
   },
   {
    "ats": "rippling",
@@ -24142,11 +24171,13 @@
   },
   {
    "ats": "rippling",
-   "slug": "opiniion"
+   "slug": "opiniion",
+   "company": "Opiniion"
   },
   {
    "ats": "rippling",
-   "slug": "orderco"
+   "slug": "orderco",
+   "company": "Order.co"
   },
   {
    "ats": "rippling",
@@ -24154,19 +24185,23 @@
   },
   {
    "ats": "rippling",
-   "slug": "overland-ai"
+   "slug": "overland-ai",
+   "company": "Overland AI"
   },
   {
    "ats": "rippling",
-   "slug": "owc"
+   "slug": "owc",
+   "company": "Other World Computing"
   },
   {
    "ats": "rippling",
-   "slug": "oxbridge-health"
+   "slug": "oxbridge-health",
+   "company": "Oxbridge Health"
   },
   {
    "ats": "rippling",
-   "slug": "ozmocareers"
+   "slug": "ozmocareers",
+   "company": "Ozmo"
   },
   {
    "ats": "rippling",
@@ -24174,19 +24209,23 @@
   },
   {
    "ats": "rippling",
-   "slug": "page-insurance-careers"
+   "slug": "page-insurance-careers",
+   "company": "Page Insurance"
   },
   {
    "ats": "rippling",
-   "slug": "parentsquare"
+   "slug": "parentsquare",
+   "company": "ParentSquare"
   },
   {
    "ats": "rippling",
-   "slug": "pathos"
+   "slug": "pathos",
+   "company": "Pathos"
   },
   {
    "ats": "rippling",
-   "slug": "patientfi"
+   "slug": "patientfi",
+   "company": "PatientFi"
   },
   {
    "ats": "rippling",
@@ -24194,11 +24233,13 @@
   },
   {
    "ats": "rippling",
-   "slug": "peakhealth-ai"
+   "slug": "peakhealth-ai",
+   "company": "Peakhealth AI"
   },
   {
    "ats": "rippling",
-   "slug": "pear-suites-career-page"
+   "slug": "pear-suites-career-page",
+   "company": "Pear Suite's"
   },
   {
    "ats": "rippling",
@@ -24206,11 +24247,13 @@
   },
   {
    "ats": "rippling",
-   "slug": "perle"
+   "slug": "perle",
+   "company": "Perle"
   },
   {
    "ats": "rippling",
-   "slug": "petfolk"
+   "slug": "petfolk",
+   "company": "Petfolk"
   },
   {
    "ats": "rippling",
@@ -24218,31 +24261,38 @@
   },
   {
    "ats": "rippling",
-   "slug": "photon-brothers"
+   "slug": "photon-brothers",
+   "company": "Photon Brothers"
   },
   {
    "ats": "rippling",
-   "slug": "plmrcareers"
+   "slug": "plmrcareers",
+   "company": "Palomar"
   },
   {
    "ats": "rippling",
-   "slug": "popstroke-job-board-1924"
+   "slug": "popstroke-job-board-1924",
+   "company": "PopStroke Holdings"
   },
   {
    "ats": "rippling",
-   "slug": "positron"
+   "slug": "positron",
+   "company": "Positron AI"
   },
   {
    "ats": "rippling",
-   "slug": "potomac"
+   "slug": "potomac",
+   "company": "Potomac"
   },
   {
    "ats": "rippling",
-   "slug": "praia-health"
+   "slug": "praia-health",
+   "company": "Praia Health"
   },
   {
    "ats": "rippling",
-   "slug": "prc"
+   "slug": "prc",
+   "company": "Primrose Retirement Communities"
   },
   {
    "ats": "rippling",
@@ -24254,19 +24304,23 @@
   },
   {
    "ats": "rippling",
-   "slug": "proformance-builder-solutions"
+   "slug": "proformance-builder-solutions",
+   "company": "Proformance Builder Solutions"
   },
   {
    "ats": "rippling",
-   "slug": "proper-voltage"
+   "slug": "proper-voltage",
+   "company": "Proper Voltage"
   },
   {
    "ats": "rippling",
-   "slug": "protecs-inc"
+   "slug": "protecs-inc",
+   "company": "PROTECS"
   },
   {
    "ats": "rippling",
-   "slug": "psomagen"
+   "slug": "psomagen",
+   "company": "Psomagen"
   },
   {
    "ats": "rippling",
@@ -24274,7 +24328,8 @@
   },
   {
    "ats": "rippling",
-   "slug": "pythian"
+   "slug": "pythian",
+   "company": "Pythian"
   },
   {
    "ats": "rippling",
@@ -24282,7 +24337,8 @@
   },
   {
    "ats": "rippling",
-   "slug": "qalamcareers"
+   "slug": "qalamcareers",
+   "company": "Qalam"
   },
   {
    "ats": "rippling",
@@ -24290,27 +24346,33 @@
   },
   {
    "ats": "rippling",
-   "slug": "quantum-industrial-services"
+   "slug": "quantum-industrial-services",
+   "company": "Quantum Industrial Services"
   },
   {
    "ats": "rippling",
-   "slug": "quavo-inc"
+   "slug": "quavo-inc",
+   "company": "Quavo"
   },
   {
    "ats": "rippling",
-   "slug": "quilr-inc"
+   "slug": "quilr-inc",
+   "company": "WhiteMatter"
   },
   {
    "ats": "rippling",
-   "slug": "r3-lithium-inc"
+   "slug": "r3-lithium-inc",
+   "company": "R3 Lithium"
   },
   {
    "ats": "rippling",
-   "slug": "rancho-biosciences"
+   "slug": "rancho-biosciences",
+   "company": "Rancho BioSciences"
   },
   {
    "ats": "rippling",
-   "slug": "raptor-maps-inc"
+   "slug": "raptor-maps-inc",
+   "company": "Raptor Maps"
   },
   {
    "ats": "rippling",
@@ -24318,11 +24380,13 @@
   },
   {
    "ats": "rippling",
-   "slug": "rbmediacareers"
+   "slug": "rbmediacareers",
+   "company": "Career Opportunities at RBmedia"
   },
   {
    "ats": "rippling",
-   "slug": "reailizecareers"
+   "slug": "reailizecareers",
+   "company": "Reailize"
   },
   {
    "ats": "rippling",
@@ -24330,11 +24394,13 @@
   },
   {
    "ats": "rippling",
-   "slug": "redeemer-presbyterian-church-lsq"
+   "slug": "redeemer-presbyterian-church-lsq",
+   "company": "Redeemer Lincoln Square"
   },
   {
    "ats": "rippling",
-   "slug": "redesigncareers"
+   "slug": "redesigncareers",
+   "company": "Redesign"
   },
   {
    "ats": "rippling",
@@ -24342,11 +24408,13 @@
   },
   {
    "ats": "rippling",
-   "slug": "rely-health"
+   "slug": "rely-health",
+   "company": "Rely Health"
   },
   {
    "ats": "rippling",
-   "slug": "rentspree"
+   "slug": "rentspree",
+   "company": "RentSpree"
   },
   {
    "ats": "rippling",
@@ -24354,31 +24422,38 @@
   },
   {
    "ats": "rippling",
-   "slug": "reserv"
+   "slug": "reserv",
+   "company": "Reserv"
   },
   {
    "ats": "rippling",
-   "slug": "respondology-careers"
+   "slug": "respondology-careers",
+   "company": "Respondology"
   },
   {
    "ats": "rippling",
-   "slug": "retail-reinvented"
+   "slug": "retail-reinvented",
+   "company": "Retail Reinvented"
   },
   {
    "ats": "rippling",
-   "slug": "rev-robotics"
+   "slug": "rev-robotics",
+   "company": "Career Opportunities at REV"
   },
   {
    "ats": "rippling",
-   "slug": "reverb-careers"
+   "slug": "reverb-careers",
+   "company": "Reverb Career"
   },
   {
    "ats": "rippling",
-   "slug": "revhealth"
+   "slug": "revhealth",
+   "company": "RevHealth"
   },
   {
    "ats": "rippling",
-   "slug": "revolution-mortgage"
+   "slug": "revolution-mortgage",
+   "company": "Revolution Mortgage"
   },
   {
    "ats": "rippling",
@@ -24386,11 +24461,13 @@
   },
   {
    "ats": "rippling",
-   "slug": "riot-platforms-careers"
+   "slug": "riot-platforms-careers",
+   "company": "Riot Platforms"
   },
   {
    "ats": "rippling",
-   "slug": "rippling"
+   "slug": "rippling",
+   "company": "Rippling"
   },
   {
    "ats": "rippling",
@@ -24398,47 +24475,58 @@
   },
   {
    "ats": "rippling",
-   "slug": "routeware-careers"
+   "slug": "routeware-careers",
+   "company": "Routeware"
   },
   {
    "ats": "rippling",
-   "slug": "rpc_east_side"
+   "slug": "rpc_east_side",
+   "company": "Redeemer Presbyterian Church East Side"
   },
   {
    "ats": "rippling",
-   "slug": "rsa-security"
+   "slug": "rsa-security",
+   "company": "RSA Career"
   },
   {
    "ats": "rippling",
-   "slug": "rts"
+   "slug": "rts",
+   "company": "RTS"
   },
   {
    "ats": "rippling",
-   "slug": "rudderstack-careers"
+   "slug": "rudderstack-careers",
+   "company": "RudderStack"
   },
   {
    "ats": "rippling",
-   "slug": "rugiet"
+   "slug": "rugiet",
+   "company": "Rugiet"
   },
   {
    "ats": "rippling",
-   "slug": "rugsusa"
+   "slug": "rugsusa",
+   "company": "RugsUSA"
   },
   {
    "ats": "rippling",
-   "slug": "rust-automation-controls"
+   "slug": "rust-automation-controls",
+   "company": "Rust Automation & Controls"
   },
   {
    "ats": "rippling",
-   "slug": "salad"
+   "slug": "salad",
+   "company": "Salad Technologies"
   },
   {
    "ats": "rippling",
-   "slug": "saliense"
+   "slug": "saliense",
+   "company": "Saliense"
   },
   {
    "ats": "rippling",
-   "slug": "sanguine-biosciences-inc"
+   "slug": "sanguine-biosciences-inc",
+   "company": "Sanguine Biosciences"
   },
   {
    "ats": "rippling",
@@ -24446,19 +24534,23 @@
   },
   {
    "ats": "rippling",
-   "slug": "scc"
+   "slug": "scc",
+   "company": "Sabathani Community Center"
   },
   {
    "ats": "rippling",
-   "slug": "scentbird"
+   "slug": "scentbird",
+   "company": "Scentbird"
   },
   {
    "ats": "rippling",
-   "slug": "sciens-logistics"
+   "slug": "sciens-logistics",
+   "company": "Sciens Logistics"
   },
   {
    "ats": "rippling",
-   "slug": "scope3pbc"
+   "slug": "scope3pbc",
+   "company": "Scope3"
   },
   {
    "ats": "rippling",
@@ -24466,11 +24558,13 @@
   },
   {
    "ats": "rippling",
-   "slug": "sdl"
+   "slug": "sdl",
+   "company": "GovPilot"
   },
   {
    "ats": "rippling",
-   "slug": "seasoncareers"
+   "slug": "seasoncareers",
+   "company": "Season"
   },
   {
    "ats": "rippling",
@@ -24482,7 +24576,8 @@
   },
   {
    "ats": "rippling",
-   "slug": "selfpublishingcom-careers"
+   "slug": "selfpublishingcom-careers",
+   "company": "selfpublishing.com"
   },
   {
    "ats": "rippling",
@@ -24490,11 +24585,13 @@
   },
   {
    "ats": "rippling",
-   "slug": "sharp-performance"
+   "slug": "sharp-performance",
+   "company": "Sharp Performance"
   },
   {
    "ats": "rippling",
-   "slug": "shopdoen"
+   "slug": "shopdoen",
+   "company": "DOEN"
   },
   {
    "ats": "rippling",
@@ -24502,7 +24599,8 @@
   },
   {
    "ats": "rippling",
-   "slug": "signaladvisors"
+   "slug": "signaladvisors",
+   "company": "Signal Advisors"
   },
   {
    "ats": "rippling",
@@ -24510,15 +24608,18 @@
   },
   {
    "ats": "rippling",
-   "slug": "silvercrest-asset-management-group"
+   "slug": "silvercrest-asset-management-group",
+   "company": "Silvercrest Asset Management Group"
   },
   {
    "ats": "rippling",
-   "slug": "singularity-defense"
+   "slug": "singularity-defense",
+   "company": "Singularity Defense"
   },
   {
    "ats": "rippling",
-   "slug": "skyeton-inc"
+   "slug": "skyeton-inc",
+   "company": "Skyeton"
   },
   {
    "ats": "rippling",
@@ -24526,11 +24627,13 @@
   },
   {
    "ats": "rippling",
-   "slug": "slangai"
+   "slug": "slangai",
+   "company": "Slang AI"
   },
   {
    "ats": "rippling",
-   "slug": "smarty"
+   "slug": "smarty",
+   "company": "Smarty"
   },
   {
    "ats": "rippling",
@@ -24538,19 +24641,23 @@
   },
   {
    "ats": "rippling",
-   "slug": "smooth-media"
+   "slug": "smooth-media",
+   "company": "Smooth Media"
   },
   {
    "ats": "rippling",
-   "slug": "sofive"
+   "slug": "sofive",
+   "company": "Sofive"
   },
   {
    "ats": "rippling",
-   "slug": "solidus-resources"
+   "slug": "solidus-resources",
+   "company": "Solidus Resources"
   },
   {
    "ats": "rippling",
-   "slug": "soltis-advisors"
+   "slug": "soltis-advisors",
+   "company": "Soltis Investment Advisors"
   },
   {
    "ats": "rippling",
@@ -24566,15 +24673,18 @@
   },
   {
    "ats": "rippling",
-   "slug": "spacedinosaurs"
+   "slug": "spacedinosaurs",
+   "company": "Space Dinosaurs"
   },
   {
    "ats": "rippling",
-   "slug": "sparq"
+   "slug": "sparq",
+   "company": "Sparq"
   },
   {
    "ats": "rippling",
-   "slug": "sperry-rail-inc"
+   "slug": "sperry-rail-inc",
+   "company": "Sperry Rail"
   },
   {
    "ats": "rippling",
@@ -24582,7 +24692,8 @@
   },
   {
    "ats": "rippling",
-   "slug": "spreeai"
+   "slug": "spreeai",
+   "company": "SpreeAI"
   },
   {
    "ats": "rippling",
@@ -24594,31 +24705,38 @@
   },
   {
    "ats": "rippling",
-   "slug": "spyder"
+   "slug": "spyder",
+   "company": "Spyder Construction"
   },
   {
    "ats": "rippling",
-   "slug": "stag-careers"
+   "slug": "stag-careers",
+   "company": "STAG"
   },
   {
    "ats": "rippling",
-   "slug": "stampede-studios"
+   "slug": "stampede-studios",
+   "company": "Stampede Studios"
   },
   {
    "ats": "rippling",
-   "slug": "stansell-electric-company"
+   "slug": "stansell-electric-company",
+   "company": "Stansell Electric Company"
   },
   {
    "ats": "rippling",
-   "slug": "steelhead-technologies-inc"
+   "slug": "steelhead-technologies-inc",
+   "company": "Steelhead Technologies"
   },
   {
    "ats": "rippling",
-   "slug": "stellaromics-inc"
+   "slug": "stellaromics-inc",
+   "company": "Stellaromics"
   },
   {
    "ats": "rippling",
-   "slug": "steno-careers-page"
+   "slug": "steno-careers-page",
+   "company": "Welcome to Steno's Careers Page"
   },
   {
    "ats": "rippling",
@@ -24626,7 +24744,8 @@
   },
   {
    "ats": "rippling",
-   "slug": "studyfetch"
+   "slug": "studyfetch",
+   "company": "StudyFetch"
   },
   {
    "ats": "rippling",
@@ -24634,59 +24753,73 @@
   },
   {
    "ats": "rippling",
-   "slug": "sugaredandbronzed"
+   "slug": "sugaredandbronzed",
+   "company": "SUGARED + BRONZED"
   },
   {
    "ats": "rippling",
-   "slug": "sumersports"
+   "slug": "sumersports",
+   "company": "SumerSports"
   },
   {
    "ats": "rippling",
-   "slug": "sunco-lighting"
+   "slug": "sunco-lighting",
+   "company": "SUNCO"
   },
   {
    "ats": "rippling",
-   "slug": "supernova-technology"
+   "slug": "supernova-technology",
+   "company": "Supernova Technology"
   },
   {
    "ats": "rippling",
-   "slug": "supper"
+   "slug": "supper",
+   "company": "Supper"
   },
   {
    "ats": "rippling",
-   "slug": "supplierio"
+   "slug": "supplierio",
+   "company": "Supplier.io"
   },
   {
    "ats": "rippling",
-   "slug": "suvida-careers"
+   "slug": "suvida-careers",
+   "company": "Suvida"
   },
   {
    "ats": "rippling",
-   "slug": "swimkids-utah"
+   "slug": "swimkids-utah",
+   "company": "SwimKids Utah"
   },
   {
    "ats": "rippling",
-   "slug": "swimlane"
+   "slug": "swimlane",
+   "company": "Swimlane"
   },
   {
    "ats": "rippling",
-   "slug": "swoopishiring"
+   "slug": "swoopishiring",
+   "company": "Swoop"
   },
   {
    "ats": "rippling",
-   "slug": "syenex"
+   "slug": "syenex",
+   "company": "Open Roles at Syenex"
   },
   {
    "ats": "rippling",
-   "slug": "ta-realty-llc"
+   "slug": "ta-realty-llc",
+   "company": "Open Roles"
   },
   {
    "ats": "rippling",
-   "slug": "talent-101-inc"
+   "slug": "talent-101-inc",
+   "company": "Talent 101"
   },
   {
    "ats": "rippling",
-   "slug": "tavernresearch"
+   "slug": "tavernresearch",
+   "company": "Tavern Research"
   },
   {
    "ats": "rippling",
@@ -24694,7 +24827,8 @@
   },
   {
    "ats": "rippling",
-   "slug": "terra-energy"
+   "slug": "terra-energy",
+   "company": "Terra Energy"
   },
   {
    "ats": "rippling",
@@ -24702,11 +24836,13 @@
   },
   {
    "ats": "rippling",
-   "slug": "texas-democratic-party"
+   "slug": "texas-democratic-party",
+   "company": "Texas Democratic Party"
   },
   {
    "ats": "rippling",
-   "slug": "the-art-source-inc"
+   "slug": "the-art-source-inc",
+   "company": "The Art Source"
   },
   {
    "ats": "rippling",
@@ -24718,19 +24854,23 @@
   },
   {
    "ats": "rippling",
-   "slug": "the-shelf-careers"
+   "slug": "the-shelf-careers",
+   "company": "Open Roles"
   },
   {
    "ats": "rippling",
-   "slug": "the-tech"
+   "slug": "the-tech",
+   "company": "The Tech Interactive"
   },
   {
    "ats": "rippling",
-   "slug": "theguarantors-open-positions"
+   "slug": "theguarantors-open-positions",
+   "company": "TheGuarantors"
   },
   {
    "ats": "rippling",
-   "slug": "thriveglobal"
+   "slug": "thriveglobal",
+   "company": "Thrive Global"
   },
   {
    "ats": "rippling",
@@ -24738,11 +24878,13 @@
   },
   {
    "ats": "rippling",
-   "slug": "tive-careers"
+   "slug": "tive-careers",
+   "company": "Tive"
   },
   {
    "ats": "rippling",
-   "slug": "tixr"
+   "slug": "tixr",
+   "company": "Tixr"
   },
   {
    "ats": "rippling",
@@ -24754,23 +24896,28 @@
   },
   {
    "ats": "rippling",
-   "slug": "tombrascareers"
+   "slug": "tombrascareers",
+   "company": "Tombras"
   },
   {
    "ats": "rippling",
-   "slug": "topdoglaw"
+   "slug": "topdoglaw",
+   "company": "TopDog Law"
   },
   {
    "ats": "rippling",
-   "slug": "torus"
+   "slug": "torus",
+   "company": "Torus"
   },
   {
    "ats": "rippling",
-   "slug": "trees"
+   "slug": "trees",
+   "company": "Trees for the Future"
   },
   {
    "ats": "rippling",
-   "slug": "triad-partners"
+   "slug": "triad-partners",
+   "company": "TRIAD"
   },
   {
    "ats": "rippling",
@@ -24782,15 +24929,18 @@
   },
   {
    "ats": "rippling",
-   "slug": "type-one-energy-group"
+   "slug": "type-one-energy-group",
+   "company": "Type One Energy Group"
   },
   {
    "ats": "rippling",
-   "slug": "uhin-careers"
+   "slug": "uhin-careers",
+   "company": "UHIN Career"
   },
   {
    "ats": "rippling",
-   "slug": "ulrich"
+   "slug": "ulrich",
+   "company": "Ulrich Lifestyle Structures"
   },
   {
    "ats": "rippling",
@@ -24956,6 +25106,11 @@
   {
    "ats": "rippling",
    "slug": "yappygroup"
+  },
+  {
+   "ats": "rippling",
+   "slug": "yieldstreet",
+   "company": "Yieldstreet"
   },
   {
    "ats": "rippling",
