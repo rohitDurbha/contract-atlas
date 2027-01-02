@@ -1,5 +1,5 @@
 {
- "updatedAt": "2027-01-02T04:08:34.511Z",
+ "updatedAt": "2027-01-02T05:08:36.865Z",
  "discoveredAt": "2026-12-27T23:43:41.542Z",
  "boards": [
   {
@@ -22298,12 +22298,6 @@
   {
    "ats": "lever",
    "slug": "oneimpression"
-  },
-  {
-   "ats": "lever",
-   "slug": "openpayd",
-   "company": "OpenPayd",
-   "misses": 2
   },
   {
    "ats": "lever",
