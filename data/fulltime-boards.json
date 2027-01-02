@@ -1,5 +1,5 @@
 {
- "updatedAt": "2027-01-02T06:08:33.655Z",
+ "updatedAt": "2027-01-02T07:08:25.756Z",
  "discoveredAt": "2026-12-27T23:43:41.542Z",
  "boards": [
   {
@@ -7993,7 +7993,7 @@
    "ats": "greenhouse",
    "slug": "centessapharmaceuticalsinc",
    "company": "Centessa Pharmaceuticals, a wholly owned subsidiary of Eli Lilly and Company",
-   "misses": 1
+   "misses": 2
   },
   {
    "ats": "greenhouse",
@@ -12995,7 +12995,7 @@
   {
    "ats": "greenhouse",
    "slug": "kalvistapharmaceuticals",
-   "misses": 1
+   "misses": 2
   },
   {
    "ats": "greenhouse",
@@ -19679,7 +19679,7 @@
   {
    "ats": "greenhouse",
    "slug": "terrabis",
-   "misses": 1
+   "misses": 2
   },
   {
    "ats": "greenhouse",
@@ -20793,7 +20793,7 @@
    "ats": "greenhouse",
    "slug": "veterans",
    "company": "IntelliDyne Jobs for Veterans",
-   "misses": 1
+   "misses": 2
   },
   {
    "ats": "greenhouse",
@@ -22307,7 +22307,7 @@
    "ats": "lever",
    "slug": "openpayd",
    "company": "OpenPayd",
-   "misses": 1
+   "misses": 2
   },
   {
    "ats": "lever",
